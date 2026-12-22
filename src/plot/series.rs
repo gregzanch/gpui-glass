@@ -4,7 +4,7 @@
 
 use std::rc::Rc;
 
-use gpui_kit::{Pixels, Point, Rgba, SharedString};
+use gpui_kit::{App, Pixels, Point, Rgba, SharedString};
 
 use super::axis::AxisScale;
 use crate::theme::{accent, pal, rgb8};
@@ -118,9 +118,9 @@ impl TraceStyle {
 /// The color the `index`-th series of a plot draws in when it names none:
 /// the accent, then the palette's signal colors in an order that keeps
 /// neighbors apart, around again after six.
-pub fn series_color(index: usize) -> Rgba {
-    let p = pal();
-    [accent(), p.live, p.warn, p.blue, p.danger, p.ink_2][index % 6]
+pub fn series_color(index: usize, cx: &App) -> Rgba {
+    let p = pal(cx);
+    [accent(cx), p.live, p.warn, p.blue, p.danger, p.ink_2][index % 6]
 }
 
 /// `rgb` as an opaque color.

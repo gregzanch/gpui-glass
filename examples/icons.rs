@@ -91,8 +91,9 @@ impl IconsDemo {
                             let picked = picked.clone();
                             cx.press(move |demo| demo.picked = picked.clone())
                         },
+                        cx,
                     ))
-                    .child(widgets::caption(picked.name))
+                    .child(widgets::caption(picked.name, cx))
             })
             .collect()
     }
@@ -117,12 +118,12 @@ impl IconsDemo {
     }
 
     /// The picked icon at 72 points, its path and its drawing.
-    fn detail(&self) -> Div {
-        let p = pal();
+    fn detail(&self, cx: &App) -> Div {
+        let p = pal(cx);
         let mono = |text: SharedString| {
             div()
                 .font_family(theme::FONT_MONO)
-                .text_size(pt(theme::TEXT_SMALL))
+                .text_size(pt(theme::TEXT_SMALL, cx))
                 .text_color(p.ink_2)
                 .child(text)
         };
@@ -142,12 +143,12 @@ impl IconsDemo {
                         Icon::default()
                             .path(self.picked.path.clone())
                             .with_size(px(72.0))
-                            .text_color(theme::accent()),
+                            .text_color(theme::accent(cx)),
                     ),
             )
-            .child(widgets::eyebrow("Asset path"))
+            .child(widgets::eyebrow("Asset path", cx))
             .child(mono(self.picked.path.clone()))
-            .child(widgets::eyebrow("Drawing"))
+            .child(widgets::eyebrow("Drawing", cx))
             .child(mono(self.picked.body.into()))
     }
 }
@@ -162,16 +163,16 @@ impl Render for IconsDemo {
             .flex()
             .flex_col()
             .gap(px(12.0))
-            .child(widgets::eyebrow(format!(
-                "Glyph: {} shared icons",
-                Glyph::ALL.len()
-            )))
+            .child(widgets::eyebrow(
+                format!("Glyph: {} shared icons", Glyph::ALL.len()),
+                cx,
+            ))
             .child(glyphs)
-            .child(widgets::hairline())
-            .child(widgets::eyebrow("DemoIcon: declared by this example"))
+            .child(widgets::hairline(cx))
+            .child(widgets::eyebrow("DemoIcon: declared by this example", cx))
             .child(own);
         let detail_x = theme::EDGE + GRID_WIDTH + 2.0 * theme::PANEL_PAD + theme::GAP;
-        common::root()
+        common::root(cx)
             .child(common::place(
                 theme::EDGE,
                 theme::EDGE,
@@ -185,7 +186,7 @@ impl Render for IconsDemo {
                 GlassPanel::<()>::new("detail", 300.0, self.picked.name.clone())
                     .eyebrow("Selected")
                     .max_height(room)
-                    .body(self.detail()),
+                    .body(self.detail(cx)),
             ))
     }
 }

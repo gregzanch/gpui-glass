@@ -3,10 +3,13 @@
 //!
 //! [`InterfaceSettings`] is the value: plain data that clamps itself, steps
 //! the scale through [`SCALE_STOPS`] and is saved as one line of text
-//! ([`InterfaceSettings::to_pref`]). [`init`] makes it live: it keeps the
-//! settings as a gpui global, draws every window with them, and binds
-//! Cmd/Ctrl with `+`, `-` and `0` to the scale. [`InterfaceSettingsPanel`]
-//! is the rows that edit them, for the body of a glass panel.
+//! ([`InterfaceSettings::to_pref`]). It is the part of the live look
+//! ([`theme::Tokens`], the one gpui global the look is kept in) that the
+//! user changes: [`get`] reads it from the tokens and [`change`] writes it
+//! to them, so there is no second copy to keep in step. [`init`] draws
+//! every window with the saved settings and binds Cmd/Ctrl with `+`, `-`
+//! and `0` to the scale. [`InterfaceSettingsPanel`] is the rows that edit
+//! them, for the body of a glass panel.
 //!
 //! ```no_run
 //! use gpui_glass::settings::{self, InterfaceSettings};
@@ -19,8 +22,8 @@
 //!     let saved = InterfaceSettings::from_pref("1|scale=1.1 blur=20").unwrap_or_default();
 //!     settings::init(cx, saved);
 //!     // save every change; where is up to the app
-//!     cx.observe_global::<InterfaceSettings>(|cx| {
-//!         let line = settings::get(cx).to_pref();
+//!     settings::observe(cx, |settings, _| {
+//!         let line = settings.to_pref();
 //!         # let _ = line;
 //!     })
 //!     .detach();
@@ -34,7 +37,7 @@ use gpui_kit::*;
 
 use super::color_picker::{color_swatch, hex_text, parse_hex};
 use super::icons::Glyph;
-use super::theme::{self, pal, pt, ThemePreset, UiColors, UiRole};
+use super::theme::{self, pal, pt, ThemePreset, Tokens, UiColors, UiRole};
 use super::widgets::{self, ButtonLook, SliderRow, SliderSpec};
 
 actions!(
@@ -180,37 +183,45 @@ impl InterfaceSettings {
         Some(s.normalized())
     }
 
-    /// Draw with these settings: set the live tokens, point
-    /// gpui-component's theme at them and redraw every window. [`init`]
-    /// and [`change`] call this; an app that keeps the settings somewhere
-    /// other than the global calls it itself.
-    pub fn apply(&self, cx: &mut App) {
+    /// The settings `tokens` draw with.
+    pub fn of(tokens: &Tokens) -> InterfaceSettings {
+        InterfaceSettings {
+            colors: UiColors::of(tokens),
+            glass_opacity: tokens.glass_opacity,
+            blur_radius: tokens.blur_radius,
+            scale: tokens.text_scale,
+        }
+    }
+
+    /// Write these settings into `tokens`. The palette is laid over the
+    /// design's again only when a color differs from the one `tokens`
+    /// draw with, so a palette the app set itself outlives a change of
+    /// scale or glass.
+    pub fn write(&self, tokens: &mut Tokens) {
         let s = self.normalized();
-        let (palette, accent) = s.colors.palette();
-        theme::update(|t| {
-            t.palette = palette;
-            t.accent = accent;
-            t.glass_opacity = s.glass_opacity;
-            t.blur_radius = s.blur_radius;
-            t.text_scale = s.scale;
-        });
-        theme::apply_component_theme(cx);
-        cx.refresh_windows();
+        if s.colors != UiColors::of(tokens) {
+            (tokens.palette, tokens.accent) = s.colors.palette();
+        }
+        tokens.glass_opacity = s.glass_opacity;
+        tokens.blur_radius = s.blur_radius;
+        tokens.text_scale = s.scale;
+    }
+
+    /// Draw with these settings: write them into the live tokens
+    /// ([`theme::update`]), which points gpui-component's theme at them
+    /// and redraws every window. [`init`] and [`change`] call this.
+    pub fn apply(&self, cx: &mut App) {
+        theme::update(cx, |t| self.write(t));
     }
 }
-
-impl Global for InterfaceSettings {}
 
 /// Make `initial` the live settings and wire up the scale keys: Cmd (Ctrl
 /// off macOS) with `=` or `+` steps the scale up, with `-` down, with `0`
 /// back to 100%. Call once at startup, after [`crate::init`].
 ///
-/// The settings live in a gpui global, so
-/// `cx.observe_global::<InterfaceSettings>(..)` hears every change, which
-/// is where an app saves them.
+/// The settings live in the tokens, a gpui global, so [`observe`] hears
+/// every change, which is where an app saves them.
 pub fn init(cx: &mut App, initial: InterfaceSettings) {
-    let initial = initial.normalized();
-    cx.set_global(initial);
     initial.apply(cx);
     let [zoom_in, zoom_in_shifted, zoom_out, zoom_reset] = ZOOM_KEYS;
     cx.bind_keys([
@@ -224,25 +235,28 @@ pub fn init(cx: &mut App, initial: InterfaceSettings) {
     cx.on_action(|_: &ZoomReset, cx| change(cx, |s| s.scale = 1.0));
 }
 
-/// The live settings: the defaults before [`init`].
+/// The live settings, read from the tokens: the defaults until something
+/// changes the look.
 pub fn get(cx: &App) -> InterfaceSettings {
-    cx.try_global::<InterfaceSettings>()
-        .copied()
-        .unwrap_or_default()
+    InterfaceSettings::of(&theme::tokens(cx))
 }
 
-/// Change the live settings and redraw with them. Observers of the global
-/// hear about it only when something really changed.
+/// Change the live settings and redraw with them. Observers hear about it
+/// only when something really changed.
 pub fn change(cx: &mut App, f: impl FnOnce(&mut InterfaceSettings)) {
-    let before = get(cx);
-    let mut after = before;
-    f(&mut after);
-    let after = after.normalized();
-    if after == before && cx.has_global::<InterfaceSettings>() {
-        return;
-    }
-    cx.set_global(after);
-    after.apply(cx);
+    let mut settings = get(cx);
+    f(&mut settings);
+    settings.apply(cx);
+}
+
+/// Call `f` with the live settings after every change to the look: the
+/// place to save them. Keep the subscription, or `detach` it to listen
+/// for as long as the app runs.
+pub fn observe(
+    cx: &mut App,
+    mut f: impl FnMut(InterfaceSettings, &mut App) + 'static,
+) -> Subscription {
+    cx.observe_global::<Tokens>(move |cx| f(get(cx), cx))
 }
 
 /// The key that goes with `+`, `-` and `0`, as this platform names it.
@@ -292,20 +306,20 @@ impl InterfaceSettingsPanel {
 }
 
 /// A row with its label on the left and a control on the right.
-fn labeled(label: &'static str, control: impl IntoElement) -> Div {
+fn labeled(label: &'static str, control: impl IntoElement, cx: &App) -> Div {
     div()
         .flex()
         .items_center()
         .justify_between()
         .gap(px(10.0))
         .h(px(34.0))
-        .child(widgets::field_label(label))
+        .child(widgets::field_label(label, cx))
         .child(control)
 }
 
 /// The scale row: step down, the percentage (a click resets it), step up.
-fn scale_row(id: &ElementId, scale: f32) -> Div {
-    let p = pal();
+fn scale_row(id: &ElementId, scale: f32, cx: &App) -> Div {
+    let p = pal(cx);
     let child =
         |name: &'static str| ElementId::NamedChild(std::sync::Arc::new(id.clone()), name.into());
     let at_default = (scale - 1.0).abs() < SCALE_EPSILON;
@@ -319,7 +333,7 @@ fn scale_row(id: &ElementId, scale: f32) -> Div {
         .justify_center()
         .rounded(px(7.0))
         .font_family(theme::FONT_MONO)
-        .text_size(pt(theme::TEXT_BODY))
+        .text_size(pt(theme::TEXT_BODY, cx))
         .text_color(if at_default { p.ink_2 } else { p.ink })
         .cursor_pointer()
         .hover(|s| s.bg(p.chip_hover))
@@ -335,6 +349,7 @@ fn scale_row(id: &ElementId, scale: f32) -> Div {
             28.0,
             ButtonLook::Chip,
             |_, cx| change(cx, |s| *s = s.zoomed_out()),
+            cx,
         ))
         .child(readout)
         .child(widgets::icon_button(
@@ -343,8 +358,9 @@ fn scale_row(id: &ElementId, scale: f32) -> Div {
             28.0,
             ButtonLook::Chip,
             |_, cx| change(cx, |s| *s = s.zoomed_in()),
+            cx,
         ));
-    labeled("Interface scale", stepper)
+    labeled("Interface scale", stepper, cx)
 }
 
 impl RenderOnce for InterfaceSettingsPanel {
@@ -367,12 +383,18 @@ impl RenderOnce for InterfaceSettingsPanel {
                 themes.len() - 1
             }
         };
-        let theme_row =
-            widgets::choice_row(child("theme"), "Theme", chosen, &themes, |i, _, cx| {
+        let theme_row = widgets::choice_row(
+            child("theme"),
+            "Theme",
+            chosen,
+            &themes,
+            |i, _, cx| {
                 if let Some(&preset) = ThemePreset::ALL.get(i) {
                     change(cx, |s| s.colors = preset.colors());
                 }
-            });
+            },
+            cx,
+        );
 
         let colors = self.colors.then(|| {
             div().flex().flex_col().children(UiRole::ALL.map(|role| {
@@ -383,6 +405,7 @@ impl RenderOnce for InterfaceSettingsPanel {
                         s.colors.get(role),
                         move |rgb, _, cx| change(cx, |s| s.colors.set(role, rgb)),
                     ),
+                    cx,
                 )
             }))
         });
@@ -411,26 +434,29 @@ impl RenderOnce for InterfaceSettingsPanel {
             .flex()
             .flex_col()
             .gap(px(6.0))
-            .child(widgets::eyebrow("Scale"))
-            .child(scale_row(&id, s.scale))
-            .child(widgets::caption(format!(
-                "{0} + and {0} - step it, {0} 0 resets it.",
-                zoom_modifier()
-            )))
-            .child(widgets::hairline())
-            .child(widgets::eyebrow("Colors"))
+            .child(widgets::eyebrow("Scale", cx))
+            .child(scale_row(&id, s.scale, cx))
+            .child(widgets::caption(
+                format!("{0} + and {0} - step it, {0} 0 resets it.", zoom_modifier()),
+                cx,
+            ))
+            .child(widgets::hairline(cx))
+            .child(widgets::eyebrow("Colors", cx))
             .child(theme_row)
             .children(colors)
-            .child(widgets::hairline())
-            .child(widgets::eyebrow("Glass"))
+            .child(widgets::hairline(cx))
+            .child(widgets::eyebrow("Glass", cx))
             .child(opacity)
             .child(blur)
-            .child(widgets::hairline())
+            .child(widgets::hairline(cx))
             .child(
                 div().flex().justify_end().child(
-                    widgets::chip_button(child("reset"), "Reset to defaults", |_, cx| {
-                        change(cx, |s| *s = InterfaceSettings::default())
-                    })
+                    widgets::chip_button(
+                        child("reset"),
+                        "Reset to defaults",
+                        |_, cx| change(cx, |s| *s = InterfaceSettings::default()),
+                        cx,
+                    )
                     .opacity(if is_default { 0.5 } else { 1.0 }),
                 ),
             )

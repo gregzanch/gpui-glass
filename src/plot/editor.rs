@@ -209,23 +209,24 @@ fn color_row(
     label: &'static str,
     value: [u8; 3],
     on_change: impl Fn([u8; 3], &mut Window, &mut App) + 'static,
+    cx: &App,
 ) -> Div {
     div()
         .flex()
         .items_center()
         .justify_between()
         .h(px(30.0))
-        .child(widgets::field_label(label))
+        .child(widgets::field_label(label, cx))
         .child(color_swatch(id, value, on_change))
 }
 
 /// A caption over a control.
-fn under(label: &'static str, control: impl IntoElement) -> Div {
+fn under(label: &'static str, control: impl IntoElement, cx: &App) -> Div {
     div()
         .flex()
         .flex_col()
         .gap(px(4.0))
-        .child(widgets::caption(label))
+        .child(widgets::caption(label, cx))
         .child(control)
 }
 
@@ -247,6 +248,7 @@ fn line_type_row(
     id: ElementId,
     line: LineType,
     on_change: impl Fn(LineType, &mut Window, &mut App) + 'static,
+    cx: &App,
 ) -> Div {
     under(
         "Line",
@@ -261,6 +263,7 @@ fn line_type_row(
         )
         .height(26.0)
         .on_change(on_change),
+        cx,
     )
 }
 
@@ -274,8 +277,9 @@ pub(crate) fn panel(
     snapshot: &PlotState,
     bases: &[Base],
     frame: &Rc<Frame>,
+    cx: &App,
 ) -> Option<AnyElement> {
-    let p = pal();
+    let p = pal(cx);
     let state = &frame.state;
     let (title, rows): (SharedString, Vec<AnyElement>) = match editor {
         PlotEditor::Trace(name) => {
@@ -302,6 +306,7 @@ pub(crate) fn panel(
                     "Color",
                     shown,
                     set(state, move |s, rgb| color(s, Change::Color(rgb))),
+                    cx,
                 )
                 .into_any_element(),
                 width_row(
@@ -314,6 +319,7 @@ pub(crate) fn panel(
                     part(id, "trace-line"),
                     style.line,
                     set(state, move |s, v| line(s, Change::Line(v))),
+                    cx,
                 )
                 .into_any_element(),
                 under(
@@ -329,6 +335,7 @@ pub(crate) fn panel(
                     )
                     .height(26.0)
                     .on_change(set(state, move |s, v| kind(s, Change::Kind(v)))),
+                    cx,
                 )
                 .into_any_element(),
                 foot(widgets::chip_button(
@@ -343,6 +350,7 @@ pub(crate) fn panel(
                             })
                         }
                     },
+                    cx,
                 ))
                 .into_any_element(),
             ];
@@ -350,18 +358,23 @@ pub(crate) fn panel(
         }
         PlotEditor::Annotation(index) => {
             let index = *index;
-            let delete = foot(widgets::chip_button(part(id, "note-delete"), "Delete", {
-                let state = state.clone();
-                move |_, cx| {
-                    state.update(cx, |s, cx| {
-                        if index < s.annotations.len() {
-                            s.annotations.remove(index);
-                        }
-                        s.live.editor = None;
-                        cx.notify();
-                    })
-                }
-            }))
+            let delete = foot(widgets::chip_button(
+                part(id, "note-delete"),
+                "Delete",
+                {
+                    let state = state.clone();
+                    move |_, cx| {
+                        state.update(cx, |s, cx| {
+                            if index < s.annotations.len() {
+                                s.annotations.remove(index);
+                            }
+                            s.live.editor = None;
+                            cx.notify();
+                        })
+                    }
+                },
+                cx,
+            ))
             .into_any_element();
             match snapshot.annotations.get(index)? {
                 Annotation::Line(l) => {
@@ -404,6 +417,7 @@ pub(crate) fn panel(
                             "Color",
                             shown,
                             set(state, move |s, rgb| color(s, Change::Color(rgb))),
+                            cx,
                         )
                         .into_any_element(),
                         width_row(
@@ -416,6 +430,7 @@ pub(crate) fn panel(
                             part(id, "line-type"),
                             l.style.line,
                             set(state, move |s, v| kind(s, Change::Line(v))),
+                            cx,
                         )
                         .into_any_element(),
                         delete,
@@ -473,10 +488,12 @@ pub(crate) fn panel(
                                     c.at = sample;
                                 }
                             }),
+                            cx,
                         )
                         .into_any_element(),
                         widgets::note(
                             "Drag the arrow's tip to point elsewhere, and the box to move it.",
+                            cx,
                         )
                         .into_any_element(),
                         delete,
@@ -524,6 +541,7 @@ pub(crate) fn panel(
                         let a = if axis == 0 { &mut s.x } else { &mut s.y };
                         a.scale = Some(to);
                     })),
+                    cx,
                 )
                 .into_any_element()
             };
@@ -579,6 +597,7 @@ pub(crate) fn panel(
                     "Grid",
                     style.grid,
                     set(state, move |s, on| grid(s, Change::Flag(on))),
+                    cx,
                 )
                 .into_any_element(),
                 color_row(
@@ -586,6 +605,7 @@ pub(crate) fn panel(
                     "Background",
                     style.background.unwrap_or_else(|| rgb_bytes(p.glass_rgb)),
                     set(state, move |s, rgb| background(s, Change::Color(rgb))),
+                    cx,
                 )
                 .into_any_element(),
                 color_row(
@@ -593,6 +613,7 @@ pub(crate) fn panel(
                     "Grid lines",
                     style.grid_color.unwrap_or_else(|| rgb_bytes(p.pure_white)),
                     set(state, move |s, rgb| grid_color(s, Change::Color(rgb))),
+                    cx,
                 )
                 .into_any_element(),
                 color_row(
@@ -600,6 +621,7 @@ pub(crate) fn panel(
                     "Labels",
                     style.text_color.unwrap_or_else(|| rgb_bytes(p.muted)),
                     set(state, move |s, rgb| text_color(s, Change::Color(rgb))),
+                    cx,
                 )
                 .into_any_element(),
                 foot(widgets::chip_button(
@@ -614,6 +636,7 @@ pub(crate) fn panel(
                             })
                         }
                     },
+                    cx,
                 ))
                 .into_any_element(),
             ];
@@ -634,6 +657,7 @@ pub(crate) fn panel(
                     cx.notify();
                 })
             },
+            cx,
         )
     };
     let head = div()
@@ -643,7 +667,7 @@ pub(crate) fn panel(
         .gap(px(8.0))
         .child(
             div()
-                .text_size(pt(theme::TEXT_BODY))
+                .text_size(pt(theme::TEXT_BODY, cx))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(p.ink)
                 .truncate()
@@ -651,7 +675,7 @@ pub(crate) fn panel(
         )
         .child(close);
     let panel = dialog_backing(
-        glass(theme::R_CARD)
+        glass(theme::R_CARD, cx)
             .w(px(264.0))
             .p(px(12.0))
             .flex()
@@ -659,6 +683,7 @@ pub(crate) fn panel(
             .gap(px(8.0))
             .child(head)
             .children(rows),
+        cx,
     )
     .id(part(id, "editor"))
     .debug_selector(|| PLOT_EDITOR.to_string())
