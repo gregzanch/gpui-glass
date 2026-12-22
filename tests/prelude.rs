@@ -46,6 +46,12 @@ mod beside_gpui {
         }
     }
 
+    impl Titled for OwnPane {
+        fn title(self) -> &'static str {
+            "Only"
+        }
+    }
+
     const HELP: Help = Help {
         label: "Gain",
         text: "How loud.",
@@ -127,6 +133,11 @@ mod beside_gpui {
         let _backdrop = frost::backdrop(cx);
         let _run: RunLoop = RunLoop::new(60.0);
         let _unit: Unit = Unit::METER;
+        let _data: (Option<Plot>, Option<Series>, Option<Table>, Option<Column>) =
+            (None, None, None, None);
+        let _tree: (Option<Tree>, Option<TreeItem>) = (None, None);
+        let _panels: Option<Panels<OwnPane>> = None;
+        let _progress = controls::progress_row("progress", "Progress", 0.5);
         let _labels = run::TRANSPORT_LABELS;
     }
 

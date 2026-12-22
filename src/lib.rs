@@ -16,6 +16,8 @@
 //!   gestures that change it (move, merge into tabs, split, tear out,
 //!   resize, pin), saved as one line of text. Generic over the app's
 //!   [`layout::Pane`] type.
+//! - [`panels`]: [`panels::Panels`], which draws a layout's panels and
+//!   connects them to it in one call: the app says what each pane holds.
 //! - [`app`]: [`app::GlassApp`], which starts an app and opens its window
 //!   in one call, and [`app::root`], the root element of that window.
 //! - [`app_layout`]: [`app_layout::Layout`], the window tiled the way the
@@ -29,6 +31,15 @@
 //!   segmented controls, text rows, dropdowns, icon buttons.
 //! - [`bind`]: [`bind::Bind`], the handler a row wants from the one line
 //!   that stores its value (`cx.bind(|view, on| view.enabled = on)`).
+//! - [`plot`]: [`plot::Plot`], a plot of engineering data that the user
+//!   pans, zooms, restyles and annotates, and [`plot::Waveform`], a long
+//!   recording drawn without losing a single sample.
+//! - [`table`]: [`table::Table`], rows and columns that sort and select,
+//!   drawing only the rows in view.
+//! - [`tree`]: [`tree::Tree`], named items in branches that open and
+//!   close, kept by id.
+//! - [`controls`]: a checkbox row, a group of rows that folds away under
+//!   its heading, and a progress row.
 //! - [`toolbar`]: a slim one-row bar at the top or bottom of the window
 //!   for modes, tools and view controls.
 //! - [`viewport`]: [`viewport::Viewport`], the scene's place in the
@@ -80,19 +91,24 @@ pub mod app;
 pub mod app_layout;
 pub mod bind;
 pub mod color_picker;
+pub mod controls;
 pub mod frost;
 pub mod glass;
 pub mod help;
 pub mod hide;
 pub mod icons;
 pub mod layout;
+pub mod panels;
+pub mod plot;
 pub mod pointer;
 pub mod prelude;
 pub mod rest;
 pub mod run;
 pub mod settings;
+pub mod table;
 pub mod theme;
 pub mod toolbar;
+pub mod tree;
 pub mod units;
 pub mod viewport;
 pub mod widgets;

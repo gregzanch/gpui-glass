@@ -11,11 +11,16 @@ It started as the `ui` module of beluga's app (`crates/fdtd-ui`), which now uses
 | `theme` | Design tokens (colors, radii, type sizes), the live palette (`pal()`), the accent, glass opacity and blur, interface scale, five color themes, and the bundled Geist fonts (`install`). |
 | `glass` | `glass()` and `frosted_glass()` containers, and `GlassPanel`: a floating panel with a header, tabs, pin, minimize and close, a scrolling body, a split lower section and resize grips. |
 | `layout` | `PanelLayout<P>`: where the panels sit and the gestures that change it: move, merge into tabs, split, tear a tab out, resize, pin in place, pin a pane to something. Saved to and read from one line of text. You describe your panes with the `Pane` trait. |
+| `panels` | `Panels`: draws a `PanelLayout`'s panels and connects every gesture on them to it, in one call. You say what each pane holds; a pane can add a caption, header buttons and a close button (`PaneContent`). The steps it takes (`arrange`, `Drawn`, `drags`) are there for an app that needs to do them itself. |
 | `frost` | The frosted backdrop. gpui cannot blur what is under an element, so the view behind the panels offers its picture each frame (`frost::offer`) and the panels paint a blurred copy, made on a worker thread. |
 | `widgets` | The rows panels are built from: `SliderRow` (drag, click to type a value or an `=expression`, linear or log), `NumberField` (scrubs), `switch_row`, `Segmented`, `text_row`, `text_area_row`, `dropdown`, `choice_row`, `icon_button`, `chip_button`, captions and notes. |
 | `bind` | `Bind`: the handler a row wants, from the one line that stores its value: `cx.bind(\|view, on\| view.enabled = on)`, `cx.bind_value(..)` for sliders and number chips, `cx.press(..)` for buttons. |
 | `app` | `GlassApp`: start the app and open its window in one call. `root()`: the root element of that window. |
 | `app_layout` | `Layout`: the window tiled the way the app says, as rows and columns of glass `Section`s, nested as needed, each a fixed size or a share of what is left, with dividers the user drags. `LayoutSizes` keeps the dragged sizes as one line of text to save. |
+| `plot` | `Plot`: engineering data over numeric axes, linear or log. The user zooms with the wheel (over an axis, that axis alone; Shift pans it), drags to pan, double clicks to fit, and right clicks to restyle a trace, switch an axis to log, change the plot's text and ticks, or add a callout or a marker line. What they did is a `PlotState`, saved as one line of text. `Waveform`: a long recording, one lane a channel, drawn from the smallest to the largest sample under every pixel so that no peak is lost. |
+| `table` | `Table`: columns and one closure that gives the cell at a row and column. Only rows in view are drawn. A click on a header sorts (numbers as numbers), header edges drag, rows select by click or arrow keys. Over gpui-component's `DataTable`. |
+| `tree` | `Tree`: `TreeItem`s with an id, a label and children, handed over on every draw; what is open and what is selected is kept by id. Over gpui-kit's `TreeState`. |
+| `controls` | `checkbox_row`, `Collapsing` (a heading that folds its rows away) and `progress_row`. |
 | `toolbar` | `Toolbar`: a slim one-row frosted bar that floats at the top or bottom of the window, for the app's modes, tools (`ToolButton`, with a tooltip and shortcut) and view controls. |
 | `viewport` | `Viewport`: the scene's place in the window. It is given a `Camera` (orbit, pan, zoom about the pointer, fit to a box), turns drags, the wheel and a pinch into the camera it reports, and hands the scene a painter for lines, grids and axes. `Camera::clip_matrix` is the same view for a scene drawn on the GPU. |
 | `run` | `RunLoop`: play, pause and step a simulation at a number of steps a second of its own, whatever the display's rate; `drive` connects one to a view and `transport` is its toolbar buttons. `Clock` is the arithmetic alone, and `Pacer` runs `rest`'s timer for you. |
@@ -45,7 +50,7 @@ This repository pins Rust 1.100, as required by gpui-kit 0.12. It builds indepen
 of beluga and does not need beluga's patched `gpui-pre-apple`; that patch is only
 for the app's zero-copy scene picture on macOS.
 
-`use gpui_glass::prelude::*;` is the one import an app's files need. It brings in gpui (what `use gpui_kit::*;` does) and the names from the table above that an app uses most, with `app`, `widgets`, `theme`, `settings`, `frost` and `run` as namespaces for their plain functions. The `prelude` module's documentation lists it all. The samples further down spell their imports out module by module, which works the same.
+`use gpui_glass::prelude::*;` is the one import an app's files need. It brings in gpui (what `use gpui_kit::*;` does) and the names from the table above that an app uses most, with `app`, `widgets`, `controls`, `theme`, `settings`, `frost` and `run` as namespaces for their plain functions. The `prelude` module's documentation lists it all. The samples further down spell their imports out module by module, which works the same.
 
 The short way is `GlassApp` and a `Layout`: a left panel, a middle split into top and bottom, and a right panel.
 
@@ -136,6 +141,31 @@ impl Pane for MyPane {
 let layout = PanelLayout::<MyPane>::default();
 let saved = layout.to_pref(); // one line, for your settings file
 ```
+
+Drawing them is one call in the root view's `render`. Name the panes (`Titled`), keep the layout in an entity, and say what each pane holds:
+
+```rust
+use gpui_glass::panels::{Panels, Titled};
+
+impl Titled for MyPane {
+    fn title(self) -> &'static str {
+        match self {
+            MyPane::Files => "Files",
+            MyPane::Details => "Details",
+        }
+    }
+}
+
+// in `render`, with `self.layout: Entity<PanelLayout<MyPane>>`
+app::root()
+    .child(scene)
+    .child(Panels::new(&self.layout).show(window, cx, |pane, cx| match pane {
+        MyPane::Files => self.files(cx),
+        MyPane::Details => self.details(cx),
+    }))
+```
+
+`show` asks only for the panes showing this frame. Return a `PaneContent` in place of a plain element to give a pane a caption, header buttons or a close button; `.visible(&panes)` is for panes that come and go, and `Panels::titled` for names that change.
 
 ### Binding values
 
@@ -286,6 +316,65 @@ Toolbar::new("toolbar").tools(run::transport(&self.run, cx)); // Play or Pause, 
 
 The steps run on the app's thread between frames, at most `Clock::max_steps` a frame; a solver too slow for that belongs on a worker thread, with the clock only saying whether it runs.
 
+### Plots, tables and trees
+
+A plot is given its series on every draw and keeps what the user did to it (the view, the styles, the annotations) under its id, or in a `PlotState` of the app's when it is to be saved:
+
+```rust
+use gpui_glass::plot::{Annotation, Plot, Series};
+
+Plot::new("response")
+    .series(Series::new("Measured", measured))
+    .series(Series::new("Model", model).dashed())
+    .log_x()
+    .x_label("Frequency (Hz)")
+    .y_label("Level (dB)")
+    .annotation(Annotation::vertical(707.0, "-3 dB").dotted())
+    .state(&self.response) // an Entity<PlotState>; to_pref() is its saved line
+    .height(260.0)
+```
+
+| On the plot | What it does |
+| --- | --- |
+| Wheel | Zooms about the pointer. Over an axis, zooms that axis alone (Cmd or Ctrl held changes nothing there). |
+| Shift + wheel | Pans: over an axis, that axis; over the plot, x. |
+| Drag | Pans. Drag a callout, its arrow tip or a marker line to move it. |
+| Double click | Fits the data again, axes and all. On an axis, that axis. On an annotation, opens its editor. |
+| Right click a trace or its legend entry | Edit style (color, width, solid, dashed or dotted, line, steps or points), add a callout on it, hide it. |
+| Right click an axis | Linear or logarithmic, fit that axis, plot style. |
+| Right click the plot | Add a callout, a vertical or a horizontal line; fit; plot style (text size, how many ticks, steps between ticks, grid, colors). |
+
+A callout's arrow snaps to the nearest trace when dropped near one and takes that trace's color. `Waveform` is for recordings: build a `Signal` once from the samples, then
+
+```rust
+use gpui_glass::plot::{Signal, Waveform};
+
+let left = Rc::new(Signal::from_rate(samples, 48_000.0)); // once, not per draw
+Waveform::new("take").channel("L", &left).channel("R", &right).cursor(playhead)
+```
+
+A table and a tree are told what is in them the same way, on every draw:
+
+```rust
+use gpui_glass::table::{Cell, Column, Table};
+use gpui_glass::tree::{Tree, TreeItem};
+
+Table::new("modes")
+    .column(Column::new("Mode").width(140.0).sortable())
+    .column(Column::new("Frequency").right().sortable())
+    .rows(modes.len(), move |row, col| match col {
+        0 => Cell::text(modes[row].name.clone()),
+        _ => Cell::number(modes[row].hz, format!("{:.1} Hz", modes[row].hz)),
+    })
+    .selected(self.mode)
+    .on_select(cx.bind(|view, row| view.mode = row));
+
+Tree::new("parts", vec![TreeItem::new("rig", "Rig").child(TreeItem::new("rig/arm", "Arm"))])
+    .on_select(cx.bind(|view, id| view.part = Some(id)));
+```
+
+Rows are always counted in the app's order, whatever the table is sorted by.
+
 ## Examples
 
 | Example | What it shows |
@@ -300,6 +389,8 @@ The steps run on the app's thread between frames, at most `Clock::max_steps` a f
 | `app_layout` | `Layout`: the window tiled the way the app says, as rows and columns of glass `Section`s, nested as needed, each a fixed size or a share of what is left, with dividers the user drags. |
 | `toolbar` | The toolbar over a small 3D scene in a `Viewport`: modes, tools with shortcuts, orbit, pan, zoom and fit, a cube that plays on a `RunLoop`, toggles, at the top or the bottom. |
 | `simulation` | A wave on a membrane in a `Viewport`, run by `run::drive`: Play, Pause and Step, a speed switch, view tools and Fit. |
+| `plots` | A filter's response on a log axis with marker lines at its -3 dB points and a callout, kept in a saved `PlotState` (`GLASS_PLOT`), and a 1.44 million sample recording as a `Waveform`. |
+| `data` | A sortable `Table` of a few hundred rows, a `Tree`, and an inspector of `Collapsing` groups with checkbox and progress rows. |
 | `frost` | Frosted glass following a moving picture, and hold-to-hide (`\` and Shift+`\`). |
 | `workspace` | The pieces together: movable panels, a toolbar docked at the bottom (`set_dock`), panes shown and hidden from the bar, and the interface settings. |
 
@@ -307,7 +398,7 @@ The steps run on the app's thread between frames, at most `Clock::max_steps` a f
 cargo run --example gallery
 ```
 
-`examples/common` holds what they share: opening the window, the picture behind the glass, and (`panels.rs`) the wiring between a `PanelLayout` and the `GlassPanel`s that draw it, which an app writes once for its own pane type.
+`examples/common` holds what they share: opening the window and the picture behind the glass.
 
 With the `test-support` feature, `GLASS_SCREENSHOT=<file.png>` makes any example save a picture of its window and quit, without taking the keyboard from the window in front:
 
@@ -347,14 +438,14 @@ State changes ease over `theme::EASE_S`: the chosen fill of a `Segmented` and of
 - **The picture behind the panels.** Offer it to `frost::offer` from the view that draws it.
 - **Your user guide's address** (`help::set_docs_base`). Without one, help tooltips show their text and no `?` button.
 - **Expressions.** `SliderRow::expression` and `NumberField` take a parser callback; the crate has no expression language of its own.
-- **Saving.** `PanelLayout::to_pref`, `LayoutSizes::to_pref` and `InterfaceSettings::to_pref` each give you one line of text to store; where it is stored is yours.
+- **Saving.** `PanelLayout::to_pref`, `LayoutSizes::to_pref`, `InterfaceSettings::to_pref` and `PlotState::to_pref` each give you one line of text to store; where it is stored is yours.
 - **Shortcuts for tools.** The toolbar shows them; your root view decides when a bare key picks a tool.
 
 ## Tests
 
 ```bash
 cargo test -p gpui-glass                           # models, tokens, icons, layout
-cargo test -p gpui-glass --features test-support   # also the widgets, the toolbar, the settings, the viewport and the run loop, in gpui's headless windows
+cargo test -p gpui-glass --features test-support   # also the widgets, the toolbar, the settings, the viewport, the run loop, the plot, the table and the tree, in gpui's headless windows
 ```
 
 `test-support` turns on gpui-kit's feature of the same name. An app that tests its own views in headless windows turns it on the same way.
