@@ -1,0 +1,3 @@
+# gpui (gpui-kit 0.12) needs a recent std
+[toolchain]
+channel = "1.100.0"
