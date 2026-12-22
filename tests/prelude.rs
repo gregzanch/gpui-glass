@@ -91,6 +91,11 @@ mod beside_gpui {
             InterfaceSettingsPanel::new("interface").into_any_element(),
             Viewport::new("viewport", camera).into_any_element(),
             div()
+                .id("pressable")
+                .key_stop()
+                .disabled(true)
+                .into_any_element(),
+            div()
                 .id("help")
                 .help(HELP)
                 .bg(pal().ground)
@@ -98,6 +103,16 @@ mod beside_gpui {
                 .w(pt(look.scale * 10.0))
                 .into_any_element(),
         ]
+    }
+
+    /// The handlers `Bind` makes from a view's context. Never called.
+    #[allow(dead_code)]
+    fn handlers(cx: &mut Context<OwnView>) -> AnyElement {
+        widgets::switch_row("on", "On", false, cx.bind(|view, on| view.on = on)).into_any_element()
+    }
+
+    struct OwnView {
+        on: bool,
     }
 
     /// The names that are not elements. Never called either.
@@ -111,6 +126,7 @@ mod beside_gpui {
         let _tool: Option<u8> = tool_for_key(keystroke, &[(1u8, "v")]);
         let _backdrop = frost::backdrop(cx);
         let _run: RunLoop = RunLoop::new(60.0);
+        let _unit: Unit = Unit::METER;
         let _labels = run::TRANSPORT_LABELS;
     }
 
@@ -136,7 +152,6 @@ mod one_import {
 
     impl Render for Main {
         fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-            let (gain, muted) = (cx.entity(), cx.entity());
             let controls = div()
                 .flex()
                 .flex_col()
@@ -148,23 +163,13 @@ mod one_import {
                         self.gain,
                         SliderSpec::new(0.0, 1.0, |v| format!("{:.0}%", v * 100.0)),
                     )
-                    .on_change(move |edit, _, cx| {
-                        gain.update(cx, |main, cx| {
-                            main.gain = edit.value;
-                            cx.notify();
-                        })
-                    }),
+                    .on_change(cx.bind_value(|main, v| main.gain = v)),
                 )
                 .child(widgets::switch_row(
                     "muted",
                     "Muted",
                     self.muted,
-                    move |on, _, cx| {
-                        muted.update(cx, |main, cx| {
-                            main.muted = on;
-                            cx.notify();
-                        })
-                    },
+                    cx.bind(|main, on| main.muted = on),
                 ))
                 .when(self.muted, |rows| rows.child(widgets::caption("Silent.")));
             app::root().child(

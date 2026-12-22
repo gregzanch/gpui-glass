@@ -13,14 +13,18 @@ It started as the `ui` module of beluga's app (`crates/fdtd-ui`), which now uses
 | `layout` | `PanelLayout<P>`: where the panels sit and the gestures that change it: move, merge into tabs, split, tear a tab out, resize, pin in place, pin a pane to something. Saved to and read from one line of text. You describe your panes with the `Pane` trait. |
 | `frost` | The frosted backdrop. gpui cannot blur what is under an element, so the view behind the panels offers its picture each frame (`frost::offer`) and the panels paint a blurred copy, made on a worker thread. |
 | `widgets` | The rows panels are built from: `SliderRow` (drag, click to type a value or an `=expression`, linear or log), `NumberField` (scrubs), `switch_row`, `Segmented`, `text_row`, `text_area_row`, `dropdown`, `choice_row`, `icon_button`, `chip_button`, captions and notes. |
+| `bind` | `Bind`: the handler a row wants, from the one line that stores its value: `cx.bind(\|view, on\| view.enabled = on)`, `cx.bind_value(..)` for sliders and number chips, `cx.press(..)` for buttons. |
 | `app` | `GlassApp`: start the app and open its window in one call. `root()`: the root element of that window. |
-| `app_layout` | `Layout`: the window tiled the way the app says, as rows and columns of glass `Section`s, nested as needed, each a fixed size or a share of what is left, with dividers the user drags. |
+| `app_layout` | `Layout`: the window tiled the way the app says, as rows and columns of glass `Section`s, nested as needed, each a fixed size or a share of what is left, with dividers the user drags. `LayoutSizes` keeps the dragged sizes as one line of text to save. |
 | `toolbar` | `Toolbar`: a slim one-row frosted bar that floats at the top or bottom of the window, for the app's modes, tools (`ToolButton`, with a tooltip and shortcut) and view controls. |
 | `viewport` | `Viewport`: the scene's place in the window. It is given a `Camera` (orbit, pan, zoom about the pointer, fit to a box), turns drags, the wheel and a pinch into the camera it reports, and hands the scene a painter for lines, grids and axes. `Camera::clip_matrix` is the same view for a scene drawn on the GPU. |
 | `run` | `RunLoop`: play, pause and step a simulation at a number of steps a second of its own, whatever the display's rate; `drive` connects one to a view and `transport` is its toolbar buttons. `Clock` is the arithmetic alone, and `Pacer` runs `rest`'s timer for you. |
 | `settings` | `InterfaceSettings`: the interface's scale, colors, glass opacity and blur as one value, kept live in a gpui global and saved as one line of text; Cmd/Ctrl `+`, `-`, `0` for the scale; `InterfaceSettingsPanel`, the rows that edit it. |
 | `color_picker` | `color_swatch`: a swatch that opens a picker (hex, hue, saturation, lightness, ready colors). |
+| `units` | `Unit`: what a field's number means. It writes the value with its unit ("12.5 mm") and reads typed units back with SI prefixes, so "12 cm" in a millimeter field is 120 and "12 kg" is refused. |
 | `help` | `Help` and `.help(..)`: a tooltip that explains a property and, once `set_docs_base` is called, ends in a `?` button that opens the property's page of your user guide. |
+| `focus` | `Pressable`: `.key_stop()` makes any pressable element a Tab stop that Enter and Space press, with a focus ring; `.disabled(true)` switches it off. Every button of the crate is a key stop already. |
+| `motion` | `eased(id, target, ..)`: a number that eases to its target over `theme::EASE_S` (0.15 s), for state changes that fade or slide instead of jumping; `mix` blends two colors by it. |
 | `icons` | `Glyph` (39 stroke icons), `stroke_icons!` to declare your own set, and `Assets`, the asset source that serves them. |
 | `hide`, `rest`, `pointer` | Hold-to-hide for the interface, resting a window that shows a still picture, and hiding the pointer while a number is scrubbed (macOS). |
 
@@ -70,7 +74,17 @@ fn main() {
 }
 ```
 
-A section is `size(points)` or `flex(weight)` (the default), with optional `min` and `max`; `plain()` drops the card for the part that shows the scene. The gap between two sections is a divider: drag it to resize, double click it to put the sizes back. The dragged sizes last while the window is open; they are not saved yet.
+A section is `size(points)` or `flex(weight)` (the default), with optional `min` and `max`; `plain()` drops the card for the part that shows the scene. The gap between two sections is a divider: drag it to resize, double click it to put the sizes back. The dragged sizes last while the window is open. To keep them for the next run, hold a `LayoutSizes` and give it to the outermost layout; it is one line of text to save:
+
+```rust
+use gpui_glass::app_layout::{Layout, LayoutSizes};
+
+// in your root view: `sizes: Entity<LayoutSizes>`, read from the line saved last time
+let sizes = cx.new(|_| LayoutSizes::from_pref(&saved_line).unwrap_or_default());
+// when you build the layout
+let layout = Layout::row("app").sizes(&sizes);
+// observe `sizes` and save `sizes.to_pref()` whenever `sizes.revision()` has changed
+```
 
 By hand, without `GlassApp`: start the app with the crate's assets, then call `init` once:
 
@@ -123,6 +137,28 @@ let layout = PanelLayout::<MyPane>::default();
 let saved = layout.to_pref(); // one line, for your settings file
 ```
 
+### Binding values
+
+The widgets keep no state: each shows the value it is given and reports a change, and your view stores it and redraws. `bind::Bind` writes that handler from the one line that stores the value, on the `cx` that `render` is handed:
+
+```rust
+use gpui_glass::bind::Bind;
+use gpui_glass::widgets::{self, SliderRow, SliderSpec};
+
+div()
+    // a slider or a number chip: its new number
+    .child(
+        SliderRow::new("gain", "Gain", self.gain, SliderSpec::new(0.0, 1.0, |v| format!("{v:.2}")))
+            .on_change(cx.bind_value(|view, v| view.gain = v)),
+    )
+    // any other control: whatever it reports (a bool, an option, an index, a String, a color)
+    .child(widgets::switch_row("muted", "Muted", self.muted, cx.bind(|view, on| view.muted = on)))
+    // a button: nothing to store but the press
+    .child(widgets::chip_button("reset", "Reset", cx.press(|view| view.gain = 0.5)))
+```
+
+Each call stands for the clone of the view's handle, the `update`, the assignment and the `notify` that the row would otherwise spell out. `bind_with` also hands the closure the window and the view's context, for a change that reaches past the view (`cx.bind_with(|view, theme, _, cx| view.set_theme(theme, cx))`). The same four are on any `Entity`, for a row that edits a model other than the view that draws it: `layout.press(|l| *l = PanelLayout::default())`. A handler holds its view weakly, so a control that outlives the view does not keep it alive.
+
 ### Interface settings
 
 `settings::init` makes the look the user's to change: it keeps an `InterfaceSettings` in a gpui global, draws every window with it and binds Cmd (Ctrl off macOS) with `+`, `-` and `0` to the interface scale. `InterfaceSettingsPanel` is the rows that edit it; put it in a panel's body.
@@ -141,6 +177,27 @@ InterfaceSettingsPanel::new("interface")
 ```
 
 `settings::change(cx, |s| ..)` changes them from your own code, and the `ZoomIn`, `ZoomOut` and `ZoomReset` actions can go in a View menu.
+
+### Units
+
+Give a slider or a number chip a `Unit` and it writes the readout and reads what is typed:
+
+```rust
+use gpui_glass::units::{Prefix, Unit};
+use gpui_glass::widgets::{NumberField, SliderSpec};
+
+// the model holds millimeters: "12 cm" typed here is 120, "12 kg" is refused
+let width = SliderSpec::with_unit(0.0, 300.0, Unit::METER.milli());
+
+// the model holds meters and the chip picks the prefix: 0.0125 is "12.5 mm"
+let length = NumberField::with_unit("length", "", 0.0125, Unit::METER.auto());
+
+// your own units are constants
+const SOUND_SPEED: Unit = Unit::new("m/s").decimals(0);
+const DEPTH: Unit = Unit::METER.show(Prefix::Kilo); // meters held, km shown
+```
+
+A number typed without a unit is in the unit the field shows. `Unit::si("V")` takes every SI prefix, `.also(&[("in", 0.0254)])` adds other units to read, and `.scaled(..)` puts another unit behind the field (`Unit::RADIANS_AS_DEGREES`, `Unit::FRACTION_AS_PERCENT`). Ranges, steps and drag speeds stay in the model's unit. A field without a `Unit` works as before: its format is a closure and a typed unit is ignored.
 
 ### Toolbar
 
@@ -166,6 +223,30 @@ Toolbar::new("toolbar")
 ```
 
 The bar shows a tool's shortcut in its tooltip; `toolbar::tool_for_key` looks a pressed key up, and the app decides when a bare key counts (not while a text box has the keyboard).
+
+### Corners, insets and snapping
+
+A `PanelLayout` fits the shape of your window rather than one app's:
+
+```rust
+use gpui_glass::layout::{Anchor, Corner, Flow, Insets, PanelLayout};
+use gpui_glass::theme;
+
+// where a group starts: any corner, side by side or stacked
+let outline = Anchor::Corner(Corner::TopLeft, Flow::Column, 0);
+let details = Anchor::Corner(Corner::TopLeft, Flow::Column, 1); // under the outline
+let plots = Anchor::Corner(Corner::BottomRight, Flow::Row, 0);
+
+// the room the panels keep from the window's edges: by default a bar's
+// height at the top and a margin elsewhere; here an app with no bars
+let mut layout = PanelLayout::<MyPane>::default().with_insets(Insets::uniform(theme::EDGE));
+
+// a moved or resized panel snaps to the insets and to its neighbors when
+// it comes within 8 points; 0 turns that off
+layout.set_snap_distance(12.0);
+```
+
+`Anchor::Left(n)` and `Anchor::Right(n)` are the top-left row and the top-right column, and `Anchor::Bottom` is centered along the bottom.
 
 ### Viewport and run loop
 
@@ -210,9 +291,9 @@ The steps run on the app's thread between frames, at most `Clock::max_steps` a f
 | Example | What it shows |
 | --- | --- |
 | `minimal` | The least an app needs: one glass panel, placed by hand, with two rows. |
-| `layout` | `GlassApp` and `Layout`: a left panel, a middle split into top and bottom, and a right panel, with dividers that drag. |
+| `layout` | `GlassApp` and `Layout`: a left panel, a middle split into top and bottom, and a right panel, with dividers that drag and sizes that are kept in a `LayoutSizes` and read back (`GLASS_LAYOUT_SIZES`). |
 | `gallery` | A whole small app: three movable panels over a picture, with sliders, a number field, a switch, segmented controls, a color swatch, help tooltips and a theme switch. |
-| `widgets` | Every row: sliders (log, stepped, strict, limits, `=expressions`), number chips, switches, segmented controls, dropdowns, buttons, text boxes, captions and help. |
+| `widgets` | Every row: sliders (log, stepped, strict, limits, `=expressions`), number chips, switches, segmented controls, dropdowns, buttons, text boxes, captions and help. Tab through it; the Enabled switch turns the small segments and the round buttons off. |
 | `icons` | Every `Glyph`, and an icon set of the app's own declared with `stroke_icons!`. |
 | `settings` | `InterfaceSettingsPanel`, the scale keys, and the saved line read back (`GLASS_SETTINGS`). |
 | `app` | `GlassApp`: start the app and open its window in one call. `root()`: the root element of that window. |
@@ -234,14 +315,39 @@ With the `test-support` feature, `GLASS_SCREENSHOT=<file.png>` makes any example
 GLASS_SCREENSHOT=shot.png cargo run --features test-support --example toolbar
 ```
 
+## Keyboard, disabled controls and motion
+
+Every control can be reached and used without the mouse. Tab is bound by gpui-kit's window root; the order is the order the controls are drawn in.
+
+| Control | From the keyboard |
+| --- | --- |
+| `SliderRow`, `NumberField` | Tab opens the value for typing. Up and Down nudge it: a hundredth of a slider's range, a chip's step or drag speed; Shift a tenth of that, Cmd/Ctrl ten times (and a chip's `snap`). Enter commits and Escape leaves; either way the keyboard stays on the closed field, where Tab goes on, Enter opens it again and the arrows still nudge. |
+| `Segmented` | One Tab stop. Left and Right (or Up and Down) move the choice, Home and End jump to its ends. |
+| `chip_button`, `icon_button`, `tool_button`, `ToolButton` | A Tab stop each. Enter or Space press it. |
+
+A ring in the accent color marks the control the keyboard is on. It shows only while the keyboard put the focus there, and a press with the mouse never moves the focus to a button or a segmented control, so a root view that takes bare keys while it has the focus (the toolbar's shortcuts) keeps them after a click. While Tab has the focus on a control, such a root does not have it; a click on the scene gives it back.
+
+`.disabled(true)` dims a control, makes it ignore the mouse and the keyboard and takes it out of the tab order: on `SliderRow`, `NumberField`, `Segmented` and `ToolButton`, and through `focus::Pressable` on the buttons and on any pressable element of your own.
+
+```rust
+use gpui_glass::focus::Pressable;
+
+SliderRow::new("gain", "Gain", gain, spec).disabled(!linked);
+chip_button("apply", "Apply", apply).disabled(!dirty);
+// an element of the app's own joins the tab order the same way
+div().id("own").on_click(on_click).key_stop();
+```
+
+State changes ease over `theme::EASE_S`: the chosen fill of a `Segmented` and of the toolbar's tool in use fade across, and a slider's halo grows under the pointer. `motion::eased` gives an app the same for its own states, and everything lands at once when gpui is told to reduce motion (`App::set_reduce_motion`).
+
 ## What stays with your app
 
-- **Your panes.** Their widths, their names in the saved layout and where they start (`Pane`). A migration hook (`Pane::migrate`) lets a layout line saved by an older version of your app still read.
+- **Your panes.** Their widths, their names in the saved layout and where they start (`Pane`), and the room your own bars take at the window's edges (`Insets`). A migration hook (`Pane::migrate`) lets a layout line saved by an older version of your app still read.
 - **Your icons.** Declare them with `stroke_icons!` and add the set to `Assets`.
 - **The picture behind the panels.** Offer it to `frost::offer` from the view that draws it.
 - **Your user guide's address** (`help::set_docs_base`). Without one, help tooltips show their text and no `?` button.
 - **Expressions.** `SliderRow::expression` and `NumberField` take a parser callback; the crate has no expression language of its own.
-- **Saving.** `PanelLayout::to_pref` and `InterfaceSettings::to_pref` each give you one line of text to store; where it is stored is yours.
+- **Saving.** `PanelLayout::to_pref`, `LayoutSizes::to_pref` and `InterfaceSettings::to_pref` each give you one line of text to store; where it is stored is yours.
 - **Shortcuts for tools.** The toolbar shows them; your root view decides when a bare key picks a tool.
 
 ## Tests

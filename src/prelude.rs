@@ -10,7 +10,6 @@
 //!
 //! impl Render for Main {
 //!     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-//!         let (gain, muted) = (cx.entity(), cx.entity());
 //!         let controls = div()
 //!             .flex()
 //!             .flex_col()
@@ -22,19 +21,14 @@
 //!                     self.gain,
 //!                     SliderSpec::new(0.0, 1.0, |v| format!("{:.0}%", v * 100.0)),
 //!                 )
-//!                 .on_change(move |edit, _, cx| {
-//!                     gain.update(cx, |main, cx| {
-//!                         main.gain = edit.value;
-//!                         cx.notify();
-//!                     })
-//!                 }),
+//!                 .on_change(cx.bind_value(|main, v| main.gain = v)),
 //!             )
-//!             .child(widgets::switch_row("muted", "Muted", self.muted, move |on, _, cx| {
-//!                 muted.update(cx, |main, cx| {
-//!                     main.muted = on;
-//!                     cx.notify();
-//!                 })
-//!             }));
+//!             .child(widgets::switch_row(
+//!                 "muted",
+//!                 "Muted",
+//!                 self.muted,
+//!                 cx.bind(|main, on| main.muted = on),
+//!             ));
 //!         app::root().child(
 //!             Layout::row("app")
 //!                 .child(Section::new("controls").title("Controls").size(280.0).content(controls))
@@ -61,7 +55,11 @@
 //!   [`SliderRow`], [`NumberField`], [`Segmented`], [`color_swatch`],
 //!   [`Viewport`], [`Camera`], [`RunLoop`], [`InterfaceSettingsPanel`],
 //!   [`Glyph`], [`Help`] and the types they take.
-//! - **The live look**: [`pal`], [`accent`] and [`pt`].
+//! - **The traits that add methods**: [`Bind`] (`cx.bind(..)`,
+//!   `cx.bind_value(..)`, `cx.press(..)`), [`Pressable`]
+//!   (`.key_stop()`, `.disabled(..)`) and [`HelpExt`] (`.help(..)`).
+//! - **The live look**: [`pal`], [`accent`] and [`pt`]; and [`Unit`] for
+//!   values with units.
 //! - **Six modules, as namespaces** for their plain functions:
 //!   [`app`] (`app::root()`), [`widgets`] (`widgets::switch_row(..)`,
 //!   `widgets::caption(..)`), [`theme`] (the tokens), [`settings`]
@@ -112,6 +110,11 @@ pub use crate::app_layout::{Layout, Section};
 pub use crate::glass::{frosted_glass, glass, GlassPanel};
 // gpui has an `Anchor` of its own, so the panels' goes by a longer name here
 pub use crate::layout::{Anchor as PanelAnchor, Pane, PanelLayout};
+
+// one-line handlers, keyboard reach, values with units
+pub use crate::bind::Bind;
+pub use crate::focus::Pressable;
+pub use crate::units::Unit;
 
 // the rows
 pub use crate::color_picker::color_swatch;
