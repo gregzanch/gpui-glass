@@ -14,6 +14,7 @@ It started as the `ui` module of beluga's app (`crates/fdtd-ui`), which now uses
 | `panels` | `Panels`: draws a `PanelLayout`'s panels and connects every gesture on them to it, in one call. You say what each pane holds; a pane can add a caption, header buttons and a close button (`PaneContent`). The steps it takes (`arrange`, `Drawn`, `drags`) are there for an app that needs to do them itself. |
 | `frost` | The frosted backdrop. gpui cannot blur what is under an element, so the view behind the panels offers its picture each frame (`frost::offer`) and the panels paint a blurred copy, made on a worker thread. |
 | `widgets` | The rows panels are built from: `SliderRow` (drag, click to type a value or an `=expression`, linear or log), `NumberField` (scrubs), `switch_row`, `Segmented`, `text_row`, `text_area_row`, `dropdown`, `choice_row`, `icon_button`, `chip_button`, captions and notes. |
+| `bind` | `Bind`: the handler a row wants, from the one line that stores its value: `cx.bind(\|view, on\| view.enabled = on)`, `cx.bind_value(..)` for sliders and number chips, `cx.press(..)` for buttons. |
 | `app` | `GlassApp`: start the app and open its window in one call. `root()`: the root element of that window. |
 | `app_layout` | `Layout`: the window tiled the way the app says, as rows and columns of glass `Section`s, nested as needed, each a fixed size or a share of what is left, with dividers the user drags. `LayoutSizes` keeps the dragged sizes as one line of text to save. |
 | `toolbar` | `Toolbar`: a slim one-row frosted bar that floats at the top or bottom of the window, for the app's modes, tools (`ToolButton`, with a tooltip and shortcut) and view controls. |
@@ -23,6 +24,8 @@ It started as the `ui` module of beluga's app (`crates/fdtd-ui`), which now uses
 | `color_picker` | `color_swatch`: a swatch that opens a picker (hex, hue, saturation, lightness, ready colors). |
 | `units` | `Unit`: what a field's number means. It writes the value with its unit ("12.5 mm") and reads typed units back with SI prefixes, so "12 cm" in a millimeter field is 120 and "12 kg" is refused. |
 | `help` | `Help` and `.help(..)`: a tooltip that explains a property and, once `set_docs_base` is called, ends in a `?` button that opens the property's page of your user guide. |
+| `focus` | `Pressable`: `.key_stop()` makes any pressable element a Tab stop that Enter and Space press, with a focus ring; `.disabled(true)` switches it off. Every button of the crate is a key stop already. |
+| `motion` | `eased(id, target, ..)`: a number that eases to its target over `theme::EASE_S` (0.15 s), for state changes that fade or slide instead of jumping; `mix` blends two colors by it. |
 | `icons` | `Glyph` (39 stroke icons), `stroke_icons!` to declare your own set, and `Assets`, the asset source that serves them. |
 | `hide`, `rest`, `pointer` | Hold-to-hide for the interface, resting a window that shows a still picture, and hiding the pointer while a number is scrubbed (macOS). |
 
@@ -160,6 +163,28 @@ app::root()
 
 `show` asks only for the panes showing this frame. Return a `PaneContent` in place of a plain element to give a pane a caption, header buttons or a close button; `.visible(&panes)` is for panes that come and go, and `Panels::titled` for names that change.
 
+### Binding values
+
+The widgets keep no state: each shows the value it is given and reports a change, and your view stores it and redraws. `bind::Bind` writes that handler from the one line that stores the value, on the `cx` that `render` is handed:
+
+```rust
+use gpui_glass::bind::Bind;
+use gpui_glass::widgets::{self, SliderRow, SliderSpec};
+
+div()
+    // a slider or a number chip: its new number
+    .child(
+        SliderRow::new("gain", "Gain", self.gain, SliderSpec::new(0.0, 1.0, |v| format!("{v:.2}")))
+            .on_change(cx.bind_value(|view, v| view.gain = v)),
+    )
+    // any other control: whatever it reports (a bool, an option, an index, a String, a color)
+    .child(widgets::switch_row("muted", "Muted", self.muted, cx.bind(|view, on| view.muted = on)))
+    // a button: nothing to store but the press
+    .child(widgets::chip_button("reset", "Reset", cx.press(|view| view.gain = 0.5)))
+```
+
+Each call stands for the clone of the view's handle, the `update`, the assignment and the `notify` that the row would otherwise spell out. `bind_with` also hands the closure the window and the view's context, for a change that reaches past the view (`cx.bind_with(|view, theme, _, cx| view.set_theme(theme, cx))`). The same four are on any `Entity`, for a row that edits a model other than the view that draws it: `layout.press(|l| *l = PanelLayout::default())`. A handler holds its view weakly, so a control that outlives the view does not keep it alive.
+
 ### Interface settings
 
 `settings::init` makes the look the user's to change: it keeps an `InterfaceSettings` in a gpui global, draws every window with it and binds Cmd (Ctrl off macOS) with `+`, `-` and `0` to the interface scale. `InterfaceSettingsPanel` is the rows that edit it; put it in a panel's body.
@@ -294,7 +319,7 @@ The steps run on the app's thread between frames, at most `Clock::max_steps` a f
 | `minimal` | The least an app needs: one glass panel, placed by hand, with two rows. |
 | `layout` | `GlassApp` and `Layout`: a left panel, a middle split into top and bottom, and a right panel, with dividers that drag and sizes that are kept in a `LayoutSizes` and read back (`GLASS_LAYOUT_SIZES`). |
 | `gallery` | A whole small app: three movable panels over a picture, with sliders, a number field, a switch, segmented controls, a color swatch, help tooltips and a theme switch. |
-| `widgets` | Every row: sliders (log, stepped, strict, limits, `=expressions`), number chips, switches, segmented controls, dropdowns, buttons, text boxes, captions and help. |
+| `widgets` | Every row: sliders (log, stepped, strict, limits, `=expressions`), number chips, switches, segmented controls, dropdowns, buttons, text boxes, captions and help. Tab through it; the Enabled switch turns the small segments and the round buttons off. |
 | `icons` | Every `Glyph`, and an icon set of the app's own declared with `stroke_icons!`. |
 | `settings` | `InterfaceSettingsPanel`, the scale keys, and the saved line read back (`GLASS_SETTINGS`). |
 | `app` | `GlassApp`: start the app and open its window in one call. `root()`: the root element of that window. |
@@ -315,6 +340,31 @@ With the `test-support` feature, `GLASS_SCREENSHOT=<file.png>` makes any example
 ```bash
 GLASS_SCREENSHOT=shot.png cargo run --features test-support --example toolbar
 ```
+
+## Keyboard, disabled controls and motion
+
+Every control can be reached and used without the mouse. Tab is bound by gpui-kit's window root; the order is the order the controls are drawn in.
+
+| Control | From the keyboard |
+| --- | --- |
+| `SliderRow`, `NumberField` | Tab opens the value for typing. Up and Down nudge it: a hundredth of a slider's range, a chip's step or drag speed; Shift a tenth of that, Cmd/Ctrl ten times (and a chip's `snap`). Enter commits and Escape leaves; either way the keyboard stays on the closed field, where Tab goes on, Enter opens it again and the arrows still nudge. |
+| `Segmented` | One Tab stop. Left and Right (or Up and Down) move the choice, Home and End jump to its ends. |
+| `chip_button`, `icon_button`, `tool_button`, `ToolButton` | A Tab stop each. Enter or Space press it. |
+
+A ring in the accent color marks the control the keyboard is on. It shows only while the keyboard put the focus there, and a press with the mouse never moves the focus to a button or a segmented control, so a root view that takes bare keys while it has the focus (the toolbar's shortcuts) keeps them after a click. While Tab has the focus on a control, such a root does not have it; a click on the scene gives it back.
+
+`.disabled(true)` dims a control, makes it ignore the mouse and the keyboard and takes it out of the tab order: on `SliderRow`, `NumberField`, `Segmented` and `ToolButton`, and through `focus::Pressable` on the buttons and on any pressable element of your own.
+
+```rust
+use gpui_glass::focus::Pressable;
+
+SliderRow::new("gain", "Gain", gain, spec).disabled(!linked);
+chip_button("apply", "Apply", apply).disabled(!dirty);
+// an element of the app's own joins the tab order the same way
+div().id("own").on_click(on_click).key_stop();
+```
+
+State changes ease over `theme::EASE_S`: the chosen fill of a `Segmented` and of the toolbar's tool in use fade across, and a slider's halo grows under the pointer. `motion::eased` gives an app the same for its own states, and everything lands at once when gpui is told to reduce motion (`App::set_reduce_motion`).
 
 ## What stays with your app
 

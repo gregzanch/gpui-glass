@@ -9,13 +9,18 @@
 //!   to scrub it (Shift fine, Cmd/Ctrl coarse), click it to type, Tab to
 //!   the next one, double click a rail for its default.
 //! - Choices: switches, segmented controls, dropdowns, buttons, a color.
+//!   Tab stops at the segments (the arrow keys move the choice) and at
+//!   each button (Enter or Space press it); the Enabled switch turns the
+//!   small segments and the round buttons off.
 //! - Text: one-line and multi-line boxes, captions, notes and help.
 //!
 //! The widgets keep no state: each shows the value it is given and reports
-//! a change, and the view below stores it.
+//! a change, and the view below stores it. `gpui_glass::bind::Bind` makes
+//! each row's handler from the line that stores the value.
 
 mod common;
 
+use gpui_glass::bind::Bind;
 use gpui_glass::color_picker::{color_swatch, hex_text};
 use gpui_glass::glass::GlassPanel;
 use gpui_glass::help::Help;
@@ -23,7 +28,7 @@ use gpui_glass::icons::{Assets, Glyph};
 use gpui_glass::theme;
 use gpui_glass::units::Unit;
 use gpui_glass::widgets::{
-    self, ButtonLook, NumberField, Segmented, SliderEdit, SliderRow, SliderSpec,
+    self, ButtonLook, NumberField, Pressable, Segmented, SliderEdit, SliderRow, SliderSpec,
 };
 use gpui_kit::*;
 
@@ -127,25 +132,7 @@ impl Widgets {
         }
     }
 
-    /// A handler that stores a value in the view and redraws.
-    fn set<T: 'static>(
-        cx: &mut Context<Self>,
-        f: impl Fn(&mut Widgets, T) + 'static,
-    ) -> impl Fn(T, &mut Window, &mut App) + 'static {
-        let view = cx.entity();
-        move |value, _, cx| {
-            view.update(cx, |w, cx| {
-                f(w, value);
-                cx.notify();
-            })
-        }
-    }
-
     fn numbers(&self, cx: &mut Context<Self>) -> Div {
-        // a slider or chip reports a `SliderEdit`; most rows want its value
-        let value = |cx: &mut Context<Self>, f: fn(&mut Widgets, f64)| {
-            Self::set(cx, move |w, e: SliderEdit| f(w, e.value))
-        };
         let axis = |i: usize, name: &'static str, cx: &mut Context<Self>| {
             div().flex_1().child(
                 NumberField::new(("position", i), name, self.position[i], |v| {
@@ -153,9 +140,7 @@ impl Widgets {
                 })
                 .prefix_color(theme::AXIS_COLORS[i])
                 .step(0.1)
-                .on_change(Self::set(cx, move |w, e: SliderEdit| {
-                    w.position[i] = e.value
-                })),
+                .on_change(cx.bind_value(move |w, v| w.position[i] = v)),
             )
         };
         let chip = |label: &'static str, field: NumberField| {
@@ -181,7 +166,7 @@ impl Widgets {
                     SliderSpec::new(0.0, 1.0, |v| format!("{v:.2}")).with_default(0.5),
                 )
                 .help(GAIN_HELP)
-                .on_change(value(cx, |w, v| w.gain = v)),
+                .on_change(cx.bind_value(|w, v| w.gain = v)),
             )
             .child(
                 SliderRow::new(
@@ -193,7 +178,7 @@ impl Widgets {
                         .log()
                         .with_default(440.0),
                 )
-                .on_change(value(cx, |w, v| w.frequency = v)),
+                .on_change(cx.bind_value(|w, v| w.frequency = v)),
             )
             .child(
                 SliderRow::new(
@@ -202,7 +187,7 @@ impl Widgets {
                     self.count,
                     SliderSpec::new(1.0, 16.0, |v| format!("{v:.0}")).step(1.0),
                 )
-                .on_change(value(cx, |w, v| w.count = v)),
+                .on_change(cx.bind_value(|w, v| w.count = v)),
             )
             .child(
                 SliderRow::new(
@@ -211,7 +196,7 @@ impl Widgets {
                     self.fraction,
                     SliderSpec::new(0.0, 1.0, |v| format!("{:.0}%", v * 100.0)).strict(),
                 )
-                .on_change(value(cx, |w, v| w.fraction = v)),
+                .on_change(cx.bind_value(|w, v| w.fraction = v)),
             )
             .child(
                 SliderRow::new(
@@ -220,7 +205,7 @@ impl Widgets {
                     self.reach,
                     SliderSpec::with_unit(1.0, 40.0, Unit::METER.decimals(0)).limits(1.0, 1000.0),
                 )
-                .on_change(value(cx, |w, v| w.reach = v)),
+                .on_change(cx.bind_value(|w, v| w.reach = v)),
             )
             .child(
                 SliderRow::new(
@@ -230,7 +215,8 @@ impl Widgets {
                     SliderSpec::new(0.0, 20.0, |v| format!("{v:.2}")),
                 )
                 .expression(self.width_expression.clone(), evaluate)
-                .on_change(Self::set(cx, |w, e: SliderEdit| {
+                // the whole edit, for the row that keeps what was typed
+                .on_change(cx.bind(|w, e: SliderEdit| {
                     w.width = e.value;
                     // `Some(..)` replaces the kept expression, `None` leaves it
                     if let Some(expression) = e.expression {
@@ -254,7 +240,7 @@ impl Widgets {
                     .range(-360.0, 360.0)
                     .step(0.5)
                     .snap(45.0)
-                    .on_change(value(cx, |w, v| w.angle = v)),
+                    .on_change(cx.bind_value(|w, v| w.angle = v)),
             ))
             .child(chip(
                 "Length, any unit typed",
@@ -262,7 +248,7 @@ impl Widgets {
                 // shows and reads "12 cm", "0.5 in" or "40 um"
                 NumberField::with_unit("length", "", self.length_m, Unit::METER.auto())
                     .drag_speed(1e-4)
-                    .on_change(value(cx, |w, v| w.length_m = v)),
+                    .on_change(cx.bind_value(|w, v| w.length_m = v)),
             ))
             .child(widgets::help_caption("units", UNITS_HELP))
     }
@@ -277,16 +263,6 @@ impl Widgets {
             "Night, one lamp",
         ]);
         let glyphs = [Glyph::Play, Glyph::Pause, Glyph::Step, Glyph::Reset];
-        let press = |cx: &mut Context<Self>| {
-            let view = cx.entity();
-            move |_: &mut Window, cx: &mut App| {
-                view.update(cx, |w, cx| {
-                    w.presses += 1;
-                    cx.notify();
-                })
-            }
-        };
-        let snap = cx.entity();
         div()
             .flex()
             .flex_col()
@@ -296,7 +272,7 @@ impl Widgets {
                 "enabled",
                 "Enabled",
                 self.enabled,
-                Self::set(cx, |w, on| w.enabled = on),
+                cx.bind(|w, on| w.enabled = on),
             ))
             .child(
                 Segmented::new(
@@ -308,7 +284,7 @@ impl Widgets {
                         (Align::Right, "Right"),
                     ],
                 )
-                .on_change(Self::set(cx, |w, v| w.align = v)),
+                .on_change(cx.bind(|w, v| w.align = v)),
             )
             .child(
                 div().flex().child(
@@ -322,8 +298,9 @@ impl Widgets {
                         ],
                     )
                     .compact()
+                    .disabled(!self.enabled)
                     .height(26.0)
-                    .on_change(Self::set(cx, |w, v| w.align = v)),
+                    .on_change(cx.bind(|w, v| w.align = v)),
                 ),
             )
             .child(widgets::hairline())
@@ -333,21 +310,21 @@ impl Widgets {
                 BLEND_HELP,
                 self.blend,
                 &blends,
-                Self::set(cx, |w, i| w.blend = i),
+                cx.bind(|w, i| w.blend = i),
             ))
             .child(widgets::choice_row(
                 "quality",
                 "Quality",
                 self.quality,
                 &qualities,
-                Self::set(cx, |w, i| w.quality = i),
+                cx.bind(|w, i| w.quality = i),
             ))
             .child(widgets::choice_block(
                 "preset",
                 "Lighting preset",
                 self.preset,
                 &presets,
-                Self::set(cx, |w, i| w.preset = i),
+                cx.bind(|w, i| w.preset = i),
             ))
             .child(widgets::hairline())
             .child(widgets::eyebrow("Buttons and a color"))
@@ -367,19 +344,22 @@ impl Widgets {
                             } else {
                                 ButtonLook::Chip
                             },
-                            press(cx),
+                            cx.press(|w| w.presses += 1),
                         )
+                        .disabled(!self.enabled)
                     }))
                     .child(widgets::toolbar_divider())
-                    .child(widgets::tool_button("snap", Glyph::Crosshair, self.snap, {
-                        move |_, cx| {
-                            snap.update(cx, |w, cx| {
-                                w.snap = !w.snap;
-                                cx.notify();
-                            })
-                        }
-                    }))
-                    .child(widgets::chip_button("apply", "Apply", press(cx))),
+                    .child(widgets::tool_button(
+                        "snap",
+                        Glyph::Crosshair,
+                        self.snap,
+                        cx.press(|w| w.snap = !w.snap),
+                    ))
+                    .child(widgets::chip_button(
+                        "apply",
+                        "Apply",
+                        cx.press(|w| w.presses += 1),
+                    )),
             )
             .child(
                 div()
@@ -394,7 +374,7 @@ impl Widgets {
                     .child(color_swatch(
                         "tint",
                         self.tint,
-                        Self::set(cx, |w, rgb| w.tint = rgb),
+                        cx.bind(|w, rgb| w.tint = rgb),
                     )),
             )
             .child(widgets::caption(format!(
@@ -410,7 +390,7 @@ impl Widgets {
             .gap(px(8.0))
             .child(widgets::eyebrow("Text boxes"))
             .child(
-                widgets::text_row("name", "Name", &self.name, Self::set(cx, |w, t| w.name = t))
+                widgets::text_row("name", "Name", &self.name, cx.bind(|w, t| w.name = t))
                     .placeholder("A name for this layer"),
             )
             .child(widgets::text_area_row(
@@ -418,7 +398,7 @@ impl Widgets {
                 "Notes",
                 &self.notes,
                 3,
-                Self::set(cx, |w, t| w.notes = t),
+                cx.bind(|w, t| w.notes = t),
             ))
             .child(widgets::caption(format!(
                 "\"{}\", {} characters of notes.",

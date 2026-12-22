@@ -26,6 +26,8 @@
 //! - [`widgets`]: the rows panels are built from: sliders with typed
 //!   values and expressions, number fields that scrub, switches,
 //!   segmented controls, text rows, dropdowns, icon buttons.
+//! - [`bind`]: [`bind::Bind`], the handler a row wants from the one line
+//!   that stores its value (`cx.bind(|view, on| view.enabled = on)`).
 //! - [`toolbar`]: a slim one-row bar at the top or bottom of the window
 //!   for modes, tools and view controls.
 //! - [`viewport`]: [`viewport::Viewport`], the scene's place in the
@@ -37,6 +39,10 @@
 //! - [`settings`]: the interface's own settings (scale, colors, glass
 //!   opacity and blur), their Cmd/Ctrl `+`, `-`, `0` keys and the rows
 //!   that edit them.
+//! - [`focus`]: keyboard reach for pressable elements: Tab stops, the
+//!   focus ring, and a disabled state ([`focus::Pressable`]).
+//! - [`motion`]: state changes that ease instead of jumping
+//!   ([`motion::eased`]).
 //! - [`color_picker`]: a color swatch with a picker in the same style.
 //! - [`units`]: [`units::Unit`], what a field's number means: it writes
 //!   the value with its unit and reads typed units back ("12 cm" in a
@@ -71,6 +77,7 @@
 
 pub mod app;
 pub mod app_layout;
+pub mod bind;
 pub mod color_picker;
 pub mod frost;
 pub mod glass;
@@ -89,11 +96,18 @@ pub mod units;
 pub mod viewport;
 pub mod widgets;
 
+// what the controls share: keyboard focus, and motion between states
+pub mod focus;
+pub mod motion;
+
 // gpui test windows need its test-support
 #[cfg(all(test, feature = "test-support"))]
 mod unit_tests;
 #[cfg(all(test, feature = "test-support"))]
 mod widget_tests;
+// the keyboard, the disabled controls and the eased motion, the same way
+#[cfg(all(test, feature = "test-support"))]
+mod keyboard_tests;
 
 /// Load the bundled fonts and point gpui-component's theme at the tokens.
 /// Call once at startup, after `gpui_kit::init`. The same as

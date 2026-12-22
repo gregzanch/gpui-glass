@@ -9,6 +9,7 @@ mod common;
 
 use std::sync::Arc;
 
+use gpui_glass::bind::Bind;
 use gpui_glass::glass::GlassPanel;
 use gpui_glass::icons::Assets;
 use gpui_glass::widgets::{self, SliderRow, SliderSpec};
@@ -25,8 +26,8 @@ struct Minimal {
 impl Render for Minimal {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.shot.frame(window, cx);
-        // the rows show the view's values and report changes back to it
-        let (volume, muted) = (cx.entity(), cx.entity());
+        // the rows show the view's values and report changes back to it:
+        // `bind` makes the handler that stores one and redraws
         let body = div()
             .flex()
             .flex_col()
@@ -38,23 +39,13 @@ impl Render for Minimal {
                     self.volume,
                     SliderSpec::new(0.0, 1.0, |v| format!("{:.0}%", v * 100.0)).strict(),
                 )
-                .on_change(move |edit, _, cx| {
-                    volume.update(cx, |m, cx| {
-                        m.volume = edit.value;
-                        cx.notify();
-                    })
-                }),
+                .on_change(cx.bind_value(|m, v| m.volume = v)),
             )
             .child(widgets::switch_row(
                 "muted",
                 "Muted",
                 self.muted,
-                move |on, _, cx| {
-                    muted.update(cx, |m, cx| {
-                        m.muted = on;
-                        cx.notify();
-                    })
-                },
+                cx.bind(|m, on| m.muted = on),
             ))
             .child(widgets::caption(if self.muted {
                 "Silent.".to_string()
