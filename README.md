@@ -13,6 +13,8 @@ It started as the `ui` module of beluga's app (`crates/fdtd-ui`), which now uses
 | `layout` | `PanelLayout<P>`: where the panels sit and the gestures that change it: move, merge into tabs, split, tear a tab out, resize, pin in place, pin a pane to something. Saved to and read from one line of text. You describe your panes with the `Pane` trait. |
 | `frost` | The frosted backdrop. gpui cannot blur what is under an element, so the view behind the panels offers its picture each frame (`frost::offer`) and the panels paint a blurred copy, made on a worker thread. |
 | `widgets` | The rows panels are built from: `SliderRow` (drag, click to type a value or an `=expression`, linear or log), `NumberField` (scrubs), `switch_row`, `Segmented`, `text_row`, `text_area_row`, `dropdown`, `choice_row`, `icon_button`, `chip_button`, captions and notes. |
+| `app` | `GlassApp`: start the app and open its window in one call. `root()`: the root element of that window. |
+| `app_layout` | `Layout`: the window tiled the way the app says, as rows and columns of glass `Section`s, nested as needed, each a fixed size or a share of what is left, with dividers the user drags. |
 | `toolbar` | `Toolbar`: a slim one-row frosted bar that floats at the top or bottom of the window, for the app's modes, tools (`ToolButton`, with a tooltip and shortcut) and view controls. |
 | `settings` | `InterfaceSettings`: the interface's scale, colors, glass opacity and blur as one value, kept live in a gpui global and saved as one line of text; Cmd/Ctrl `+`, `-`, `0` for the scale; `InterfaceSettingsPanel`, the rows that edit it. |
 | `color_picker` | `color_swatch`: a swatch that opens a picker (hex, hue, saturation, lightness, ready colors). |
@@ -37,7 +39,38 @@ This repository pins Rust 1.100, as required by gpui-kit 0.12. It builds indepen
 of beluga and does not need beluga's patched `gpui-pre-apple`; that patch is only
 for the app's zero-copy scene picture on macOS.
 
-Start the app with the crate's assets, then call `init` once:
+The short way is `GlassApp` and a `Layout`: a left panel, a middle split into top and bottom, and a right panel.
+
+```rust
+use gpui_glass::app::{self, GlassApp};
+use gpui_glass::app_layout::{Layout, Section};
+use gpui_kit::*;
+
+struct Main;
+
+impl Render for Main {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        app::root().child(
+            Layout::row("app")
+                .child(Section::new("files").title("Files").size(260.0).content(files()))
+                .child(
+                    Layout::column("middle")
+                        .child(Section::new("viewport").plain().content(viewport()))
+                        .child(Section::new("timeline").title("Timeline").size(200.0).content(timeline())),
+                )
+                .child(Section::new("inspector").title("Inspector").size(300.0).content(inspector())),
+        )
+    }
+}
+
+fn main() {
+    GlassApp::new("My app").size(1180.0, 720.0).run(|_, _| Main);
+}
+```
+
+A section is `size(points)` or `flex(weight)` (the default), with optional `min` and `max`; `plain()` drops the card for the part that shows the scene. The gap between two sections is a divider: drag it to resize, double click it to put the sizes back. The dragged sizes last while the window is open; they are not saved yet.
+
+By hand, without `GlassApp`: start the app with the crate's assets, then call `init` once:
 
 ```rust
 use gpui_kit::*;
@@ -51,7 +84,7 @@ gpui_kit::application()
     });
 ```
 
-Describe your panes, and the layout does the rest:
+For panels the user moves, tabs and splits instead of a fixed tiling, describe your panes, and `PanelLayout` does the rest:
 
 ```rust
 use gpui_glass::layout::{Anchor, Pane, PanelLayout};
@@ -137,10 +170,13 @@ The bar shows a tool's shortcut in its tooltip; `toolbar::tool_for_key` looks a 
 | Example | What it shows |
 | --- | --- |
 | `minimal` | The least an app needs: one glass panel, placed by hand, with two rows. |
+| `layout` | `GlassApp` and `Layout`: a left panel, a middle split into top and bottom, and a right panel, with dividers that drag. |
 | `gallery` | A whole small app: three movable panels over a picture, with sliders, a number field, a switch, segmented controls, a color swatch, help tooltips and a theme switch. |
 | `widgets` | Every row: sliders (log, stepped, strict, limits, `=expressions`), number chips, switches, segmented controls, dropdowns, buttons, text boxes, captions and help. |
 | `icons` | Every `Glyph`, and an icon set of the app's own declared with `stroke_icons!`. |
 | `settings` | `InterfaceSettingsPanel`, the scale keys, and the saved line read back (`GLASS_SETTINGS`). |
+| `app` | `GlassApp`: start the app and open its window in one call. `root()`: the root element of that window. |
+| `app_layout` | `Layout`: the window tiled the way the app says, as rows and columns of glass `Section`s, nested as needed, each a fixed size or a share of what is left, with dividers the user drags. |
 | `toolbar` | The toolbar over a small 3D scene: modes, tools with shortcuts, orbit, pan, zoom and fit, toggles, at the top or the bottom. |
 | `frost` | Frosted glass following a moving picture, and hold-to-hide (`\` and Shift+`\`). |
 | `workspace` | The pieces together: movable panels, a toolbar docked at the bottom (`set_dock`), panes shown and hidden from the bar, and the interface settings. |

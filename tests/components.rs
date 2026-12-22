@@ -270,3 +270,110 @@ fn a_saved_line_survives_a_round_trip_through_the_public_api() {
     };
     assert_eq!(InterfaceSettings::from_pref(&s.to_pref()), Some(s));
 }
+
+/// A window tiled as a left panel, a middle split in two, and a right panel.
+struct Tiled;
+
+impl Render for Tiled {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        use gpui_glass::app_layout::{Layout, Section};
+        gpui_glass::app::root().child(
+            Layout::row("app")
+                .child(Section::new("left").title("Left").size(200.0))
+                .child(
+                    Layout::column("middle")
+                        .child(Section::new("top").plain())
+                        .child(Section::new("bottom").size(120.0)),
+                )
+                .child(Section::new("right").size(240.0).max(300.0)),
+        )
+    }
+}
+
+/// Where the section named `key` was drawn, `[x, y, w, h]`.
+fn section(cx: &mut VisualTestContext, key: &str) -> [f32; 4] {
+    let selector: &'static str =
+        Box::leak(gpui_glass::app_layout::Section::selector(key).into_boxed_str());
+    let b = cx
+        .debug_bounds(selector)
+        .unwrap_or_else(|| panic!("{key} was drawn"));
+    [b.origin.x, b.origin.y, b.size.width, b.size.height].map(f32::from)
+}
+
+/// Press at `from`, move to `to` with the button held, and let go.
+fn drag_between(cx: &mut VisualTestContext, from: Point<Pixels>, to: Point<Pixels>) {
+    cx.simulate_mouse_move(from, None, Modifiers::none());
+    cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::none());
+}
+
+#[gpui_kit::test]
+fn a_layout_tiles_the_window_and_its_dividers_drag(cx: &mut TestAppContext) {
+    start(cx);
+    let (_, cx) = cx.add_window_view(|_, _| Tiled);
+    cx.run_until_parked();
+    let viewport = cx.update(|window, _| window.viewport_size());
+    let (vw, vh) = (f32::from(viewport.width), f32::from(viewport.height));
+    let (edge, gap) = (theme::EDGE, theme::GAP);
+    let inner_h = vh - 2.0 * edge;
+
+    // the sections fill the window inside its margin, a gap apart
+    let middle_w = vw - 2.0 * edge - 200.0 - 240.0 - 2.0 * gap;
+    assert_eq!(section(cx, "left"), [edge, edge, 200.0, inner_h]);
+    assert_eq!(
+        section(cx, "top"),
+        [edge + 200.0 + gap, edge, middle_w, inner_h - 120.0 - gap]
+    );
+    assert_eq!(
+        section(cx, "bottom"),
+        [edge + 200.0 + gap, vh - edge - 120.0, middle_w, 120.0]
+    );
+    assert_eq!(
+        section(cx, "right"),
+        [vw - edge - 240.0, edge, 240.0, inner_h]
+    );
+
+    // the gap right of the left panel: 50 points to the right widens it
+    let grip = point(px(edge + 200.0 + gap / 2.0), px(vh / 2.0));
+    drag_between(cx, grip, point(grip.x + px(50.0), grip.y));
+    assert_eq!(section(cx, "left")[2], 250.0);
+    assert_eq!(
+        section(cx, "top")[2],
+        middle_w - 50.0,
+        "the middle gives it up"
+    );
+    assert_eq!(section(cx, "right")[2], 240.0, "the far side is untouched");
+    // the pointer moving without the button no longer drags
+    cx.simulate_mouse_move(point(px(40.0), grip.y), None, Modifiers::none());
+    assert_eq!(section(cx, "left")[2], 250.0);
+
+    // the gap over the bottom section, in the nested column
+    let top = section(cx, "top");
+    let grip = point(px(top[0] + top[2] / 2.0), px(top[1] + top[3] + gap / 2.0));
+    drag_between(cx, grip, point(grip.x, grip.y - px(30.0)));
+    assert_eq!(section(cx, "bottom")[3], 150.0);
+    assert_eq!(section(cx, "left")[2], 250.0, "the row kept its own sizes");
+
+    // the right panel stops at its maximum however far the drag goes
+    let right = section(cx, "right");
+    let grip = point(px(right[0] - gap / 2.0), px(vh / 2.0));
+    drag_between(cx, grip, point(grip.x - px(400.0), grip.y));
+    assert_eq!(section(cx, "right")[2], 300.0);
+
+    // a double click on a gap puts that layout's sizes back
+    let left = section(cx, "left");
+    let grip = point(px(left[0] + left[2] + gap / 2.0), px(vh / 2.0));
+    cx.simulate_mouse_move(grip, None, Modifiers::none());
+    cx.simulate_event(MouseDownEvent {
+        position: grip,
+        modifiers: Modifiers::none(),
+        button: MouseButton::Left,
+        click_count: 2,
+        first_mouse: false,
+    });
+    cx.simulate_mouse_up(grip, MouseButton::Left, Modifiers::none());
+    assert_eq!(section(cx, "left")[2], 200.0);
+    assert_eq!(section(cx, "right")[2], 240.0);
+    assert_eq!(section(cx, "bottom")[3], 150.0, "the column was not reset");
+}
