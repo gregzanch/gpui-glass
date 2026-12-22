@@ -91,6 +91,9 @@ pub const DEFAULT_GLASS_OPACITY: f32 = 0.8;
 /// Default backdrop blur radius behind the glass, in points.
 pub const DEFAULT_BLUR_RADIUS: f32 = 12.0;
 
+/// The largest backdrop blur radius the tokens hold, in points.
+pub const MAX_BLUR_RADIUS: f32 = 64.0;
+
 /// Default accent (#9D8CFF, lavender).
 pub const DEFAULT_ACCENT: Rgba = rgb8(0x9D, 0x8C, 0xFF);
 
@@ -435,6 +438,25 @@ pub fn clamp_text_scale(v: f32) -> f32 {
     }
 }
 
+/// `v` clamped to a glass opacity, 0..1 (the default for NaN).
+pub fn clamp_glass_opacity(v: f32) -> f32 {
+    if v.is_finite() {
+        v.clamp(0.0, 1.0)
+    } else {
+        DEFAULT_GLASS_OPACITY
+    }
+}
+
+/// `v` clamped to a blur radius, `0..=MAX_BLUR_RADIUS` points (0, no
+/// blur, for NaN).
+pub fn clamp_blur_radius(v: f32) -> f32 {
+    if v.is_finite() {
+        v.clamp(0.0, MAX_BLUR_RADIUS)
+    } else {
+        0.0
+    }
+}
+
 impl Default for Tokens {
     fn default() -> Self {
         Tokens {
@@ -462,16 +484,8 @@ pub fn update(f: impl FnOnce(&mut Tokens)) {
     let mut guard = TOKENS.write().unwrap_or_else(PoisonError::into_inner);
     let mut t = guard.unwrap_or_default();
     f(&mut t);
-    t.glass_opacity = if t.glass_opacity.is_finite() {
-        t.glass_opacity.clamp(0.0, 1.0)
-    } else {
-        DEFAULT_GLASS_OPACITY
-    };
-    t.blur_radius = if t.blur_radius.is_finite() {
-        t.blur_radius.clamp(0.0, 64.0)
-    } else {
-        0.0
-    };
+    t.glass_opacity = clamp_glass_opacity(t.glass_opacity);
+    t.blur_radius = clamp_blur_radius(t.blur_radius);
     t.text_scale = clamp_text_scale(t.text_scale);
     *guard = Some(t);
 }
@@ -490,6 +504,30 @@ pub fn accent() -> Rgba {
 /// boxes so their bounds show.
 pub fn ring() -> Rgba {
     fade(accent(), 0.6)
+}
+
+/// The color of an icon or a word drawn on the accent: the palette's dark
+/// ground on a light accent, white on a dark one.
+pub fn on_accent() -> Rgba {
+    let t = tokens();
+    // about where dark and white text contrast equally with the fill
+    if luminance(t.accent) > 0.18 {
+        t.palette.ground
+    } else {
+        t.palette.pure_white
+    }
+}
+
+/// WCAG relative luminance of `c`, 0 (black) to 1 (white), ignoring alpha.
+pub fn luminance(c: Rgba) -> f32 {
+    let lin = |v: f32| {
+        if v <= 0.04045 {
+            v / 12.92
+        } else {
+            ((v + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b)
 }
 
 /// `c` with its alpha multiplied by `k`.
@@ -646,15 +684,7 @@ mod tests {
 
     /// WCAG relative luminance of an sRGB color.
     fn luminance(rgb: [u8; 3]) -> f32 {
-        let lin = |v: u8| {
-            let c = f32::from(v) / 255.0;
-            if c <= 0.04045 {
-                c / 12.92
-            } else {
-                ((c + 0.055) / 1.055).powf(2.4)
-            }
-        };
-        0.2126 * lin(rgb[0]) + 0.7152 * lin(rgb[1]) + 0.0722 * lin(rgb[2])
+        super::luminance(rgb8(rgb[0], rgb[1], rgb[2]))
     }
 
     /// WCAG contrast ratio between two colors, 1 to 21.

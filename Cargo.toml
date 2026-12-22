@@ -15,3 +15,8 @@ test-support = ["gpui-kit/test-support"]
 gpui-kit = "0.12"
 # the frosted backdrop is handed to gpui as an image frame
 image = { version = "0.25", default-features = false }
+
+# the new components driven in gpui's headless windows
+[[test]]
+name = "components"
+required-features = ["test-support"]
