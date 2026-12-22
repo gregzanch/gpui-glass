@@ -20,11 +20,13 @@ A change that an app can notice gets a line under Unreleased in the pull request
 - `layout`: `Insets` for the room panels keep from the window's edges, `Anchor::Corner` to dock a group in any corner, and snapping of a moved or resized panel to the insets and its neighbors.
 - `app_layout`: `LayoutSizes` saves the sizes the user dragged as one line.
 - `focus` and `motion`: every button is a Tab stop that Enter and Space press, a `Segmented` moves with the arrow keys, an open value nudges with Up and Down, and a ring shows the keyboard focus. `.disabled(true)` on `SliderRow`, `NumberField`, `Segmented` and any `Pressable`. `motion::eased` eases a number to its target.
+- `prelude`: `use gpui_glass::prelude::*;` is the one import an app's files need. It brings in gpui and the names an app uses most.
 - `VERSION`: the crate's version, for an app to show or log.
 - Examples: `simulation`, `plots` and `data`.
 
 ### Changed
 
+- The license is MIT OR Apache-2.0, in place of GPL-2.0-or-later.
 - **Breaking:** the theme lives in one gpui global, `theme::Tokens`. The readers (`pal`, `accent`, `pt`, `tokens`) and the helpers that draw with theme colors take `cx` as their last argument, as in `pal(cx)` and `widgets::eyebrow("Scene", cx)`. `theme::update` is the one way to change it.
 - **Breaking:** `InterfaceSettings` is no longer a global of its own. Read it with `settings::get`, change it with `settings::change` and observe it with `settings::observe`.
 - The chosen segment, the toolbar's tool in use and a slider's halo fade between states instead of switching at once.
