@@ -15,8 +15,8 @@
 //!   layout and the interface settings.
 //! - Cmd/Ctrl with `+`, `-`, `0` scales the interface, panels included.
 //!
-//! The wiring between the layout and its panels is in
-//! `examples/common/panels.rs`.
+//! `Panels` draws the layout's panels and connects them to it; this file
+//! only says what each pane holds.
 
 mod common;
 
@@ -25,13 +25,12 @@ use std::sync::Arc;
 use gpui_glass::glass::PanelLayout;
 use gpui_glass::icons::{Assets, Glyph};
 use gpui_glass::layout::{Anchor, Pane};
+use gpui_glass::panels::{Panels, Titled};
 use gpui_glass::settings::{self, InterfaceSettings, InterfaceSettingsPanel};
 use gpui_glass::theme::{self, pal, pt};
 use gpui_glass::toolbar::{ToolButton, Toolbar, ToolbarEdge};
 use gpui_glass::widgets::{self, ButtonLook, Segmented, SliderEdit, SliderRow, SliderSpec};
 use gpui_kit::*;
-
-use common::panels::{self, Titled};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum WorkPane {
@@ -328,22 +327,14 @@ impl Render for Workspace {
             self.frame = (self.frame + 1.0) % (FRAMES + 1.0);
             window.request_animation_frame();
         }
-        let vp = window.viewport_size();
-        let viewport = [f32::from(vp.width), f32::from(vp.height)];
-        let visible = self.visible.clone();
-        let panels: Vec<AnyElement> = panels::arrange(&self.layout, &visible, viewport, cx)
-            .into_iter()
-            .map(|drawn| {
-                let body = self.body(drawn.shown, cx);
-                let lower = drawn.below.map(|pane| self.body(pane, cx));
-                drawn.panel(&self.layout, &visible, body, lower, cx)
-            })
-            .collect();
+        let panels =
+            Panels::new(&self.layout)
+                .visible(&self.visible)
+                .show(window, cx, |pane, cx| self.body(pane, cx));
         common::root()
             .child(common::scene(self.picture.clone(), common::PICTURE))
-            .children(panels)
+            .child(panels)
             .child(self.toolbar(cx))
-            .child(panels::drags(self.layout.clone()))
     }
 }
 
