@@ -644,7 +644,8 @@ fn at_rest(editor: &Entity<ValueEditor>, window: &Window, cx: &App) -> bool {
 /// outside it commits the value like Enter and lets go of the keyboard.
 fn editing_box(editor: Entity<ValueEditor>, input: Input) -> Div {
     let keys = editor.clone();
-    div()
+    let keys_for_mac = editor.clone();
+    let boxed = div()
         .on_key_down(
             move |e: &KeyDownEvent, window, cx| match e.keystroke.key.as_str() {
                 "escape" => keys.update(cx, |ed, cx| {
@@ -683,7 +684,45 @@ fn editing_box(editor: Entity<ValueEditor>, input: Input) -> Div {
                 window.blur(cx);
             }
         })
-        .child(input)
+        .child(input);
+    mac_nudge_keys(boxed, keys_for_mac)
+}
+
+/// On macOS the text box binds Cmd+Up and Cmd+Down (to the start and the
+/// end of the text) and their Shift forms (select to there). gpui runs a
+/// bound key's action and never sends the key to `on_key_down`, so the
+/// coarse nudge would be lost on a Mac alone. This takes the four actions
+/// on their way down to the box and nudges instead: Cmd is coarse, and
+/// Shift wins and is fine, as [`ScrubPace::from_modifiers`] has it. Other
+/// platforms bind these actions to Home and End keys, which stay the
+/// box's own.
+#[cfg(target_os = "macos")]
+fn mac_nudge_keys(boxed: Div, editor: Entity<ValueEditor>) -> Div {
+    use gpui_kit::component::input::{MoveToEnd, MoveToStart, SelectToEnd, SelectToStart};
+
+    fn nudge<A: Action>(
+        boxed: Div,
+        editor: &Entity<ValueEditor>,
+        dir: f64,
+        pace: ScrubPace,
+    ) -> Div {
+        let editor = editor.clone();
+        boxed.capture_action(move |_: &A, window, cx| {
+            cx.stop_propagation();
+            editor.update(cx, |ed, cx| ed.nudge(dir, pace, window, cx));
+        })
+    }
+
+    let boxed = nudge::<MoveToStart>(boxed, &editor, 1.0, ScrubPace::Coarse);
+    let boxed = nudge::<MoveToEnd>(boxed, &editor, -1.0, ScrubPace::Coarse);
+    let boxed = nudge::<SelectToStart>(boxed, &editor, 1.0, ScrubPace::Fine);
+    nudge::<SelectToEnd>(boxed, &editor, -1.0, ScrubPace::Fine)
+}
+
+/// Only a Mac's text box takes the nudge keys for itself.
+#[cfg(not(target_os = "macos"))]
+fn mac_nudge_keys(boxed: Div, _editor: Entity<ValueEditor>) -> Div {
+    boxed
 }
 
 /// Points of pointer travel that sweep a slider's whole range at the
