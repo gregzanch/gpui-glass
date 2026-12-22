@@ -1,0 +1,74 @@
+# Checks every pull request and every push to main: formatting, lint,
+# the tests (the ones that drive gpui's headless windows too), the
+# examples and the docs on Linux, and the tests again on macOS.
+#
+# The same commands run locally; the README's "Checks" section lists them.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# a newer push to the same branch or pull request replaces the run in flight
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  linux:
+    name: Linux (format, lint, tests, docs)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+
+      # gpui links against xkbcommon for its keyboard handling
+      - name: Install the libraries gpui needs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libxkbcommon-dev libxkbcommon-x11-dev
+
+      # the version and its components come from rust-toolchain.toml
+      - name: Install the pinned Rust toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Formatting
+        run: cargo fmt --check
+
+      - name: Lint
+        run: cargo clippy --all-targets --features test-support -- -D warnings
+
+      - name: Tests
+        run: cargo test --features test-support
+
+      # the way an app builds the crate: without the test feature
+      - name: Library and examples without features
+        run: cargo check --all-targets
+
+      - name: Docs
+        run: cargo doc --no-deps
+        env:
+          RUSTDOCFLAGS: -D warnings
+
+  macos:
+    name: macOS (tests)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Install the pinned Rust toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Tests
+        run: cargo test --features test-support

@@ -3,6 +3,9 @@
 //! [gpui](https://www.gpui.rs) through
 //! [gpui-kit](https://crates.io/crates/gpui-kit).
 //!
+//! `use gpui_glass::prelude::*;` is the one import an app needs: gpui and
+//! the names below that an app uses most ([`prelude`]).
+//!
 //! - [`theme`]: every color, radius and type size as design tokens, the
 //!   live palette ([`theme::pal`]), color themes, and the bundled Geist
 //!   fonts.
@@ -68,6 +71,7 @@ pub mod hide;
 pub mod icons;
 pub mod layout;
 pub mod pointer;
+pub mod prelude;
 pub mod rest;
 pub mod settings;
 pub mod theme;

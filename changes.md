@@ -2,6 +2,13 @@
 
 Version 0.1.0. Newest first.
 
+- [x] Library housekeeping, first part: checks on every pull request and one import for apps.
+  - CI: `.github/workflows/ci.yml` runs formatting, clippy with warnings as errors, the tests (headless windows included), a build of the library and examples without features, and the docs on Linux, then the tests on macOS. `rust-toolchain.toml` now installs rustfmt and clippy with the pinned Rust.
+  - `prelude` module: `use gpui_glass::prelude::*;` brings in gpui (`gpui_kit::*` and its prelude), the builders an app uses most, `pal` / `accent` / `pt`, and `app`, `widgets`, `theme`, `settings`, `frost` as namespaces.
+  - Decisions: the prelude includes gpui, so a view file needs one import; `layout::Anchor` is `PanelAnchor` there because gpui has an `Anchor`; the prelude brings back the built-in `#[test]`, which the gpui glob replaces with its own; the examples keep their spelled-out imports for now.
+  - Not done: splitting `widgets.rs` into modules (waits for the pull requests that edit it), a Windows job, a `LICENSE` file (the license is the owner's call).
+  - Verified: on Linux, all the commands CI runs; `tests/prelude.rs` builds a small app from the prelude alone in a headless window and checks that no prelude name clashes with gpui's.
+
 - [x] A layout component that makes an app-like window simple to set up: `app_layout` module. `Layout::row` / `Layout::column` hold `Section`s (glass cards with a title, or `plain`) and nested layouts; each is `size(points)` or `flex(weight)` with `min` / `max`; the gaps are dividers that drag, double click to reset. Also `app::GlassApp`, which starts the app and opens its window in one call, and `app::root`.
   - Decisions: named `app_layout` because `layout` is the floating `PanelLayout`; the layout fills the window unless given a `frame`; dragged sizes are kept per layout while it is drawn.
   - Not done: saving the dragged sizes (no `to_pref` yet), collapsing a section.

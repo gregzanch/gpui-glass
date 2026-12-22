@@ -39,12 +39,12 @@ This repository pins Rust 1.100, as required by gpui-kit 0.12. It builds indepen
 of beluga and does not need beluga's patched `gpui-pre-apple`; that patch is only
 for the app's zero-copy scene picture on macOS.
 
+`use gpui_glass::prelude::*;` is the one import an app's files need. It brings in gpui (what `use gpui_kit::*;` does) and the names from the table above that an app uses most, with `app`, `widgets`, `theme`, `settings` and `frost` as namespaces for their plain functions. The `prelude` module's documentation lists it all. The samples further down spell their imports out module by module, which works the same.
+
 The short way is `GlassApp` and a `Layout`: a left panel, a middle split into top and bottom, and a right panel.
 
 ```rust
-use gpui_glass::app::{self, GlassApp};
-use gpui_glass::app_layout::{Layout, Section};
-use gpui_kit::*;
+use gpui_glass::prelude::*;
 
 struct Main;
 
@@ -211,6 +211,20 @@ cargo test -p gpui-glass --features test-support   # also the widgets, the toolb
 ```
 
 `test-support` turns on gpui-kit's feature of the same name. An app that tests its own views in headless windows turns it on the same way.
+
+## Checks
+
+CI (`.github/workflows/ci.yml`) runs these on Linux for every pull request and every push to main, and the tests again on macOS:
+
+```bash
+cargo fmt --check
+cargo clippy --all-targets --features test-support -- -D warnings
+cargo test --features test-support
+cargo check --all-targets                       # the library and the examples as an app builds them
+RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
+```
+
+`rust-toolchain.toml` installs rustfmt and clippy with the pinned Rust. On Linux the build links xkbcommon: `apt install libxkbcommon-dev libxkbcommon-x11-dev`.
 
 ## License
 
