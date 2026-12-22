@@ -1,0 +1,1040 @@
+//! Floating glass panels over the scene.
+//!
+//! The model, [`PanelLayout`], lives in [`super::layout`] and is
+//! re-exported here. [`GlassPanel`] draws one group: fill, edge, shadow, a
+//! header with an eyebrow caption, title, tabs, pin, minimize and close,
+//! the body, the lower section of a split panel under a divider, resize
+//! handles on its left, right and bottom edges, and the outline that marks
+//! it as the drop target of a merge or a split.
+//!
+//! The frosted backdrop comes from [`super::frost`].
+
+use std::cell::Cell;
+use std::rc::Rc;
+use std::sync::Arc;
+
+use gpui_kit::component::scroll::ScrollableElement;
+use gpui_kit::component::{Icon, IconName, Sizable};
+use gpui_kit::prelude::FluentBuilder;
+use gpui_kit::*;
+
+use std::fmt::Debug;
+
+use super::theme::{self, pal, pt};
+
+pub use super::layout::{
+    pane_width, Anchor, DropKind, GroupId, Pane, PanelGroup, PanelLayout, Placement, Position,
+    ResizeEdges,
+};
+
+/// What names a tab of a panel: any small copyable id, usually the app's
+/// [`Pane`] type. A panel without tabs can use `()`.
+pub trait TabId: Copy + PartialEq + Debug + 'static {}
+
+impl<T: Copy + PartialEq + Debug + 'static> TabId for T {}
+
+type Handler = Rc<dyn Fn(&mut Window, &mut App)>;
+type PointHandler = Rc<dyn Fn([f32; 2], &mut Window, &mut App)>;
+type TabHandler<P> = Rc<dyn Fn(P, &mut Window, &mut App)>;
+type BoundsHandler = Rc<dyn Fn([f32; 4], f32, &mut App)>;
+type TabPressHandler<P> = Rc<dyn Fn(P, [f32; 2], &mut Window, &mut App)>;
+type ResizeHandler = Rc<dyn Fn(ResizeEdges, [f32; 2], &mut Window, &mut App)>;
+type ResetHandler = Rc<dyn Fn(ResizeEdges, &mut Window, &mut App)>;
+type DividerHandler = Rc<dyn Fn([f32; 2], f32, &mut Window, &mut App)>;
+
+/// An object pane's name under its kind caption (A board: 18 pt).
+const TITLE_UNDER_EYEBROW: f32 = 18.0;
+/// Height of the divider between a split panel's sections.
+const DIVIDER: f32 = 12.0;
+/// Height of the fades that show a section scrolls further.
+const FADE: f32 = 28.0;
+
+/// Thickness of the invisible resize grips along a panel's edges.
+const GRIP: f32 = 8.0;
+/// Size of the bottom corner grips.
+const CORNER_GRIP: f32 = 16.0;
+
+/// The glass container: fill, 1 px edge, soft shadow, rounded corners.
+pub fn glass(radius: f32) -> Div {
+    let p = pal();
+    div()
+        .bg(theme::glass_fill())
+        .border_1()
+        .border_color(p.glass_stroke)
+        .rounded(px(radius))
+        .shadow(vec![BoxShadow {
+            color: p.shadow.into(),
+            offset: point(px(0.0), px(24.0)),
+            blur_radius: px(60.0),
+            spread_radius: px(0.0),
+            inset: false,
+        }])
+}
+
+/// A glass container with the frosted backdrop, for chrome that floats
+/// outside the panel layout (the dock, the status pill). Children draw over
+/// the backdrop.
+pub fn frosted_glass(radius: f32, cx: &mut App) -> Div {
+    let backdrop = super::frost::backdrop(cx);
+    glass(radius)
+        .relative()
+        .when_some(backdrop, |d, b| d.child(frosted(b, radius)))
+}
+
+/// The frosted fill: the blurred picture under the panel (or plain ground
+/// where the picture does not reach) with the glass tint over it. Sits
+/// inside the panel's border, under its content.
+fn frosted((image, at): (Arc<RenderImage>, Bounds<Pixels>), radius: f32) -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            let corners = Corners::all(px((radius - 1.0).max(0.0)));
+            window.paint_quad(fill(bounds, pal().ground).corner_radii(corners));
+            let _ = window.paint_image(bounds, at, corners, image, 0, false);
+            window.paint_quad(fill(bounds, theme::glass_fill()).corner_radii(corners));
+        },
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
+}
+
+/// One floating panel, its tabs named by `P`. Built each frame by the root
+/// view.
+#[derive(IntoElement)]
+pub struct GlassPanel<P: TabId> {
+    id: ElementId,
+    width: f32,
+    eyebrow: Option<SharedString>,
+    title: SharedString,
+    compact: bool,
+    summary: Option<SharedString>,
+    tabs: Vec<(P, SharedString)>,
+    active: Option<P>,
+    minimized: bool,
+    body: Option<AnyElement>,
+    max_height: Option<f32>,
+    height: Option<f32>,
+    actions: Option<AnyElement>,
+    pin: Option<(bool, SharedString, Handler)>,
+    drop_hint: Option<DropKind>,
+    lower: Option<LowerSection<P>>,
+    on_reset: Option<ResetHandler>,
+    on_close: Option<Handler>,
+    on_minimize: Option<Handler>,
+    on_drag_start: Option<PointHandler>,
+    on_tab: Option<TabHandler<P>>,
+    on_bounds: Option<BoundsHandler>,
+    on_tab_press: Option<TabPressHandler<P>>,
+    on_resize: Option<ResizeHandler>,
+}
+
+impl<P: TabId> GlassPanel<P> {
+    pub fn new(id: impl Into<ElementId>, width: f32, title: impl Into<SharedString>) -> Self {
+        GlassPanel {
+            id: id.into(),
+            width,
+            eyebrow: None,
+            title: title.into(),
+            compact: false,
+            summary: None,
+            tabs: Vec::new(),
+            active: None,
+            minimized: false,
+            body: None,
+            max_height: None,
+            height: None,
+            actions: None,
+            pin: None,
+            drop_hint: None,
+            lower: None,
+            on_reset: None,
+            on_close: None,
+            on_minimize: None,
+            on_drag_start: None,
+            on_tab: None,
+            on_bounds: None,
+            on_tab_press: None,
+            on_resize: None,
+        }
+    }
+
+    /// A fixed outer height (the user resized the panel); the body fills
+    /// it and scrolls past it. Capped by [`max_height`](Self::max_height).
+    pub fn height(mut self, height: Option<f32>) -> Self {
+        self.height = height;
+        self
+    }
+
+    /// The header's pin button: `pinned` shows it pressed, `tip` says what
+    /// a click does.
+    pub fn pin(
+        mut self,
+        pinned: bool,
+        tip: impl Into<SharedString>,
+        f: impl Fn(&mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.pin = Some((pinned, tip.into(), Rc::new(f)));
+        self
+    }
+
+    /// Outline the panel (or its lower part, for a split) as where a
+    /// dragged panel would go.
+    pub fn drop_hint(mut self, hint: Option<DropKind>) -> Self {
+        self.drop_hint = hint;
+        self
+    }
+
+    /// The lower section of a split panel.
+    pub fn lower(mut self, lower: Option<LowerSection<P>>) -> Self {
+        self.lower = lower;
+        self
+    }
+
+    /// Called with the edges of a resize grip that was double-clicked, to
+    /// give the panel back its own size there.
+    pub fn on_reset_size(
+        mut self,
+        f: impl Fn(ResizeEdges, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_reset = Some(Rc::new(f));
+        self
+    }
+
+    /// Called with the pane and window point when a tab is pressed, so a
+    /// drag can tear it out.
+    pub fn on_tab_press(
+        mut self,
+        f: impl Fn(P, [f32; 2], &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_tab_press = Some(Rc::new(f));
+        self
+    }
+
+    /// Called with the edges and window point when a resize grip is pressed.
+    /// Without it the panel has no grips.
+    pub fn on_resize(
+        mut self,
+        f: impl Fn(ResizeEdges, [f32; 2], &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_resize = Some(Rc::new(f));
+        self
+    }
+
+    /// Small uppercase caption above the title.
+    pub fn eyebrow(mut self, text: impl Into<SharedString>) -> Self {
+        self.eyebrow = Some(text.into());
+        self
+    }
+
+    /// A one-line 13 px title instead of the 20 px one, as the plots use.
+    pub fn compact(mut self, compact: bool) -> Self {
+        self.compact = compact;
+        self
+    }
+
+    /// One-line summary shown while minimized (a readout's current value, say).
+    pub fn summary(mut self, text: Option<SharedString>) -> Self {
+        self.summary = text;
+        self
+    }
+
+    /// Tabs for a group with several visible panes.
+    pub fn tabs(
+        mut self,
+        tabs: Vec<(P, SharedString)>,
+        active: Option<P>,
+        on_tab: impl Fn(P, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.tabs = tabs;
+        self.active = active;
+        self.on_tab = Some(Rc::new(on_tab));
+        self
+    }
+
+    pub fn minimized(mut self, minimized: bool) -> Self {
+        self.minimized = minimized;
+        self
+    }
+
+    /// The tallest the whole panel may be; past it the body scrolls.
+    pub fn max_height(mut self, height: f32) -> Self {
+        self.max_height = Some(height.max(120.0));
+        self
+    }
+
+    pub fn body(mut self, body: impl IntoElement) -> Self {
+        self.body = Some(body.into_any_element());
+        self
+    }
+
+    /// The pane's own header buttons, left of minimize and close. They
+    /// should stop left mouse-down propagation so they do not drag the panel.
+    pub fn actions(mut self, actions: Option<AnyElement>) -> Self {
+        self.actions = actions;
+        self
+    }
+
+    pub fn on_close(mut self, f: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.on_close = Some(Rc::new(f));
+        self
+    }
+
+    pub fn on_minimize(mut self, f: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.on_minimize = Some(Rc::new(f));
+        self
+    }
+
+    /// Called with the window point when the header is pressed.
+    pub fn on_drag_start(mut self, f: impl Fn([f32; 2], &mut Window, &mut App) + 'static) -> Self {
+        self.on_drag_start = Some(Rc::new(f));
+        self
+    }
+
+    /// Called during layout with the panel's bounds `[x, y, w, h]` and the
+    /// height it would take with its whole body showing.
+    pub fn on_bounds(mut self, f: impl Fn([f32; 4], f32, &mut App) + 'static) -> Self {
+        self.on_bounds = Some(Rc::new(f));
+        self
+    }
+
+    /// The header: eyebrow, title and buttons; with `tabs` (two or more
+    /// panes showing), the tab strip takes the title's place, since the
+    /// chosen tab already names the pane.
+    fn header(&mut self, tabs: Option<Div>) -> Div {
+        let p = pal();
+        let eyebrow = self.eyebrow.take().filter(|_| !self.minimized);
+        let title = if self.compact {
+            div().text_size(pt(theme::TEXT_BODY)).text_color(p.ink_2)
+        } else {
+            // an object's name under its kind caption reads larger
+            let size = if eyebrow.is_some() && tabs.is_none() {
+                TITLE_UNDER_EYEBROW
+            } else {
+                theme::TEXT_TITLE
+            };
+            div()
+                .text_size(pt(size))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(p.ink)
+        };
+        let mut title_row = div()
+            .flex()
+            .items_center()
+            .gap(px(8.0))
+            .min_h(px(28.0))
+            .child(title.truncate().child(self.title.clone()));
+        if self.minimized {
+            if let Some(summary) = self.summary.take() {
+                title_row = title_row.child(
+                    div()
+                        .font_family(theme::FONT_MONO)
+                        .text_size(pt(theme::TEXT_SMALL))
+                        .text_color(p.muted)
+                        .child(summary),
+                );
+            }
+        }
+        let mut buttons = div().flex().items_center().gap(px(4.0)).flex_none();
+        // header buttons are 26 pt; a pane with tabs has at most one or
+        // two actions of its own, so they are counted as one and a half
+        let mut button_count = 0.0;
+        if let Some(actions) = self.actions.take().filter(|_| !self.minimized) {
+            buttons = buttons.child(actions);
+            button_count += 1.5;
+        }
+        button_count += [
+            self.pin.is_some(),
+            self.on_minimize.is_some(),
+            self.on_close.is_some(),
+        ]
+        .into_iter()
+        .filter(|b| *b)
+        .count() as f32;
+        if let Some((pinned, tip, f)) = self.pin.clone() {
+            buttons = buttons.child(pin_button(
+                SharedString::from(format!("{}-pin", self.id)),
+                pinned,
+                tip,
+                f,
+            ));
+        }
+        if let Some(f) = self.on_minimize.clone() {
+            buttons = buttons.child(chrome_button(
+                ElementId::from(SharedString::from(format!("{:?}-min", self.id))),
+                if self.minimized {
+                    IconName::Maximize
+                } else {
+                    IconName::Minus
+                },
+                f,
+            ));
+        }
+        if let Some(f) = self.on_close.clone() {
+            buttons = buttons.child(chrome_button(
+                ElementId::from(SharedString::from(format!("{:?}-close", self.id))),
+                IconName::Close,
+                f,
+            ));
+        }
+
+        let drag = self.on_drag_start.clone();
+        // with a caption, the buttons share its row and the title gets the
+        // full width below; tabs that fit share the buttons' row, else the
+        // pane's title does and the tabs get a row of their own under it
+        let header = match (tabs, eyebrow) {
+            (Some(tabs), _) if self.tabs_fit(button_count) => div()
+                .flex()
+                .items_center()
+                .gap(px(8.0))
+                .child(div().flex_1().min_w_0().child(tabs))
+                .child(buttons),
+            (Some(tabs), _) => div()
+                .flex()
+                .flex_col()
+                .gap(px(8.0))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.0))
+                        .child(title_row.flex_1().min_w_0())
+                        .child(buttons),
+                )
+                .child(tabs),
+            (None, Some(eyebrow)) => div()
+                .flex()
+                .flex_col()
+                .gap(px(2.0))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap(px(8.0))
+                        // the object's kind, in the accent as on the A board
+                        .child(
+                            super::widgets::eyebrow(eyebrow)
+                                .text_color(theme::fade(theme::accent(), 0.9))
+                                .min_w_0()
+                                .truncate(),
+                        )
+                        .child(buttons),
+                )
+                .child(title_row.min_w_0()),
+            (None, None) => div()
+                .flex()
+                .items_start()
+                .gap(px(8.0))
+                .child(title_row.flex_1().min_w_0())
+                .child(buttons),
+        };
+        header.when_some(drag, |d, f| {
+            d.cursor(CursorStyle::OpenHand).on_mouse_down(
+                MouseButton::Left,
+                move |e, window, cx| {
+                    f(
+                        [f32::from(e.position.x), f32::from(e.position.y)],
+                        window,
+                        cx,
+                    );
+                },
+            )
+        })
+    }
+
+    /// Whether the tab strip fits beside `buttons` header buttons, judged
+    /// from its labels' lengths.
+    fn tabs_fit(&self, buttons: f32) -> bool {
+        let labels: Vec<&str> = self.tabs.iter().map(|(_, l)| l.as_ref()).collect();
+        tab_strip_width(&labels) + buttons * 30.0 + 8.0 <= self.width
+    }
+
+    fn tab_strip(&self) -> Option<Div> {
+        if self.tabs.len() < 2 {
+            return None;
+        }
+        Some(tab_strip(
+            &self.id.to_string(),
+            &self.tabs,
+            self.active,
+            self.on_tab.clone(),
+            self.on_tab_press.clone(),
+        ))
+    }
+}
+
+/// Rough width of a tab strip of `labels`, in points: each tab's padding
+/// plus its text at the small size.
+fn tab_strip_width(labels: &[&str]) -> f32 {
+    let char_w = theme::TEXT_SMALL * theme::tokens().text_scale * 0.55;
+    4.0 + labels
+        .iter()
+        .map(|l| l.chars().count() as f32 * char_w + 24.0 + 2.0)
+        .sum::<f32>()
+}
+
+/// One row of tabs, never wrapped: past the row's width each tab gives up
+/// room and truncates its label (the chosen one least), with the whole
+/// label as its tooltip.
+fn tab_strip<P: TabId>(
+    owner: &str,
+    tabs: &[(P, SharedString)],
+    active: Option<P>,
+    on_tab: Option<TabHandler<P>>,
+    on_press: Option<TabPressHandler<P>>,
+) -> Div {
+    let p = pal();
+    let mut strip = div()
+        .flex()
+        .min_w_0()
+        .overflow_hidden()
+        .gap(px(2.0))
+        .p(px(2.0))
+        .rounded(px(9.0))
+        .bg(p.track);
+    for (pane, label) in tabs {
+        let on = Some(*pane) == active;
+        let f = on_tab.clone();
+        let press = on_press.clone();
+        let pane = *pane;
+        let name = format!("{owner}-tab-{pane:?}");
+        let tip = label.clone();
+        let mut tab = div()
+            .id(SharedString::from(format!("tab-{pane:?}")))
+            .debug_selector(move || name)
+            .min_w(px(28.0))
+            .px(px(12.0))
+            .py(px(5.0))
+            .rounded(px(7.0))
+            .text_size(pt(theme::TEXT_SMALL))
+            .font_weight(FontWeight::MEDIUM)
+            .cursor_pointer()
+            .when(on, |d| d.bg(p.segment_on).text_color(p.ink))
+            .when(!on, |d| d.text_color(p.ink_2).hover(|s| s.bg(p.chip_hover)))
+            .child(div().truncate().child(label.clone()))
+            .tooltip(move |window, cx| {
+                gpui_kit::component::tooltip::Tooltip::new(tip.clone()).build(window, cx)
+            })
+            .on_mouse_down(MouseButton::Left, move |e, window, cx| {
+                // the tab strip sits in the header, whose press
+                // would start moving the whole panel instead
+                cx.stop_propagation();
+                if let Some(f) = &press {
+                    f(
+                        pane,
+                        [f32::from(e.position.x), f32::from(e.position.y)],
+                        window,
+                        cx,
+                    );
+                }
+            })
+            .on_click(move |_, window, cx| {
+                if let Some(f) = &f {
+                    f(pane, window, cx);
+                }
+            });
+        // the chosen tab keeps most of its label when room runs out
+        tab.style().flex_shrink = Some(if on { 0.2 } else { 1.0 });
+        strip = strip.child(tab);
+    }
+    strip
+}
+
+/// The lower section of a split panel: its own header (tabs, or the
+/// pane's title) with the pane's actions, unsplit and close, and its body.
+pub struct LowerSection<P: TabId> {
+    pub title: SharedString,
+    pub tabs: Vec<(P, SharedString)>,
+    pub active: P,
+    pub body: AnyElement,
+    pub actions: Option<AnyElement>,
+    /// The upper section's share of the body's height.
+    pub fraction: f32,
+    pub on_tab: TabHandler<P>,
+    /// A press on the section's header or a tab, with the pane and window
+    /// point, so a drag can tear it out.
+    pub on_press: TabPressHandler<P>,
+    pub on_unsplit: Handler,
+    pub on_close: Option<Handler>,
+    /// A press on the divider, with the window point and the height the
+    /// two sections share.
+    pub on_divider: DividerHandler,
+    pub on_divider_reset: Handler,
+}
+
+impl<P: TabId> LowerSection<P> {
+    fn header(&mut self, owner: &str) -> Div {
+        let p = pal();
+        let mut buttons = div().flex().items_center().gap(px(4.0)).flex_none();
+        if let Some(actions) = self.actions.take() {
+            buttons = buttons.child(actions);
+        }
+        buttons = buttons.child(
+            chrome_button(
+                ElementId::from(SharedString::from(format!("{owner}-unsplit"))),
+                IconName::ChevronUp,
+                self.on_unsplit.clone(),
+            )
+            .tooltip(|window, cx| {
+                gpui_kit::component::tooltip::Tooltip::new("Join the tabs above").build(window, cx)
+            }),
+        );
+        if let Some(f) = self.on_close.clone() {
+            buttons = buttons.child(chrome_button(
+                ElementId::from(SharedString::from(format!("{owner}-lower-close"))),
+                IconName::Close,
+                f,
+            ));
+        }
+        let lead = if self.tabs.len() > 1 {
+            tab_strip(
+                &format!("{owner}-lower"),
+                &self.tabs,
+                Some(self.active),
+                Some(self.on_tab.clone()),
+                Some(self.on_press.clone()),
+            )
+        } else {
+            div()
+                .truncate()
+                .text_size(pt(theme::TEXT_BODY))
+                .text_color(p.ink_2)
+                .child(self.title.clone())
+        };
+        let press = self.on_press.clone();
+        let pane = self.active;
+        div()
+            .flex()
+            .items_center()
+            .gap(px(8.0))
+            .min_h(px(28.0))
+            .cursor(CursorStyle::OpenHand)
+            .child(div().flex_1().min_w_0().child(lead))
+            .child(buttons)
+            .on_mouse_down(MouseButton::Left, move |e, window, cx| {
+                cx.stop_propagation();
+                press(
+                    pane,
+                    [f32::from(e.position.x), f32::from(e.position.y)],
+                    window,
+                    cx,
+                );
+            })
+    }
+}
+
+/// A scrolling body: its scroll position lives with the panel `key` (and
+/// `part`) across frames, a scrollbar shows while it can scroll, and soft
+/// fades at its top and bottom edges show there is more past them.
+/// `content_h` and `viewport_h` receive the content's and the viewport's
+/// heights during layout. With `fill`, the content is at least as tall as
+/// the viewport, so plots can grow into it.
+#[allow(clippy::too_many_arguments)]
+fn scroll_body(
+    key: &ElementId,
+    part: &str,
+    content: AnyElement,
+    fill: bool,
+    content_h: Rc<Cell<f32>>,
+    viewport_h: Rc<Cell<f32>>,
+    window: &mut Window,
+    cx: &mut App,
+) -> Div {
+    let handle = window
+        .use_keyed_state(
+            SharedString::from(format!("{key:?}-{part}-scroll")),
+            cx,
+            |_, _| ScrollHandle::new(),
+        )
+        .read(cx)
+        .clone();
+    let offset = -f32::from(handle.offset().y);
+    let max = f32::from(handle.max_offset().y);
+    let measure = |cell: Rc<Cell<f32>>| {
+        canvas(
+            move |bounds, _, _| cell.set(f32::from(bounds.size.height)),
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .inset_0()
+    };
+    let fade = |top: bool| {
+        let ground = theme::glass_fill();
+        let clear = theme::fade(ground, 0.0);
+        let (from, to) = if top {
+            (ground, clear)
+        } else {
+            (clear, ground)
+        };
+        div()
+            .absolute()
+            .left_0()
+            .right_0()
+            .h(px(FADE))
+            .when(top, |d| d.top_0())
+            .when(!top, |d| d.bottom_0())
+            .bg(linear_gradient(
+                180.0,
+                linear_color_stop(from, 0.0),
+                linear_color_stop(to, 1.0),
+            ))
+    };
+    // the scroll area reaches a few points into the panel's padding (the
+    // content is inset to match), so a focus ring on a control at the
+    // content's edge is not cut off
+    const BLEED: f32 = 4.0;
+    div()
+        .flex_1()
+        .min_h_0()
+        .relative()
+        .flex()
+        .flex_col()
+        .mx(px(-BLEED))
+        .child(
+            div()
+                .id(SharedString::from(format!("panel-{part}")))
+                .flex_1()
+                .min_h_0()
+                .track_scroll(&handle)
+                .overflow_y_scroll()
+                .vertical_scrollbar(&handle)
+                .child(
+                    div()
+                        .relative()
+                        .px(px(BLEED))
+                        .when(fill, |d| d.min_h_full().flex().flex_col())
+                        .child(content)
+                        .child(measure(content_h)),
+                ),
+        )
+        .child(measure(viewport_h))
+        .when(offset > 1.0, |d| d.child(fade(true)))
+        .when(max - offset > 1.0, |d| d.child(fade(false)))
+}
+
+/// The header's pin button, pressed while pinned.
+fn pin_button(id: SharedString, pinned: bool, tip: SharedString, f: Handler) -> impl IntoElement {
+    let p = pal();
+    let name = id.to_string();
+    div()
+        .id(id)
+        // tests find it by name (debug builds only)
+        .debug_selector(move || name)
+        .size(px(26.0))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(7.0))
+        .when(pinned, |d| d.bg(p.segment_on))
+        .hover(|s| s.bg(p.chip_hover))
+        .cursor_pointer()
+        .child(
+            Icon::new(super::icons::Glyph::Pin)
+                .small()
+                .text_color(if pinned { p.ink } else { p.icon }),
+        )
+        .tooltip(move |window, cx| {
+            gpui_kit::component::tooltip::Tooltip::new(tip.clone()).build(window, cx)
+        })
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_click(move |_, window, cx| f(window, cx))
+}
+
+/// The invisible grips along a panel's left, right and bottom edges and
+/// its bottom corners. A double-click on one calls `reset` with its edges.
+fn resize_grips(f: ResizeHandler, reset: Option<ResetHandler>, radius: f32) -> Vec<AnyElement> {
+    let grip = |name: &'static str, edges: ResizeEdges, cursor: CursorStyle| {
+        let f = f.clone();
+        let reset = reset.clone();
+        div().id(name).absolute().cursor(cursor).on_mouse_down(
+            MouseButton::Left,
+            move |e, window, cx| {
+                cx.stop_propagation();
+                if e.click_count >= 2 {
+                    if let Some(reset) = &reset {
+                        reset(edges, window, cx);
+                        return;
+                    }
+                }
+                f(
+                    edges,
+                    [f32::from(e.position.x), f32::from(e.position.y)],
+                    window,
+                    cx,
+                );
+            },
+        )
+    };
+    let half = GRIP * 0.5;
+    vec![
+        grip("grip-left", ResizeEdges::LEFT, CursorStyle::ResizeLeftRight)
+            .left(px(-half))
+            .top(px(radius))
+            .bottom(px(radius))
+            .w(px(GRIP))
+            .into_any_element(),
+        grip(
+            "grip-right",
+            ResizeEdges::RIGHT,
+            CursorStyle::ResizeLeftRight,
+        )
+        .right(px(-half))
+        .top(px(radius))
+        .bottom(px(radius))
+        .w(px(GRIP))
+        .into_any_element(),
+        grip(
+            "grip-bottom",
+            ResizeEdges::BOTTOM,
+            CursorStyle::ResizeUpDown,
+        )
+        .left(px(radius))
+        .right(px(radius))
+        .bottom(px(-half))
+        .h(px(GRIP))
+        .into_any_element(),
+        grip(
+            "grip-bottom-left",
+            ResizeEdges::BOTTOM_LEFT,
+            CursorStyle::ResizeUpRightDownLeft,
+        )
+        .left(px(-half))
+        .bottom(px(-half))
+        .size(px(CORNER_GRIP))
+        .into_any_element(),
+        grip(
+            "grip-bottom-right",
+            ResizeEdges::BOTTOM_RIGHT,
+            CursorStyle::ResizeUpLeftDownRight,
+        )
+        .right(px(-half))
+        .bottom(px(-half))
+        .size(px(CORNER_GRIP))
+        .into_any_element(),
+    ]
+}
+
+/// The outline over a panel a dragged panel would join on release: the
+/// whole panel for a merge, its lower part for a split.
+fn drop_outline(kind: DropKind, radius: f32) -> impl IntoElement {
+    let outline = div()
+        .absolute()
+        .left(px(-4.0))
+        .right(px(-4.0))
+        .bottom(px(-4.0))
+        .rounded(px(radius + 4.0))
+        .border_2()
+        .border_color(theme::accent())
+        .bg(theme::fade(theme::accent(), 0.08));
+    match kind {
+        DropKind::Merge => outline.top(px(-4.0)),
+        DropKind::Split => outline.h(relative(0.5)),
+    }
+}
+
+/// A 26 px round header button.
+fn chrome_button(id: ElementId, icon: IconName, f: Handler) -> Stateful<Div> {
+    let p = pal();
+    div()
+        .id(id)
+        .size(px(26.0))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(7.0))
+        .hover(|s| s.bg(p.chip_hover))
+        .cursor_pointer()
+        .child(Icon::new(icon).small().text_color(p.icon))
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_click(move |_, window, cx| f(window, cx))
+}
+
+impl<P: TabId> RenderOnce for GlassPanel<P> {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let backdrop = super::frost::backdrop(cx);
+        let tabs = self.tab_strip().filter(|_| !self.minimized);
+        let header = self.header(tabs);
+        let minimized = self.minimized;
+        let body = self.body.take();
+        let lower = self.lower.take().filter(|_| !minimized);
+        let on_bounds = self.on_bounds.clone();
+        let on_resize = self.on_resize.clone().filter(|_| !minimized);
+        let on_reset = self.on_reset.clone();
+        let drop_hint = self.drop_hint;
+        let fixed = self
+            .height
+            .filter(|_| !minimized)
+            .map(|h| self.max_height.map_or(h, |cap| h.min(cap)));
+        // body content and body viewport heights, measured during layout,
+        // so the panel can report how much its height cap hides
+        let content_h = Rc::new(Cell::new(0.0f32));
+        let viewport_h = Rc::new(Cell::new(0.0f32));
+        let radius = if minimized { 20.0 } else { theme::R_PANEL };
+        let key = self.id.clone();
+        let body = (!minimized).then_some(body).flatten().map(|b| match lower {
+            None => scroll_body(
+                &key,
+                "body",
+                b,
+                fixed.is_some(),
+                content_h.clone(),
+                viewport_h.clone(),
+                window,
+                cx,
+            ),
+            Some(lower) => split_body(
+                &key,
+                b,
+                lower,
+                content_h.clone(),
+                viewport_h.clone(),
+                window,
+                cx,
+            ),
+        });
+        glass(radius)
+            .id(self.id.clone())
+            .occlude()
+            .w(px(self.width + 2.0 * theme::PANEL_PAD))
+            .p(px(if minimized { 12.0 } else { theme::PANEL_PAD }))
+            .flex()
+            .flex_col()
+            .gap(px(12.0))
+            .text_color(pal().ink)
+            .font_family(theme::FONT)
+            .text_size(pt(theme::TEXT_BODY))
+            .relative()
+            .when_some(backdrop, |d, b| d.child(frosted(b, radius)))
+            .child(header)
+            .when_some(self.max_height.filter(|_| !minimized), |d, h| {
+                d.max_h(px(h))
+            })
+            .when_some(fixed, |d, h| d.h(px(h)))
+            .children(body)
+            .when_some(on_bounds, |d, f| {
+                d.child(
+                    canvas(
+                        move |bounds, _, cx| {
+                            // the canvas fills the padding box; the panel's
+                            // bounds include its 1 px border
+                            let h = f32::from(bounds.size.height) + 2.0;
+                            let hidden = (content_h.get() - viewport_h.get()).max(0.0);
+                            f(
+                                [
+                                    f32::from(bounds.origin.x) - 1.0,
+                                    f32::from(bounds.origin.y) - 1.0,
+                                    f32::from(bounds.size.width) + 2.0,
+                                    h,
+                                ],
+                                h + hidden,
+                                cx,
+                            )
+                        },
+                        |_, _, _, _| {},
+                    )
+                    .absolute()
+                    .inset_0(),
+                )
+            })
+            .when_some(on_resize, |d, f| {
+                d.children(resize_grips(f, on_reset, radius))
+            })
+            .when_some(drop_hint, |d, kind| d.child(drop_outline(kind, radius)))
+    }
+}
+
+/// A split panel's body: the upper pane's body, a divider to drag, and the
+/// lower section's header and body, sharing the height by the section's
+/// fraction. The upper body's heights go to `content_h` and `viewport_h`.
+#[allow(clippy::too_many_arguments)]
+fn split_body<P: TabId>(
+    key: &ElementId,
+    upper: AnyElement,
+    mut lower: LowerSection<P>,
+    content_h: Rc<Cell<f32>>,
+    viewport_h: Rc<Cell<f32>>,
+    window: &mut Window,
+    cx: &mut App,
+) -> Div {
+    let owner = format!("{key:?}");
+    let fraction = lower.fraction.clamp(0.05, 0.95);
+    let header = lower.header(&owner);
+    let lower_body = scroll_body(
+        key,
+        "lower",
+        std::mem::replace(&mut lower.body, div().into_any_element()),
+        true,
+        Rc::new(Cell::new(0.0)),
+        Rc::new(Cell::new(0.0)),
+        window,
+        cx,
+    );
+    let mut top = scroll_body(key, "body", upper, true, content_h, viewport_h, window, cx);
+    top.style().flex_grow = Some(fraction);
+    top.style().flex_basis = Some(px(0.0).into());
+    let mut bottom = div()
+        .min_h_0()
+        .flex()
+        .flex_col()
+        .gap(px(8.0))
+        .child(header)
+        .child(lower_body);
+    bottom.style().flex_grow = Some(1.0 - fraction);
+    bottom.style().flex_basis = Some(px(0.0).into());
+    // the height the two sections share, for turning a divider drag into
+    // a fraction
+    let span = Rc::new(Cell::new(0.0f32));
+    let measured = span.clone();
+    let (press, reset) = (lower.on_divider.clone(), lower.on_divider_reset.clone());
+    let p = pal();
+    let divider = div()
+        .id(SharedString::from(format!("{owner}-divider")))
+        .flex_none()
+        .h(px(DIVIDER))
+        .mx(px(-theme::PANEL_PAD))
+        .flex()
+        .items_center()
+        .cursor(CursorStyle::ResizeUpDown)
+        .child(div().w_full().h(px(1.0)).bg(p.hairline))
+        .on_mouse_down(MouseButton::Left, move |e, window, cx| {
+            cx.stop_propagation();
+            if e.click_count >= 2 {
+                reset(window, cx);
+            } else {
+                press(
+                    [f32::from(e.position.x), f32::from(e.position.y)],
+                    measured.get(),
+                    window,
+                    cx,
+                );
+            }
+        });
+    div()
+        .flex_1()
+        .min_h_0()
+        .relative()
+        .flex()
+        .flex_col()
+        .child(top)
+        .child(divider)
+        .child(bottom)
+        .child(
+            canvas(
+                move |bounds, _, _| span.set(f32::from(bounds.size.height) - DIVIDER),
+                |_, _, _, _| {},
+            )
+            .absolute()
+            .inset_0(),
+        )
+}
+
+/// A dialog's backing: a near-solid ground under the glass, so the panels
+/// behind a centered dialog do not show through it.
+pub fn dialog_backing(panel: impl IntoElement) -> Div {
+    div()
+        .rounded(px(theme::R_PANEL))
+        .bg(theme::fade(pal().ground, 0.92))
+        .child(panel)
+}
