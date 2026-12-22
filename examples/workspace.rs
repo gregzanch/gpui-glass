@@ -14,6 +14,8 @@
 //! - The Layout tab shows the two lines an app would save: the panel
 //!   layout and the interface settings.
 //! - Cmd/Ctrl with `+`, `-`, `0` scales the interface, panels included.
+//! - Play runs the timeline on `run::RunLoop`: 24 frames a second
+//!   whatever the display's rate, and not one for every redraw.
 //!
 //! `Panels` draws the layout's panels and connects them to it; this file
 //! only says what each pane holds.
@@ -26,6 +28,7 @@ use gpui_glass::glass::PanelLayout;
 use gpui_glass::icons::{Assets, Glyph};
 use gpui_glass::layout::{Anchor, Pane};
 use gpui_glass::panels::{Panels, Titled};
+use gpui_glass::run::{self, RunLoop};
 use gpui_glass::settings::{self, InterfaceSettings, InterfaceSettingsPanel};
 use gpui_glass::theme::{self, pal, pt};
 use gpui_glass::toolbar::{ToolButton, Toolbar, ToolbarEdge};
@@ -114,6 +117,8 @@ enum Shading {
 
 /// Frames on the timeline.
 const FRAMES: f64 = 240.0;
+/// Frames the timeline plays in a second.
+const FRAME_RATE: f64 = 24.0;
 
 struct Workspace {
     layout: Entity<PanelLayout<WorkPane>>,
@@ -124,7 +129,8 @@ struct Workspace {
     shading: Shading,
     exposure: f64,
     frame: f64,
-    playing: bool,
+    /// Plays the timeline: it says how many frames are due.
+    run: Entity<RunLoop>,
     shot: common::Shot,
 }
 
@@ -143,7 +149,9 @@ impl Workspace {
             shading: Shading::Lit,
             exposure: 0.0,
             frame: 48.0,
-            playing: false,
+            run: run::drive(FRAME_RATE, cx, |w: &mut Workspace, frames, _| {
+                w.frame = (w.frame + f64::from(frames)) % (FRAMES + 1.0)
+            }),
             shot: common::Shot::default(),
         }
     }
@@ -294,19 +302,8 @@ impl Workspace {
                     .on_click(Self::press(cx, move |w| w.tool = tool))
             }))
             .divider()
-            .tool(
-                ToolButton::new(
-                    "play",
-                    if self.playing {
-                        Glyph::Pause
-                    } else {
-                        Glyph::Play
-                    },
-                )
-                .label(if self.playing { "Pause" } else { "Play" })
-                .toggled(self.playing)
-                .on_click(Self::press(cx, |w| w.playing = !w.playing)),
-            )
+            // Play (or Pause) and Step, wired to the run loop
+            .tools(run::transport(&self.run, cx))
             .readout(format!("{:>3.0} / {FRAMES:.0}", self.frame))
             .divider()
             .tools(WorkPane::FIXED.iter().map(|&pane| {
@@ -323,10 +320,6 @@ impl Workspace {
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.shot.frame(window, cx);
-        if self.playing {
-            self.frame = (self.frame + 1.0) % (FRAMES + 1.0);
-            window.request_animation_frame();
-        }
         let panels =
             Panels::new(&self.layout)
                 .visible(&self.visible)
