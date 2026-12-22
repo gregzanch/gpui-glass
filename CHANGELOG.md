@@ -1,0 +1,53 @@
+# Changelog
+
+What changed in each version of gpui-glass, for someone who builds an app on it. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html); the README's "Versions" section says what a version number promises, and `RELEASING.md` how a release is cut.
+
+A change that an app can notice gets a line under Unreleased in the pull request that makes it. `changes.md` keeps the longer notes behind each piece of work.
+
+## [Unreleased]
+
+### Added
+
+- `viewport`: `Viewport` and `Camera` (orbit, pan, zoom about the pointer, fit a box) with a painter for lines, grids and axes.
+- `run`: `RunLoop` plays, pauses and steps a simulation at its own rate, with `drive`, `transport`, `Clock` and `Pacer`.
+- `plot`: `Plot` for engineering data over linear or log axes, which the user zooms, pans, restyles and annotates, and `Waveform` for long recordings. `PlotState` saves as one line.
+- `table`: `Table`, with columns that sort and resize and rows that select.
+- `tree`: `Tree`, which keeps what is open and selected by id.
+- `controls`: `checkbox_row`, `Collapsing` and `progress_row`.
+- `units`: `Unit` writes a field's value with its unit and reads typed units back with SI prefixes. `SliderSpec` and `NumberField` take one with `with_unit` or `.unit`.
+- `bind`: `Bind` gives a control its handler from the one line that stores the value (`cx.bind`, `cx.bind_value`, `cx.press`, `cx.bind_with`).
+- `panels`: `Panels::new(&layout).show(..)` draws a `PanelLayout`'s panels and connects their gestures in one call.
+- `layout`: `Insets` for the room panels keep from the window's edges, `Anchor::Corner` to dock a group in any corner, and snapping of a moved or resized panel to the insets and its neighbors.
+- `app_layout`: `LayoutSizes` saves the sizes the user dragged as one line.
+- `focus` and `motion`: every button is a Tab stop that Enter and Space press, a `Segmented` moves with the arrow keys, an open value nudges with Up and Down, and a ring shows the keyboard focus. `.disabled(true)` on `SliderRow`, `NumberField`, `Segmented` and any `Pressable`. `motion::eased` eases a number to its target.
+- `VERSION`: the crate's version, for an app to show or log.
+- Examples: `simulation`, `plots` and `data`.
+
+### Changed
+
+- The chosen segment, the toolbar's tool in use and a slider's halo fade between states instead of switching at once.
+- A unit typed into a field with a `Unit` is converted, so "12 cm" in a millimeter field is 120. Fields without a `Unit` read text as before.
+
+### Fixed
+
+- After Enter or Escape closed a value box, no key did anything until the next click. The keyboard now stays on the closed field.
+
+## [0.1.0] - 2026-12-21
+
+The crate as it left beluga's app and became a repository of its own. It was not tagged.
+
+### Added
+
+- `theme`: design tokens, the live palette, five color themes and the bundled Geist fonts.
+- `glass`: `glass()`, `frosted_glass()` and `GlassPanel`, a floating panel with a header, tabs, a scrolling body and resize grips.
+- `layout`: `PanelLayout`, where the panels sit and the gestures that move, merge, split, tear out, resize and pin them, saved as one line.
+- `frost`: the frosted backdrop behind the panels.
+- `widgets`: `SliderRow`, `NumberField`, `switch_row`, `Segmented`, text rows, dropdowns and buttons.
+- `app` and `app_layout`: `GlassApp` starts an app and opens its window in one call, and `Layout` tiles the window into `Section`s with dividers that drag.
+- `toolbar`: `Toolbar`, a slim one-row bar for modes, tools and view controls.
+- `settings`: `InterfaceSettings` (scale, colors, glass opacity and blur), its keys and `InterfaceSettingsPanel`.
+- `color_picker`, `help`, `icons` (39 glyphs), `hide`, `rest` and `pointer`.
+- Examples: `gallery`, `minimal`, `widgets`, `icons`, `settings`, `toolbar`, `frost`, `workspace` and `layout`.
+
+[Unreleased]: https://github.com/gregzanch/gpui-glass/compare/8205367f255a509ba730e1f8ce504c5a6de3ea86...HEAD
+[0.1.0]: https://github.com/gregzanch/gpui-glass/tree/8205367f255a509ba730e1f8ce504c5a6de3ea86

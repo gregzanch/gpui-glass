@@ -44,7 +44,11 @@ gpui-glass = { path = "../gpui-glass" }
 ```
 
 The path is relative to your app's `Cargo.toml`; adjust it for nested crates.
-Once you host this repository, a Git dependency can use its remote URL instead.
+Or depend on a release by its tag, so your app builds against a version you picked ("Versions" below):
+
+```toml
+gpui-glass = { git = "https://github.com/gregzanch/gpui-glass", tag = "vX.Y.Z" }
+```
 
 This repository pins Rust 1.100, as required by gpui-kit 0.12. It builds independently
 of beluga and does not need beluga's patched `gpui-pre-apple`; that patch is only
@@ -440,6 +444,14 @@ State changes ease over `theme::EASE_S`: the chosen fill of a `Segmented` and of
 - **Expressions.** `SliderRow::expression` and `NumberField` take a parser callback; the crate has no expression language of its own.
 - **Saving.** `PanelLayout::to_pref`, `LayoutSizes::to_pref`, `InterfaceSettings::to_pref` and `PlotState::to_pref` each give you one line of text to store; where it is stored is yours.
 - **Shortcuts for tools.** The toolbar shows them; your root view decides when a bare key picks a tool.
+
+## Versions
+
+The version is the `version` line of `Cargo.toml`, and `gpui_glass::VERSION` gives it to your app. Every release is a tag, `vX.Y.Z`, with a GitHub release, and `CHANGELOG.md` lists what each one changed; what is on `main` and not yet released is under its "Unreleased" heading.
+
+The numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) as Cargo reads it. Before 1.0, a release that can break your app (a public name removed or renamed, a signature changed, a saved line that no longer reads) raises the middle number, and one that only adds or fixes raises the last. So a tag `v0.2.x` can move to a later `v0.2.y` without changes to your code, and moving to `v0.3.0` is when to read the changelog first.
+
+`RELEASING.md` has how a release is cut: `scripts/release.sh prepare` writes it, and the Release workflow tags it once it is on `main`.
 
 ## Tests
 
