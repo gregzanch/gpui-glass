@@ -2,6 +2,12 @@
 
 Version 0.1.0. Newest first.
 
+- [x] Movable panels in one call: `panels` module. `Panels::new(&layout).show(window, cx, |pane, cx| body)` draws a `PanelLayout`'s panels and connects every gesture on them to it, so an app no longer copies `examples/common/panels.rs` for its own pane type. A body is any element, or a `PaneContent` for a caption, header buttons, a minimized summary or a close button; `visible` is for panes that come and go, `titled` for names that change.
+  - Decisions: `Titled` moved into the crate and `layout.rs` is untouched; `show` takes the same `cx` as `render` and hands it to the body, so a body can use `cx.entity()` and `cx.listener`; the panels and the drag layer are one element; the steps (`arrange`, `Drawn::panel`, `Drawn::place`, `drags`) stay public.
+  - Not done: the header's pin button and locking a panel in place (use `Drawn::panel` for those), skipping the body of a minimized panel.
+  - Verified: headless window tests that drag a header, tab, split, minimize and close through `Panels`; `gallery` and `workspace` run on a virtual display match main pixel for pixel, at rest and after a move, a split and a tab torn out with the pointer. Linux only.
+  - Commit 3ea4f92.
+
 - [x] A layout component that makes an app-like window simple to set up: `app_layout` module. `Layout::row` / `Layout::column` hold `Section`s (glass cards with a title, or `plain`) and nested layouts; each is `size(points)` or `flex(weight)` with `min` / `max`; the gaps are dividers that drag, double click to reset. Also `app::GlassApp`, which starts the app and opens its window in one call, and `app::root`.
   - Decisions: named `app_layout` because `layout` is the floating `PanelLayout`; the layout fills the window unless given a `frame`; dragged sizes are kept per layout while it is drawn.
   - Not done: saving the dragged sizes (no `to_pref` yet), collapsing a section.
