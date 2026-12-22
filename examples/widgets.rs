@@ -9,6 +9,9 @@
 //!   to scrub it (Shift fine, Cmd/Ctrl coarse), click it to type, Tab to
 //!   the next one, double click a rail for its default.
 //! - Choices: switches, segmented controls, dropdowns, buttons, a color.
+//!   Tab stops at the segments (the arrow keys move the choice) and at
+//!   each button (Enter or Space press it); the Enabled switch turns the
+//!   small segments and the round buttons off.
 //! - Text: one-line and multi-line boxes, captions, notes and help.
 //!
 //! The widgets keep no state: each shows the value it is given and reports
@@ -25,7 +28,7 @@ use gpui_glass::icons::{Assets, Glyph};
 use gpui_glass::theme;
 use gpui_glass::units::Unit;
 use gpui_glass::widgets::{
-    self, ButtonLook, NumberField, Segmented, SliderEdit, SliderRow, SliderSpec,
+    self, ButtonLook, NumberField, Pressable, Segmented, SliderEdit, SliderRow, SliderSpec,
 };
 use gpui_kit::*;
 
@@ -295,6 +298,7 @@ impl Widgets {
                         ],
                     )
                     .compact()
+                    .disabled(!self.enabled)
                     .height(26.0)
                     .on_change(cx.bind(|w, v| w.align = v)),
                 ),
@@ -342,6 +346,7 @@ impl Widgets {
                             },
                             cx.press(|w| w.presses += 1),
                         )
+                        .disabled(!self.enabled)
                     }))
                     .child(widgets::toolbar_divider())
                     .child(widgets::tool_button(

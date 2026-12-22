@@ -11,6 +11,13 @@
 //! - [`help_label`], [`help_caption`], [`help_choice_row`], `SliderRow::help`,
 //!   `Segmented::help`: the same rows with a help tooltip on the name
 //!
+//! From the keyboard: Tab opens each value for typing, Up and Down nudge
+//! it (Shift fine, Cmd/Ctrl coarse), and after Enter or Escape the
+//! keyboard stays on the closed value; Tab stops at a
+//! [`Segmented`], whose arrow keys move the choice, and at every button,
+//! which Enter and Space press ([`Pressable`]). `disabled(true)` switches a
+//! [`SliderRow`], a [`NumberField`], a [`Segmented`] or a button off.
+//!
 //! Every widget is stateless toward the model: it shows the value it is
 //! given and reports changes through a callback, which updates the app's model.
 
@@ -22,7 +29,10 @@ use gpui_kit::component::{Icon, IconName, Sizable};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
+pub use super::focus::Pressable;
+use super::focus::{self, DISABLED_OPACITY, RING_W};
 use super::help::{Help, HelpExt};
+use super::motion::{self, Tween};
 use super::pointer::PointerLock;
 use super::theme::{self, accent, fade, pal, pt};
 use super::units::Unit;
@@ -362,8 +372,37 @@ pub struct ValueEditor {
     editing: bool,
     error: Option<String>,
     on_commit: Option<CommitHandler>,
+    /// What Up and Down do while the box is open.
+    nudge: Option<Nudge>,
+    /// The text the box was opened with or last set to by a nudge;
+    /// anything else in it was typed.
+    opened_text: String,
+    /// An arrow press waiting for typed text to reach the model first.
+    pending_nudge: Option<(f64, ScrubPace)>,
+    /// The box was closed with Enter or Escape and the keyboard is back on
+    /// the field's tab stop, which for once does not open it again.
+    resting: bool,
     _subscription: Subscription,
 }
+
+/// What the Up and Down keys do to an open value box: move the value as
+/// a short drag on it would.
+#[derive(Clone)]
+struct Nudge {
+    /// The value the row was last drawn with.
+    value: f64,
+    scrub: Scrub,
+    /// Points of drag one plain press stands for.
+    points: f64,
+    /// Writes a value as the field opens it for typing (with its unit,
+    /// if it has one), so the text a nudge leaves in the box reads back
+    /// as the same value.
+    text: EditText,
+    on_change: Option<ChangeHandler<f64>>,
+}
+
+/// Writes a value as the text its field opens for typing.
+type EditText = Rc<dyn Fn(f64) -> String>;
 
 impl ValueEditor {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -372,7 +411,12 @@ impl ValueEditor {
             &input,
             window,
             |this: &mut ValueEditor, _, event: &InputEvent, window, cx| match event {
-                InputEvent::PressEnter { .. } => this.commit(false, window, cx),
+                InputEvent::PressEnter { .. } => {
+                    this.commit(false, window, cx);
+                    if !this.editing {
+                        this.rest(window, cx);
+                    }
+                }
                 InputEvent::Blur => this.commit(true, window, cx),
                 _ => {}
             },
@@ -383,13 +427,20 @@ impl ValueEditor {
             editing: false,
             error: None,
             on_commit: None,
+            nudge: None,
+            opened_text: String::new(),
+            pending_nudge: None,
+            resting: false,
             _subscription: subscription,
         }
     }
 
     fn begin(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
         self.editing = true;
+        self.resting = false;
         self.error = None;
+        self.pending_nudge = None;
+        self.opened_text.clone_from(&text);
         self.input.update(cx, |state, cx| {
             state.set_value(text, window, cx);
             state.focus(window, cx);
@@ -427,6 +478,90 @@ impl ValueEditor {
         self.editing = false;
         cx.notify();
     }
+
+    /// The box has closed under the keyboard (Enter or Escape): keep the
+    /// keyboard on this field, closed, so that Tab goes on from here. With
+    /// the text box gone the focus would otherwise be on nothing, and no
+    /// key would do anything until the next click.
+    fn rest(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.resting = true;
+        self.tab_proxy.focus(window, cx);
+        cx.notify();
+    }
+
+    /// Up (`dir` 1) or Down (-1) in the open box. Typed text is applied
+    /// first, as Enter would (a value that will not parse stays to be
+    /// fixed), and the nudge then starts from what the row shows next.
+    fn nudge(&mut self, dir: f64, pace: ScrubPace, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.editing {
+            return;
+        }
+        let text = self.input.read(cx).value().to_string();
+        if text == self.opened_text {
+            return self.apply_nudge(dir, pace, window, cx);
+        }
+        let result = match self.on_commit.clone() {
+            Some(f) => f(&text, window, cx),
+            None => Ok(()),
+        };
+        self.error = result.err();
+        if self.error.is_none() {
+            self.opened_text = text;
+            self.pending_nudge = Some((dir, pace));
+            // the row is drawn again with the typed value, and nudges then
+            window.refresh();
+        }
+        cx.notify();
+    }
+
+    /// Move the value one press and show it in the box, selected.
+    fn apply_nudge(
+        &mut self,
+        dir: f64,
+        pace: ScrubPace,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let open = self.editing;
+        let Some(nudge) = self.nudge.as_mut().filter(|_| open || self.resting) else {
+            return;
+        };
+        let next = nudge.scrub.nudged(nudge.value, dir, pace, nudge.points);
+        if next == nudge.value {
+            return;
+        }
+        // presses before the row is drawn again add up
+        nudge.value = next;
+        let (on_change, nudge) = (nudge.on_change.clone(), nudge.clone());
+        self.error = None;
+        if open {
+            let text = (nudge.text)(next);
+            self.opened_text.clone_from(&text);
+            self.input.update(cx, |state, cx| {
+                state.set_value(text, window, cx);
+                state.select_all(window, cx);
+            });
+        }
+        if let Some(f) = on_change {
+            f(next, window, cx);
+        }
+        cx.notify();
+    }
+}
+
+/// Hand a value editor this frame's [`Nudge`], and run an arrow press that
+/// was waiting for typed text to be applied.
+fn set_nudge(editor: &Entity<ValueEditor>, nudge: Nudge, window: &mut Window, cx: &mut App) {
+    let pending = editor.update(cx, |ed, _| {
+        ed.nudge = Some(nudge);
+        ed.pending_nudge.take()
+    });
+    if let Some((dir, pace)) = pending {
+        let editor = editor.clone();
+        window.defer(cx, move |window, cx| {
+            editor.update(cx, |ed, cx| ed.apply_nudge(dir, pace, window, cx))
+        });
+    }
 }
 
 /// A closed value field's stop in the tab order. Tab (or Shift-Tab) from
@@ -436,14 +571,26 @@ impl ValueEditor {
 /// the keyboard reaches it: a press on the readout still scrubs or opens
 /// it as before. An open field has no stop of its own (its text box is
 /// one), so Shift-Tab from it goes to the field before.
+///
+/// After Enter or Escape closes the box the keyboard rests here with the
+/// field closed ([`ValueEditor::rest`]): Tab moves on, Enter opens the box
+/// again and Up and Down nudge the value as they do in the open box.
 fn tab_stop(
     editor: &Entity<ValueEditor>,
     text: &str,
     window: &mut Window,
     cx: &mut App,
 ) -> Option<AnyElement> {
-    let proxy = editor.read(cx).tab_proxy.clone();
-    if proxy.is_focused(window) {
+    let (proxy, resting) = {
+        let ed = editor.read(cx);
+        (ed.tab_proxy.clone(), ed.resting)
+    };
+    let focused = proxy.is_focused(window);
+    if resting && !focused {
+        // the keyboard has moved on: the next visit opens the field again
+        editor.update(cx, |ed, _| ed.resting = false);
+    }
+    if focused && !resting {
         let (editor, text) = (editor.clone(), text.to_string());
         // open it once this frame is drawn, not while it is being built
         window.defer(cx, move |window, cx| {
@@ -455,6 +602,7 @@ fn tab_stop(
         });
         return None;
     }
+    let (keys, text) = (editor.clone(), text.to_string());
     Some(
         div()
             .absolute()
@@ -462,19 +610,53 @@ fn tab_stop(
             .left_0()
             .size(px(1.0))
             .track_focus(&proxy)
+            .when(focused, |d| {
+                d.on_key_down(
+                    move |e: &KeyDownEvent, window, cx| match e.keystroke.key.as_str() {
+                        "enter" => {
+                            cx.stop_propagation();
+                            let text = text.clone();
+                            keys.update(cx, |ed, cx| ed.begin(text, window, cx));
+                        }
+                        key @ ("up" | "down") => {
+                            cx.stop_propagation();
+                            let dir = if key == "up" { 1.0 } else { -1.0 };
+                            let pace = ScrubPace::from_modifiers(&e.keystroke.modifiers);
+                            keys.update(cx, |ed, cx| ed.apply_nudge(dir, pace, window, cx));
+                        }
+                        _ => {}
+                    },
+                )
+            })
             .into_any_element(),
     )
 }
 
-/// The open text box of a value editor: Escape cancels, and a press
-/// anywhere outside it commits the value like Enter and lets go of the
-/// keyboard.
+/// Whether the keyboard rests on a closed value field (see [`tab_stop`]),
+/// which then shows the focus color.
+fn at_rest(editor: &Entity<ValueEditor>, window: &Window, cx: &App) -> bool {
+    let ed = editor.read(cx);
+    ed.resting && ed.tab_proxy.is_focused(window) && window.last_input_was_keyboard()
+}
+
+/// The open text box of a value editor: Escape cancels, Up and Down
+/// nudge the value (Shift fine, Cmd/Ctrl coarse), and a press anywhere
+/// outside it commits the value like Enter and lets go of the keyboard.
 fn editing_box(editor: Entity<ValueEditor>, input: Input) -> Div {
     let keys = editor.clone();
     div()
         .on_key_down(
             move |e: &KeyDownEvent, window, cx| match e.keystroke.key.as_str() {
-                "escape" => keys.update(cx, |ed, cx| ed.cancel(cx)),
+                "escape" => keys.update(cx, |ed, cx| {
+                    ed.cancel(cx);
+                    ed.rest(window, cx);
+                }),
+                key @ ("up" | "down") => {
+                    cx.stop_propagation();
+                    let dir = if key == "up" { 1.0 } else { -1.0 };
+                    let pace = ScrubPace::from_modifiers(&e.keystroke.modifiers);
+                    keys.update(cx, |ed, cx| ed.nudge(dir, pace, window, cx));
+                }
                 // Tab commits like Enter, then moves on (Shift-Tab back) in
                 // the order last drawn, where this box is still a stop; a
                 // value that will not parse keeps the box and the keyboard
@@ -620,6 +802,32 @@ impl Scrub {
         }
         v.clamp(self.min.min(start), self.max.max(start))
     }
+
+    /// The value one press of an arrow key from `value`, up (`dir` 1) or
+    /// down (-1): what `points` of drag would do, a tenth of that fine and
+    /// ten times coarse. A stepped value moves one step (ten coarse), and a
+    /// coarse press moves to the next multiple of the coarse snap if there
+    /// is one, so a press always lands somewhere new until a bound stops it.
+    pub fn nudged(&self, value: f64, dir: f64, pace: ScrubPace, points: f64) -> f64 {
+        let coarse = pace == ScrubPace::Coarse;
+        // `n` multiples of `grid` on from `value`; off the grid, the nearest
+        // multiple that way is the first
+        let along = |grid: f64, n: f64| {
+            let on = (value / grid).round() * grid;
+            let first = if (on - value) * dir > grid * 1e-9 {
+                on
+            } else {
+                on + dir * grid
+            };
+            first + dir * (n - 1.0) * grid
+        };
+        let next = match (self.coarse_snap.filter(|_| coarse), self.step) {
+            (Some(snap), _) => along(snap, 1.0),
+            (None, Some(step)) => along(step, if coarse { 10.0 } else { 1.0 }),
+            (None, None) => return self.value_at(value, dir * points * pace.factor(), pace),
+        };
+        next.clamp(self.min.min(value), self.max.max(value))
+    }
 }
 
 /// One press on a scrubbable number, from mouse down to mouse up.
@@ -694,6 +902,8 @@ struct ScrubTarget {
     on_scrub: Option<ChangeHandler<f64>>,
     /// A press released without a drag.
     on_click: Option<ClickHandler>,
+    /// How the field writes a value for typing, for a readout's nudge.
+    text: Option<EditText>,
 }
 
 /// An invisible layer over a number: a horizontal resize cursor on hover,
@@ -715,6 +925,7 @@ fn scrub_layer(
                 scrub,
                 on_scrub,
                 on_click,
+                ..
             } = target;
             {
                 let state = state.clone();
@@ -786,6 +997,15 @@ fn value_readout(
 ) -> AnyElement {
     let editor = window.use_keyed_state(id.clone(), cx, ValueEditor::new);
     editor.update(cx, |e, _| e.on_commit = Some(commit));
+    // an arrow press moves a hundredth of what a full scrub covers
+    let nudge = Nudge {
+        value: scrub.value,
+        scrub: scrub.scrub,
+        points: SCRUB_SPAN_PT / 100.0,
+        text: scrub.text.clone().unwrap_or_else(|| Rc::new(trim_number)),
+        on_change: scrub.on_scrub.clone(),
+    };
+    set_nudge(&editor, nudge, window, cx);
     let (editing, error, input) = {
         let e = editor.read(cx);
         (e.editing, e.error.clone(), e.input.clone())
@@ -800,6 +1020,7 @@ fn value_readout(
         .into_any_element();
     }
     let stop = tab_stop(&editor, &edit_text, window, cx);
+    let resting = at_rest(&editor, window, cx);
     let open: ClickHandler = Rc::new(move |window, cx| {
         let text = edit_text.clone();
         editor.update(cx, |ed, cx| ed.begin(text, window, cx));
@@ -819,6 +1040,8 @@ fn value_readout(
         .font_family(theme::FONT_MONO)
         .text_size(pt(theme::TEXT_BODY))
         .text_color(if error.is_some() { p.danger } else { p.ink })
+        // the keyboard rests on this value
+        .when(resting, |d| d.text_color(focus::ring_color()))
         .children(stop)
         .child(shown)
         .child(layer)
@@ -836,6 +1059,7 @@ pub struct SliderRow {
     parse: Option<ExprParser>,
     on_change: Option<EditHandler>,
     help: Option<Help>,
+    disabled: bool,
 }
 
 impl SliderRow {
@@ -854,6 +1078,7 @@ impl SliderRow {
             parse: None,
             on_change: None,
             help: None,
+            disabled: false,
         }
     }
 
@@ -865,6 +1090,13 @@ impl SliderRow {
     ) -> Self {
         self.expression = current;
         self.parse = Some(Rc::new(parse));
+        self
+    }
+
+    /// Dim the row and take no input: the value shows but cannot be
+    /// dragged or typed, and Tab passes it by.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
         self
     }
 
@@ -888,6 +1120,40 @@ impl RenderOnce for SliderRow {
         } else {
             (self.spec.format)(self.value)
         };
+        if self.disabled {
+            // the same row with nothing to press: no editor, no tab stop
+            return div()
+                .flex()
+                .flex_col()
+                .gap(px(2.0))
+                .opacity(DISABLED_OPACITY)
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap(px(8.0))
+                        .h(px(18.0))
+                        .child(row_label(self.label))
+                        .child(
+                            div()
+                                .font_family(theme::FONT_MONO)
+                                .text_size(pt(theme::TEXT_BODY))
+                                .text_color(pal().ink)
+                                .child(shown),
+                        ),
+                )
+                .child(rail_canvas(
+                    ElementId::NamedChild(std::sync::Arc::new(self.id), "rail".into()),
+                    self.value,
+                    self.spec,
+                    None,
+                    false,
+                    window,
+                    cx,
+                ))
+                .into_any_element();
+        }
         let edit_text = self
             .expression
             .clone()
@@ -931,6 +1197,10 @@ impl RenderOnce for SliderRow {
                 scrub: Scrub::for_slider(&self.spec),
                 on_scrub: on_drag.clone(),
                 on_click: None,
+                text: Some({
+                    let spec = self.spec.clone();
+                    Rc::new(move |v| spec.edit_text(v))
+                }),
             },
             window,
             cx,
@@ -965,13 +1235,15 @@ impl RenderOnce for SliderRow {
                 window,
                 cx,
             ))
+            .into_any_element()
     }
 }
 
-/// Whether a rail is being dragged; kept per rail across frames.
-#[derive(Default)]
+/// Whether a rail is being dragged, and how far its handle's halo has
+/// grown toward the hovered size; kept per rail across frames.
 struct RailState {
     dragging: bool,
+    halo: Tween,
 }
 
 /// Just the slider: a 2 px rail, accent fill and a white handle with a halo.
@@ -985,7 +1257,24 @@ pub fn rail(
     window: &mut Window,
     cx: &mut App,
 ) -> impl IntoElement {
-    let state = window.use_keyed_state(id, cx, |_, _| RailState::default());
+    rail_canvas(id, value, spec, on_change, true, window, cx)
+}
+
+/// [`rail`], or with `enabled` off a rail that only shows the value: no
+/// pointer cursor and no halo growing under the pointer.
+fn rail_canvas(
+    id: ElementId,
+    value: f64,
+    spec: SliderSpec,
+    on_change: Option<ChangeHandler<f64>>,
+    enabled: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> impl IntoElement {
+    let state = window.use_keyed_state(id, cx, |_, _| RailState {
+        dragging: false,
+        halo: Tween::at(0.0),
+    });
     const HANDLE_R: f32 = 7.0;
     canvas(
         |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
@@ -1003,8 +1292,16 @@ pub fn rail(
                     .corner_radii(px(1.0)),
             );
             let dragging = state.read(cx).dragging;
-            let hot = dragging || hitbox.is_hovered(window);
-            let halo = HANDLE_R + 4.0 + if hot { 1.0 } else { 0.0 };
+            let hot = enabled && (dragging || hitbox.is_hovered(window));
+            // the halo eases out to its hovered size and back
+            let (now, still) = (cx.background_executor().now(), cx.reduce_motion());
+            let (hot_t, moving) = state.update(cx, |s, _| {
+                s.halo.step(if hot { 1.0 } else { 0.0 }, now, still)
+            });
+            if moving {
+                window.request_animation_frame();
+            }
+            let halo = HANDLE_R + 4.0 + hot_t;
             let circle = |r: f32, c: Rgba| {
                 fill(
                     Bounds::new(
@@ -1015,8 +1312,11 @@ pub fn rail(
                 )
                 .corner_radii(px(r))
             };
-            window.paint_quad(circle(halo, fade(accent(), if hot { 0.28 } else { 0.18 })));
+            window.paint_quad(circle(halo, fade(accent(), 0.18 + 0.10 * hot_t)));
             window.paint_quad(circle(HANDLE_R, p.ink));
+            if !enabled {
+                return;
+            }
             window.set_cursor_style(CursorStyle::PointingHand, &hitbox);
 
             let Some(on_change) = on_change else {
@@ -1103,6 +1403,9 @@ pub fn switch_row(
 }
 
 /// A segmented control: one of a few values, the chosen one in white.
+/// Tab stops at the control as a whole; Left and Right (or Up and Down)
+/// move the choice, Home and End jump to its ends. The chosen fill fades
+/// from the old segment to the new.
 #[derive(IntoElement)]
 pub struct Segmented<T: Copy + PartialEq + 'static> {
     id: ElementId,
@@ -1112,6 +1415,22 @@ pub struct Segmented<T: Copy + PartialEq + 'static> {
     fill_width: bool,
     on_change: Option<ChangeHandler<T>>,
     help: Option<Help>,
+    disabled: bool,
+}
+
+/// The option an arrow key moves a segmented control to: `key` pressed
+/// with option `current` chosen out of `count`. The ends do not wrap, and
+/// with nothing chosen a key enters from its own end.
+pub fn segment_for_key(key: &str, current: Option<usize>, count: usize) -> Option<usize> {
+    let last = count.checked_sub(1)?;
+    let next = match (key, current) {
+        ("home", _) | ("right" | "down", None) => 0,
+        ("end", _) | ("left" | "up", None) => last,
+        ("left" | "up", Some(i)) => i.saturating_sub(1),
+        ("right" | "down", Some(i)) => (i + 1).min(last),
+        _ => return None,
+    };
+    (Some(next) != current).then_some(next)
 }
 
 impl<T: Copy + PartialEq + 'static> Segmented<T> {
@@ -1127,7 +1446,14 @@ impl<T: Copy + PartialEq + 'static> Segmented<T> {
             fill_width: true,
             on_change: None,
             help: None,
+            disabled: false,
         }
+    }
+
+    /// Dim the control and take no input; Tab passes it by.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
     }
 
     /// Show `help` when the pointer rests on the control: for one that has
@@ -1156,21 +1482,60 @@ impl<T: Copy + PartialEq + 'static> Segmented<T> {
 }
 
 impl<T: Copy + PartialEq + 'static> RenderOnce for Segmented<T> {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let p = pal();
         let h = self.height;
+        let disabled = self.disabled;
+        let chosen = self.options.iter().position(|(v, _)| *v == self.value);
+        let values: Vec<T> = self.options.iter().map(|(v, _)| *v).collect();
+        let on_key = self.on_change.clone();
         let mut row = div()
-            .id(self.id)
+            .id(self.id.clone())
             .flex()
-            .p(px(2.0))
+            // the 2 px around the segments is the focus ring's border
+            .border(px(RING_W))
+            .border_color(transparent_black())
             .gap(px(2.0))
             .rounded(px(9.0))
             .bg(p.track)
             .when(self.fill_width, |d| d.w_full())
+            .when(disabled, |d| d.opacity(DISABLED_OPACITY))
+            .when(!disabled, |d| {
+                d.tab_index(0)
+                    // a press does not take the keyboard from where it is
+                    .on_any_mouse_down(|_, window, _| window.prevent_default())
+                    .focus_visible(|s| s.border_color(focus::ring_color()))
+                    .on_key_down(move |e: &KeyDownEvent, window, cx| {
+                        if e.keystroke.modifiers.modified() {
+                            return;
+                        }
+                        let key = e.keystroke.key.as_str();
+                        if !matches!(key, "left" | "right" | "up" | "down" | "home" | "end") {
+                            return;
+                        }
+                        // the arrows are the control's own, even at an end
+                        cx.stop_propagation();
+                        if let (Some(i), Some(f)) =
+                            (segment_for_key(key, chosen, values.len()), &on_key)
+                        {
+                            f(values[i], window, cx);
+                        }
+                    })
+            })
             .when_some(self.help, |d, help| d.help(help));
         for (i, (v, label)) in self.options.into_iter().enumerate() {
             let on = v == self.value;
             let f = self.on_change.clone();
+            // 1 while chosen, 0 otherwise, eased: the fill fades across
+            let t = motion::eased_flag(
+                ElementId::NamedChild(
+                    std::sync::Arc::new(self.id.clone()),
+                    format!("on-{i}").into(),
+                ),
+                on,
+                window,
+                cx,
+            );
             row = row.child(
                 div()
                     .id(i)
@@ -1183,17 +1548,20 @@ impl<T: Copy + PartialEq + 'static> RenderOnce for Segmented<T> {
                     .rounded(px(7.0))
                     .text_size(pt(theme::TEXT_SMALL))
                     .font_weight(FontWeight::MEDIUM)
-                    .cursor_pointer()
-                    .when(on, |d| d.bg(p.segment_on).text_color(p.ink))
-                    .when(!on, |d| d.text_color(p.ink_2).hover(|s| s.bg(p.chip_hover)))
-                    .child(label)
-                    .on_click(move |_, window, cx| {
-                        if let Some(f) = &f {
-                            if !on {
-                                f(v, window, cx);
-                            }
-                        }
-                    }),
+                    .bg(fade(p.segment_on, t))
+                    .text_color(motion::mix(p.ink_2, p.ink, t))
+                    .when(!disabled, |d| {
+                        d.cursor_pointer()
+                            .when(!on, |d| d.hover(|s| s.bg(p.chip_hover)))
+                            .on_click(move |_, window, cx| {
+                                if let Some(f) = &f {
+                                    if !on {
+                                        f(v, window, cx);
+                                    }
+                                }
+                            })
+                    })
+                    .child(label),
             );
         }
         row
@@ -1221,6 +1589,7 @@ pub struct NumberField {
     parse: Option<ExprParser>,
     number: Option<NumberParser>,
     on_change: Option<EditHandler>,
+    disabled: bool,
 }
 
 impl NumberField {
@@ -1245,6 +1614,7 @@ impl NumberField {
             parse: None,
             number: None,
             on_change: None,
+            disabled: false,
         }
     }
 
@@ -1322,6 +1692,13 @@ impl NumberField {
         self.on_change = Some(Rc::new(f));
         self
     }
+
+    /// Dim the chip and take no input: the value shows but cannot be
+    /// dragged or typed, and Tab passes it by.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
 }
 
 /// Height of a number chip.
@@ -1350,6 +1727,35 @@ impl RenderOnce for NumberField {
             (false, false) => format!("{prefix} {value_text}"),
             (false, true) => format!("{prefix} = {value_text}"),
         };
+        let radius = px(7.0);
+        if self.disabled {
+            // the same chip with nothing to press: no editor, no tab stop
+            return div()
+                .w_full()
+                .h(px(CHIP_H))
+                .px(px(CHIP_PAD_X))
+                .rounded(radius)
+                .border_1()
+                .border_color(p.hairline)
+                .bg(p.chip)
+                .opacity(DISABLED_OPACITY)
+                .flex()
+                .items_center()
+                .justify_center()
+                .overflow_hidden()
+                .text_size(pt(theme::TEXT_BODY))
+                .text_color(p.ink)
+                .gap(px(5.0))
+                .children(lead.map(|(text, c)| {
+                    div()
+                        .flex_none()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(c)
+                        .child(text.to_uppercase())
+                }))
+                .child(div().truncate().child(shown))
+                .into_any_element();
+        }
         let edit_text = self
             .expression
             .clone()
@@ -1381,24 +1787,6 @@ impl RenderOnce for NumberField {
         };
         let editor = window.use_keyed_state(self.id.clone(), cx, ValueEditor::new);
         editor.update(cx, |e, _| e.on_commit = Some(commit));
-        let (editing, error, input) = {
-            let e = editor.read(cx);
-            (e.editing, e.error.clone(), e.input.clone())
-        };
-        let radius = px(7.0);
-        if editing {
-            return editing_box(
-                editor,
-                // `Input::h` is multi-line only; the frame height is `Styled::h`
-                Styled::h(Input::new(&input).small(), px(CHIP_H))
-                    .rounded(radius)
-                    .px(px(CHIP_PAD_X)),
-            )
-            .w_full()
-            .h(px(CHIP_H))
-            .into_any_element();
-        }
-
         let had_expression = self.expression.is_some();
         let on_scrub = self.on_change.clone().map(|f| {
             Rc::new(move |v: f64, window: &mut Window, cx: &mut App| {
@@ -1412,15 +1800,45 @@ impl RenderOnce for NumberField {
                 )
             }) as ChangeHandler<f64>
         });
-        let stop = tab_stop(&editor, &edit_text, window, cx);
-        let open: ClickHandler = Rc::new(move |window, cx| {
-            let text = edit_text.clone();
-            editor.update(cx, |ed, cx| ed.begin(text, window, cx));
-        });
         let speed = self.speed.or(self.spec.step).unwrap_or(1.0);
         let scrub = Scrub::linear(speed, self.spec.min, self.spec.max)
             .with_step(self.spec.step)
             .with_coarse_snap(self.snap);
+        // an arrow press moves what a point of drag does
+        let nudge = Nudge {
+            value: self.value,
+            scrub,
+            points: 1.0,
+            text: {
+                let spec = self.spec.clone();
+                Rc::new(move |v| spec.edit_text(v))
+            },
+            on_change: on_scrub.clone(),
+        };
+        set_nudge(&editor, nudge, window, cx);
+        let (editing, error, input) = {
+            let e = editor.read(cx);
+            (e.editing, e.error.clone(), e.input.clone())
+        };
+        if editing {
+            return editing_box(
+                editor,
+                // `Input::h` is multi-line only; the frame height is `Styled::h`
+                Styled::h(Input::new(&input).small(), px(CHIP_H))
+                    .rounded(radius)
+                    .px(px(CHIP_PAD_X)),
+            )
+            .w_full()
+            .h(px(CHIP_H))
+            .into_any_element();
+        }
+
+        let stop = tab_stop(&editor, &edit_text, window, cx);
+        let resting = at_rest(&editor, window, cx);
+        let open: ClickHandler = Rc::new(move |window, cx| {
+            let text = edit_text.clone();
+            editor.update(cx, |ed, cx| ed.begin(text, window, cx));
+        });
         let layer = scrub_layer(
             ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), "drag".into()),
             ScrubTarget {
@@ -1428,6 +1846,7 @@ impl RenderOnce for NumberField {
                 scrub,
                 on_scrub,
                 on_click: Some(open),
+                text: None,
             },
             window,
             cx,
@@ -1442,6 +1861,8 @@ impl RenderOnce for NumberField {
             .rounded(radius)
             .border_1()
             .border_color(p.hairline)
+            // the keyboard rests on this chip
+            .when(resting, |d| d.border_color(focus::ring_color()))
             .bg(p.chip)
             .hover(|s| s.bg(p.chip_hover))
             .flex()
@@ -1754,7 +2175,8 @@ pub fn choice_block(
         .child(dropdown(id, value, options, on_change))
 }
 
-/// A small pill-shaped text button.
+/// A small pill-shaped text button. Tab stops at it and Enter or Space
+/// press it; `.disabled(true)` ([`Pressable`]) switches it off.
 pub fn chip_button(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
@@ -1764,7 +2186,8 @@ pub fn chip_button(
     div()
         .id(id)
         .h(px(28.0))
-        .px(px(12.0))
+        // with the focus ring's border, 12 from the edge as before
+        .px(px(12.0 - RING_W))
         .flex()
         .items_center()
         .rounded(px(14.0))
@@ -1776,6 +2199,7 @@ pub fn chip_button(
         .text_color(p.ink_2)
         .child(label.into())
         .on_click(move |_, window, cx| on_click(window, cx))
+        .key_stop()
 }
 
 /// Look of a round icon button.
@@ -1787,7 +2211,8 @@ pub enum ButtonLook {
 }
 
 /// A round icon button. `diameter` is 44 for primary controls, 34-36 in
-/// panels and 28 in card headers.
+/// panels and 28 in card headers. Tab stops at it and Enter or Space
+/// press it; `.disabled(true)` ([`Pressable`]) switches it off.
 pub fn icon_button(
     id: impl Into<ElementId>,
     icon: impl Into<Icon>,
@@ -1815,10 +2240,13 @@ pub fn icon_button(
         .when(!selected, |d| d.bg(p.chip).hover(|s| s.bg(p.chip_hover)))
         .child(icon.text_color(if selected { p.ground } else { p.icon }))
         .on_click(move |_, window, cx| on_click(window, cx))
+        .key_stop()
 }
 
 /// A square, borderless icon button for the dock and the top bar: quiet
-/// until hovered, filled while `on` (the active tool, an open pane).
+/// until hovered, filled while `on` (the active tool, an open pane). Tab
+/// stops at it and Enter or Space press it; `.disabled(true)`
+/// ([`Pressable`]) switches it off.
 pub fn tool_button(
     id: impl Into<ElementId>,
     icon: impl Into<Icon>,
@@ -1843,6 +2271,7 @@ pub fn tool_button(
                 .text_color(if on { p.ink } else { p.icon }),
         )
         .on_click(move |_, window, cx| on_click(window, cx))
+        .key_stop()
 }
 
 /// A thin vertical rule between groups of dock or toolbar controls.
