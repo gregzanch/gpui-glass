@@ -9,6 +9,14 @@
 //! Drag the gap between two sections to resize them; double click a gap
 //! to put the sizes back. The viewport is a `plain` section: no card, so
 //! the scene behind the window shows through it.
+//!
+//! The dragged sizes are kept in a `LayoutSizes`, whose one line of text
+//! an app saves when a drag ends. The chip at the bottom of the viewport
+//! shows that line; pass it back in `GLASS_LAYOUT_SIZES` to start from it:
+//!
+//! ```text
+//! GLASS_LAYOUT_SIZES="1|app:files=300,inspector=290,middle=542" cargo run --example layout
+//! ```
 
 mod common;
 
@@ -21,6 +29,9 @@ use gpui_glass::theme::{self, pal, pt};
 use gpui_glass::widgets::{self, ButtonLook, SliderEdit, SliderRow, SliderSpec};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
+
+// the sizes the dividers were dragged to, which the app keeps and saves
+use gpui_glass::app_layout::LayoutSizes;
 
 /// The files of the make-believe project.
 const FILES: [&str; 6] = [
@@ -40,6 +51,8 @@ struct Editor {
     roughness: f64,
     frame: f64,
     visible: bool,
+    /// The sizes the sections were dragged to: what an app saves.
+    sizes: Entity<LayoutSizes>,
     shot: common::Shot,
 }
 
@@ -84,17 +97,30 @@ impl Editor {
             }))
     }
 
-    /// What floats over the scene in the viewport: the open file's name.
-    fn viewport(&self) -> Div {
+    /// What floats over the scene in the viewport: the open file's name,
+    /// and the line of sizes an app would save.
+    fn viewport(&self, cx: &App) -> Div {
         div()
             .size_full()
             .flex()
-            .items_end()
+            .flex_col()
+            .items_start()
+            .justify_end()
+            .gap(px(6.0))
             .p(px(4.0))
             .child(app_chip(format!(
                 "{}  \u{b7}  frame {:.0}",
                 FILES[self.file], self.frame
             )))
+            .child(
+                app_chip(format!(
+                    "sizes to save  \u{b7}  {}",
+                    self.sizes.read(cx).to_pref()
+                ))
+                // a long line stops at the viewport's edge
+                .max_w_full()
+                .overflow_hidden(),
+            )
     }
 
     fn timeline(&self, cx: &mut Context<Self>) -> Div {
@@ -179,6 +205,8 @@ impl Render for Editor {
         let add = widgets::icon_button("add", Glyph::Plus, 26.0, ButtonLook::Chip, |_, _| {});
         // the whole window: left, a middle split in two, right
         let layout = Layout::row("app")
+            // the dragged sizes live in the app's `LayoutSizes`
+            .sizes(&self.sizes)
             .child(
                 Section::new("files")
                     .title("Files")
@@ -188,7 +216,7 @@ impl Render for Editor {
             )
             .child(
                 Layout::column("middle")
-                    .child(Section::new("viewport").plain().content(self.viewport()))
+                    .child(Section::new("viewport").plain().content(self.viewport(cx)))
                     .child(
                         Section::new("timeline")
                             .title("Timeline")
@@ -218,7 +246,14 @@ fn main() {
         [1180.0, 720.0],
         Assets::new(),
         |_| {},
-        |_, _| Editor {
+        |_, cx| Editor {
+            // the line saved last time, here from the environment
+            sizes: cx.new(|_| {
+                std::env::var("GLASS_LAYOUT_SIZES")
+                    .ok()
+                    .and_then(|line| LayoutSizes::from_pref(&line))
+                    .unwrap_or_default()
+            }),
             picture: common::rings(),
             file: 0,
             exposure: 0.4,
