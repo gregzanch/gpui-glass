@@ -9,6 +9,8 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use gpui_glass::controls;
+use gpui_glass::focus::RING_W;
 use gpui_glass::icons::Glyph;
 use gpui_glass::settings::{self, InterfaceSettings, InterfaceSettingsPanel, DENSITY_SWITCH};
 use gpui_glass::theme::{self, Density, Metrics, Sizes};
@@ -46,6 +48,10 @@ impl Render for Rows {
             .child(named(
                 "switch",
                 widgets::switch_row("switch", "Enabled", true, |_, _, _| {}, cx),
+            ))
+            .child(named(
+                "checkbox",
+                controls::checkbox_row("checkbox", "Grid", true, |_, _, _| {}, cx),
             ))
             .child(named(
                 "slider",
@@ -112,23 +118,24 @@ fn height(cx: &mut VisualTestContext, name: &'static str) -> Pixels {
 
 /// Every row's height against the sizes it should be drawn from.
 fn check_rows(cx: &mut VisualTestContext, s: Sizes, scale: f32, what: &str) {
-    let two = |v: Pixels| v + v;
     assert_eq!(height(cx, "switch"), s.row_h, "{what}: switch row");
+    assert_eq!(height(cx, "checkbox"), s.row_h, "{what}: checkbox row");
     assert_eq!(
         height(cx, "slider"),
         s.label_h + s.space_xxs + s.rail_h,
         "{what}: slider row"
     );
     assert_eq!(height(cx, "chip"), s.field_h, "{what}: number chip");
+    // the segments sit inside the focus ring's border, as wide at any size
     assert_eq!(
         height(cx, "segments"),
-        s.segment_h + two(s.space_xxs),
+        s.segment_h + px(2.0 * RING_W),
         "{what}: segmented control"
     );
     // a height the caller names follows the scale, not the density
     assert_eq!(
         height(cx, "tall-segments"),
-        px((36.0 * scale).round()) + two(s.space_xxs),
+        px((36.0 * scale).round()) + px(2.0 * RING_W),
         "{what}: segmented control with its own height"
     );
     assert_eq!(height(cx, "dropdown"), s.control_h, "{what}: dropdown");

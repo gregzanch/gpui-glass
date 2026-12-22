@@ -14,24 +14,27 @@
 //! - The Layout tab shows the two lines an app would save: the panel
 //!   layout and the interface settings.
 //! - Cmd/Ctrl with `+`, `-`, `0` scales the interface, panels included.
+//! - Play runs the timeline on `run::RunLoop`: 24 frames a second
+//!   whatever the display's rate, and not one for every redraw.
 //!
-//! The wiring between the layout and its panels is in
-//! `examples/common/panels.rs`.
+//! `Panels` draws the layout's panels and connects them to it; this file
+//! only says what each pane holds.
 
 mod common;
 
 use std::sync::Arc;
 
+use gpui_glass::bind::Bind;
 use gpui_glass::glass::PanelLayout;
 use gpui_glass::icons::{Assets, Glyph};
 use gpui_glass::layout::{Anchor, Pane};
+use gpui_glass::panels::{Panels, Titled};
+use gpui_glass::run::{self, RunLoop};
 use gpui_glass::settings::{self, InterfaceSettings, InterfaceSettingsPanel};
 use gpui_glass::theme::{self, pal, pt};
 use gpui_glass::toolbar::{ToolButton, Toolbar, ToolbarEdge};
-use gpui_glass::widgets::{self, ButtonLook, Segmented, SliderEdit, SliderRow, SliderSpec};
+use gpui_glass::widgets::{self, ButtonLook, Segmented, SliderRow, SliderSpec};
 use gpui_kit::*;
-
-use common::panels::{self, Titled};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum WorkPane {
@@ -115,6 +118,8 @@ enum Shading {
 
 /// Frames on the timeline.
 const FRAMES: f64 = 240.0;
+/// Frames the timeline plays in a second.
+const FRAME_RATE: f64 = 24.0;
 
 struct Workspace {
     layout: Entity<PanelLayout<WorkPane>>,
@@ -125,7 +130,8 @@ struct Workspace {
     shading: Shading,
     exposure: f64,
     frame: f64,
-    playing: bool,
+    /// Plays the timeline: it says how many frames are due.
+    run: Entity<RunLoop>,
     shot: common::Shot,
 }
 
@@ -144,32 +150,11 @@ impl Workspace {
             shading: Shading::Lit,
             exposure: 0.0,
             frame: 48.0,
-            playing: false,
+            run: run::drive(FRAME_RATE, cx, |w: &mut Workspace, frames, _| {
+                w.frame = (w.frame + f64::from(frames)) % (FRAMES + 1.0)
+            }),
             shot: common::Shot::default(),
         }
-    }
-
-    /// A handler that stores a value in the view and redraws.
-    fn set<T: 'static>(
-        cx: &mut Context<Self>,
-        f: impl Fn(&mut Workspace, T) + 'static,
-    ) -> impl Fn(T, &mut Window, &mut App) + 'static {
-        let view = cx.entity();
-        move |value, _, cx| {
-            view.update(cx, |w, cx| {
-                f(w, value);
-                cx.notify();
-            })
-        }
-    }
-
-    /// The same, for a button: nothing to store but the press.
-    fn press(
-        cx: &mut Context<Self>,
-        f: impl Fn(&mut Workspace) + 'static,
-    ) -> impl Fn(&mut Window, &mut App) + 'static {
-        let set = Self::set(cx, move |w, ()| f(w));
-        move |window, cx| set((), window, cx)
     }
 
     fn toggle_pane(&mut self, pane: WorkPane) {
@@ -196,7 +181,7 @@ impl Workspace {
                             (Shading::Lit, "Lit"),
                         ],
                     )
-                    .on_change(Self::set(cx, |w, v| w.shading = v)),
+                    .on_change(cx.bind(|w, v| w.shading = v)),
                 )
                 .child(
                     SliderRow::new(
@@ -205,7 +190,7 @@ impl Workspace {
                         self.exposure,
                         SliderSpec::new(-2.0, 2.0, |v| format!("{v:+.1} EV")).with_default(0.0),
                     )
-                    .on_change(Self::set(cx, |w, e: SliderEdit| w.exposure = e.value)),
+                    .on_change(cx.bind_value(|w, v| w.exposure = v)),
                 )
                 .child(widgets::note(
                     "Drag this panel by its header, drop it on another to tab \
@@ -230,12 +215,8 @@ impl Workspace {
                     .child(div().flex().justify_end().child(widgets::chip_button(
                         "reset-layout",
                         "Reset the layout",
-                        move |_, cx| {
-                            layout.update(cx, |l, cx| {
-                                *l = PanelLayout::default();
-                                cx.notify();
-                            })
-                        },
+                        // a row can edit a model other than its view
+                        layout.press(|l| *l = PanelLayout::default()),
                         cx,
                     )))
             }
@@ -251,7 +232,7 @@ impl Workspace {
                             .step(1.0)
                             .strict(),
                     )
-                    .on_change(Self::set(cx, |w, e: SliderEdit| w.frame = e.value)),
+                    .on_change(cx.bind_value(|w, v| w.frame = v)),
                 )
                 .child(
                     div()
@@ -263,7 +244,7 @@ impl Workspace {
                             Glyph::Reset,
                             30.0,
                             ButtonLook::Chip,
-                            Self::press(cx, |w| w.frame = 0.0),
+                            cx.press(|w| w.frame = 0.0),
                             cx,
                         ))
                         .child(widgets::icon_button(
@@ -271,7 +252,7 @@ impl Workspace {
                             Glyph::Step,
                             30.0,
                             ButtonLook::Chip,
-                            Self::press(cx, |w| w.frame = (w.frame + 1.0).min(FRAMES)),
+                            cx.press(|w| w.frame = (w.frame + 1.0).min(FRAMES)),
                             cx,
                         ))
                         .child(widgets::caption(
@@ -297,29 +278,18 @@ impl Workspace {
                 ToolButton::new(label, glyph)
                     .label(label)
                     .selected(self.tool == tool)
-                    .on_click(Self::press(cx, move |w| w.tool = tool))
+                    .on_click(cx.press(move |w| w.tool = tool))
             }))
             .divider()
-            .tool(
-                ToolButton::new(
-                    "play",
-                    if self.playing {
-                        Glyph::Pause
-                    } else {
-                        Glyph::Play
-                    },
-                )
-                .label(if self.playing { "Pause" } else { "Play" })
-                .toggled(self.playing)
-                .on_click(Self::press(cx, |w| w.playing = !w.playing)),
-            )
+            // Play (or Pause) and Step, wired to the run loop
+            .tools(run::transport(&self.run, cx))
             .readout(format!("{:>3.0} / {FRAMES:.0}", self.frame))
             .divider()
             .tools(WorkPane::FIXED.iter().map(|&pane| {
                 ToolButton::new(pane.title(), pane.glyph())
                     .label(format!("{} panel", pane.title()))
                     .toggled(self.visible.contains(&pane))
-                    .on_click(Self::press(cx, move |w| w.toggle_pane(pane)))
+                    .on_click(cx.press(move |w| w.toggle_pane(pane)))
             }))
             // where the bar is: the layout keeps its panels clear of it
             .on_bounds(move |bounds, cx| layout.update(cx, |l, _| l.set_dock(bounds)))
@@ -329,26 +299,14 @@ impl Workspace {
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.shot.frame(window, cx);
-        if self.playing {
-            self.frame = (self.frame + 1.0) % (FRAMES + 1.0);
-            window.request_animation_frame();
-        }
-        let vp = window.viewport_size();
-        let viewport = [f32::from(vp.width), f32::from(vp.height)];
-        let visible = self.visible.clone();
-        let panels: Vec<AnyElement> = panels::arrange(&self.layout, &visible, viewport, cx)
-            .into_iter()
-            .map(|drawn| {
-                let body = self.body(drawn.shown, cx);
-                let lower = drawn.below.map(|pane| self.body(pane, cx));
-                drawn.panel(&self.layout, &visible, body, lower, cx)
-            })
-            .collect();
+        let panels =
+            Panels::new(&self.layout)
+                .visible(&self.visible)
+                .show(window, cx, |pane, cx| self.body(pane, cx));
         common::root(cx)
             .child(common::scene(self.picture.clone(), common::PICTURE))
-            .children(panels)
+            .child(panels)
             .child(self.toolbar(cx))
-            .child(panels::drags(self.layout.clone()))
     }
 }
 

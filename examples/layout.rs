@@ -9,6 +9,14 @@
 //! Drag the gap between two sections to resize them; double click a gap
 //! to put the sizes back. The viewport is a `plain` section: no card, so
 //! the scene behind the window shows through it.
+//!
+//! The dragged sizes are kept in a `LayoutSizes`, whose one line of text
+//! an app saves when a drag ends. The chip at the bottom of the viewport
+//! shows that line; pass it back in `GLASS_LAYOUT_SIZES` to start from it:
+//!
+//! ```text
+//! GLASS_LAYOUT_SIZES="1|app:files=300,inspector=290,middle=542" cargo run --example layout
+//! ```
 
 mod common;
 
@@ -16,11 +24,15 @@ use std::sync::Arc;
 
 use gpui_glass::app;
 use gpui_glass::app_layout::{Layout, Section};
+use gpui_glass::bind::Bind;
 use gpui_glass::icons::{Assets, Glyph};
 use gpui_glass::theme::{self, pal, pt};
-use gpui_glass::widgets::{self, ButtonLook, SliderEdit, SliderRow, SliderSpec};
+use gpui_glass::widgets::{self, ButtonLook, SliderRow, SliderSpec};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
+
+// the sizes the dividers were dragged to, which the app keeps and saves
+use gpui_glass::app_layout::LayoutSizes;
 
 /// The files of the make-believe project.
 const FILES: [&str; 6] = [
@@ -40,24 +52,12 @@ struct Editor {
     roughness: f64,
     frame: f64,
     visible: bool,
+    /// The sizes the sections were dragged to: what an app saves.
+    sizes: Entity<LayoutSizes>,
     shot: common::Shot,
 }
 
 impl Editor {
-    /// A handler that stores a value in the view and redraws.
-    fn set<T: 'static>(
-        cx: &mut Context<Self>,
-        f: impl Fn(&mut Editor, T) + 'static,
-    ) -> impl Fn(T, &mut Window, &mut App) + 'static {
-        let view = cx.entity();
-        move |value, _, cx| {
-            view.update(cx, |editor, cx| {
-                f(editor, value);
-                cx.notify();
-            })
-        }
-    }
-
     fn files(&self, cx: &mut Context<Self>) -> Div {
         let p = pal(cx);
         div()
@@ -66,7 +66,7 @@ impl Editor {
             .gap(px(2.0))
             .children(FILES.iter().enumerate().map(|(i, name)| {
                 let chosen = i == self.file;
-                let choose = Self::set(cx, move |editor, ()| editor.file = i);
+                let choose = cx.press(move |editor| editor.file = i);
                 div()
                     .id(("file", i))
                     .h(px(30.0))
@@ -80,21 +80,34 @@ impl Editor {
                     .when(chosen, |d| d.bg(p.segment_on))
                     .when(!chosen, |d| d.hover(|s| s.bg(p.chip)))
                     .child(*name)
-                    .on_click(move |_, window, cx| choose((), window, cx))
+                    .on_click(move |_, window, cx| choose(window, cx))
             }))
     }
 
-    /// What floats over the scene in the viewport: the open file's name.
+    /// What floats over the scene in the viewport: the open file's name,
+    /// and the line of sizes an app would save.
     fn viewport(&self, cx: &App) -> Div {
         div()
             .size_full()
             .flex()
-            .items_end()
+            .flex_col()
+            .items_start()
+            .justify_end()
+            .gap(px(6.0))
             .p(px(4.0))
             .child(app_chip(
                 format!("{}  \u{b7}  frame {:.0}", FILES[self.file], self.frame),
                 cx,
             ))
+            .child(
+                app_chip(
+                    format!("sizes to save  \u{b7}  {}", self.sizes.read(cx).to_pref()),
+                    cx,
+                )
+                // a long line stops at the viewport's edge
+                .max_w_full()
+                .overflow_hidden(),
+            )
     }
 
     fn timeline(&self, cx: &mut Context<Self>) -> Div {
@@ -107,9 +120,7 @@ impl Editor {
                     .step(1.0)
                     .strict(),
             )
-            .on_change(Self::set(cx, |editor, e: SliderEdit| {
-                editor.frame = e.value
-            })),
+            .on_change(cx.bind_value(|editor, v| editor.frame = v)),
         )
     }
 
@@ -123,7 +134,7 @@ impl Editor {
                 "visible",
                 "Visible",
                 self.visible,
-                Self::set(cx, |editor, on| editor.visible = on),
+                cx.bind(|editor, on| editor.visible = on),
                 cx,
             ))
             .child(
@@ -133,9 +144,7 @@ impl Editor {
                     self.exposure,
                     SliderSpec::new(-2.0, 2.0, |v| format!("{v:+.1} EV")).with_default(0.0),
                 )
-                .on_change(Self::set(cx, |editor, e: SliderEdit| {
-                    editor.exposure = e.value
-                })),
+                .on_change(cx.bind_value(|editor, v| editor.exposure = v)),
             )
             .child(
                 SliderRow::new(
@@ -144,9 +153,7 @@ impl Editor {
                     self.roughness,
                     SliderSpec::new(0.0, 1.0, |v| format!("{v:.2}")).strict(),
                 )
-                .on_change(Self::set(cx, |editor, e: SliderEdit| {
-                    editor.roughness = e.value
-                })),
+                .on_change(cx.bind_value(|editor, v| editor.roughness = v)),
             )
             .child(widgets::hairline(cx))
             .child(widgets::note(
@@ -181,6 +188,8 @@ impl Render for Editor {
         let add = widgets::icon_button("add", Glyph::Plus, 26.0, ButtonLook::Chip, |_, _| {}, cx);
         // the whole window: left, a middle split in two, right
         let layout = Layout::row("app")
+            // the dragged sizes live in the app's `LayoutSizes`
+            .sizes(&self.sizes)
             .child(
                 Section::new("files")
                     .title("Files")
@@ -220,7 +229,14 @@ fn main() {
         [1180.0, 720.0],
         Assets::new(),
         |_| {},
-        |_, _| Editor {
+        |_, cx| Editor {
+            // the line saved last time, here from the environment
+            sizes: cx.new(|_| {
+                std::env::var("GLASS_LAYOUT_SIZES")
+                    .ok()
+                    .and_then(|line| LayoutSizes::from_pref(&line))
+                    .unwrap_or_default()
+            }),
             picture: common::rings(),
             file: 0,
             exposure: 0.4,
