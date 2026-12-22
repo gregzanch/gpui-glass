@@ -417,6 +417,17 @@ fn up_and_down_nudge_an_open_value(cx: &mut TestAppContext) {
     assert!((slider(cx) - 127.3).abs() < 1e-9, "cmd is ten times");
     cx.simulate_keystrokes("ctrl-down");
     assert!((slider(cx) - 97.3).abs() < 1e-9, "and so is ctrl");
+    // a Mac's text box binds Cmd+Up and Cmd+Down and their Shift forms
+    // to moving and selecting; they nudge all the same, and Shift is fine
+    #[cfg(target_os = "macos")]
+    {
+        cx.simulate_keystrokes("cmd-shift-up");
+        assert!((slider(cx) - 97.6).abs() < 1e-9, "shift wins over cmd");
+        cx.simulate_keystrokes("cmd-shift-down");
+        assert!((slider(cx) - 97.3).abs() < 1e-9);
+        cx.simulate_keystrokes("cmd-down cmd-up");
+        assert!((slider(cx) - 97.3).abs() < 1e-9, "cmd-down is coarse too");
+    }
 
     // the box shows the nudged value, selected: typing replaces it
     cx.simulate_input("42");
