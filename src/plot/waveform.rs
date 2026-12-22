@@ -126,7 +126,7 @@ impl RenderOnce for Waveform {
             cx,
             |_, _| AxisLink::default(),
         );
-        let color = self.color.unwrap_or_else(accent);
+        let color = self.color.unwrap_or_else(|| accent(cx));
         let count = self.channels.len();
         let lanes = self
             .channels

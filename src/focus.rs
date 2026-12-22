@@ -18,16 +18,16 @@
 //! # use gpui_kit::*;
 //! use gpui_glass::focus::Pressable;
 //! use gpui_glass::widgets::chip_button;
-//! # let dirty = false;
-//!
+//! # fn buttons(dirty: bool, cx: &App) {
 //! // a button of the crate: already a key stop
-//! let apply = chip_button("apply", "Apply", |_, _| { /* ... */ }).disabled(!dirty);
+//! let apply = chip_button("apply", "Apply", |_, _| { /* ... */ }, cx).disabled(!dirty);
 //! // an element of the app's own
 //! let own = div()
 //!     .id("own")
 //!     .on_click(|_, _, _| { /* ... */ })
-//!     .key_stop();
+//!     .key_stop(cx);
 //! # let _ = (apply, own);
+//! # }
 //! ```
 //!
 //! Tab itself is the app's to bind (gpui-component's `Root` does it); the
@@ -46,8 +46,8 @@ pub const RING_W: f32 = 2.0;
 pub const DISABLED_OPACITY: f32 = 0.35;
 
 /// The color of the focus ring: the live accent.
-pub fn ring_color() -> Rgba {
-    theme::accent()
+pub fn ring_color(cx: &App) -> Rgba {
+    theme::accent(cx)
 }
 
 /// Keyboard reach and a disabled state for pressable elements; see the
@@ -56,8 +56,8 @@ pub trait Pressable: Sized {
     /// Make the element a stop in the tab order with a ring in
     /// [`ring_color`]. Its content area shrinks by [`RING_W`] on every
     /// side for the ring's border.
-    fn key_stop(self) -> Self {
-        self.key_stop_ring(ring_color())
+    fn key_stop(self, cx: &App) -> Self {
+        self.key_stop_ring(ring_color(cx))
     }
 
     /// [`key_stop`](Self::key_stop) with a ring in `ring`, for an element

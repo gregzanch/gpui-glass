@@ -38,70 +38,70 @@ use super::theme::{self, accent, fade, pal, pt};
 use super::units::Unit;
 
 /// Uppercase 11 px muted caption above a section or title.
-pub fn eyebrow(text: impl Into<SharedString>) -> Div {
+pub fn eyebrow(text: impl Into<SharedString>, cx: &App) -> Div {
     let text: SharedString = text.into();
     div()
-        .text_size(pt(theme::TEXT_CAPTION))
+        .text_size(pt(theme::TEXT_CAPTION, cx))
         .font_weight(FontWeight::MEDIUM)
-        .text_color(pal().muted)
+        .text_color(pal(cx).muted)
         .child(SharedString::from(text.to_uppercase()))
 }
 
 /// An 11 px muted label.
-pub fn caption(text: impl Into<SharedString>) -> Div {
+pub fn caption(text: impl Into<SharedString>, cx: &App) -> Div {
     div()
-        .text_size(pt(theme::TEXT_CAPTION))
-        .text_color(pal().muted)
+        .text_size(pt(theme::TEXT_CAPTION, cx))
+        .text_color(pal(cx).muted)
         .child(text.into())
 }
 
 /// An 11 px muted line of analysis text.
-pub fn note(text: impl Into<SharedString>) -> Div {
-    caption(text)
+pub fn note(text: impl Into<SharedString>, cx: &App) -> Div {
+    caption(text, cx)
 }
 
 /// A warning line, in the warning color.
-pub fn warn_note(text: impl Into<SharedString>) -> Div {
+pub fn warn_note(text: impl Into<SharedString>, cx: &App) -> Div {
     div()
-        .text_size(pt(theme::TEXT_CAPTION))
-        .text_color(pal().warn)
+        .text_size(pt(theme::TEXT_CAPTION, cx))
+        .text_color(pal(cx).warn)
         .child(text.into())
 }
 
 /// A 1 px separator.
-pub fn hairline() -> Div {
-    div().h(px(1.0)).w_full().bg(pal().hairline)
+pub fn hairline(cx: &App) -> Div {
+    div().h(px(1.0)).w_full().bg(pal(cx).hairline)
 }
 
 /// A 13 px row label, for a control laid out by hand.
-pub fn field_label(text: impl Into<SharedString>) -> Div {
-    row_label(text.into())
+pub fn field_label(text: impl Into<SharedString>, cx: &App) -> Div {
+    row_label(text.into(), cx)
 }
 
 /// A 13 px row label.
-fn row_label(text: SharedString) -> Div {
+fn row_label(text: SharedString, cx: &App) -> Div {
     div()
-        .text_size(pt(theme::TEXT_BODY))
-        .text_color(pal().ink_2)
+        .text_size(pt(theme::TEXT_BODY, cx))
+        .text_color(pal(cx).ink_2)
         .truncate()
         .child(text)
 }
 
 /// A 13 px row label that shows `help` when the pointer rests on it.
-pub fn help_label(id: impl Into<ElementId>, help: Help) -> Stateful<Div> {
-    row_label(help.label.into())
+pub fn help_label(id: impl Into<ElementId>, help: Help, cx: &App) -> Stateful<Div> {
+    row_label(help.label.into(), cx)
         .id(id)
-        .hover(|s| s.text_color(pal().ink))
+        .hover(|s| s.text_color(pal(cx).ink))
         .help(help)
 }
 
 /// An 11 px caption that shows `help` when the pointer rests on it.
-pub fn help_caption(id: impl Into<ElementId>, help: Help) -> Stateful<Div> {
+pub fn help_caption(id: impl Into<ElementId>, help: Help, cx: &App) -> Stateful<Div> {
     // a caption fills its row; the box keeps the hover target to the words
     div().flex().id(id).child(
-        caption(help.label)
+        caption(help.label, cx)
             .id("words")
-            .hover(|s| s.text_color(pal().ink_2))
+            .hover(|s| s.text_color(pal(cx).ink_2))
             .help(help),
     )
 }
@@ -1010,7 +1010,7 @@ fn value_readout(
         let e = editor.read(cx);
         (e.editing, e.error.clone(), e.input.clone())
     };
-    let p = pal();
+    let p = pal(cx);
     if editing {
         return editing_box(
             editor,
@@ -1038,10 +1038,10 @@ fn value_readout(
         .id(id)
         .relative()
         .font_family(theme::FONT_MONO)
-        .text_size(pt(theme::TEXT_BODY))
+        .text_size(pt(theme::TEXT_BODY, cx))
         .text_color(if error.is_some() { p.danger } else { p.ink })
         // the keyboard rests on this value
-        .when(resting, |d| d.text_color(focus::ring_color()))
+        .when(resting, |d| d.text_color(focus::ring_color(cx)))
         .children(stop)
         .child(shown)
         .child(layer)
@@ -1134,12 +1134,12 @@ impl RenderOnce for SliderRow {
                         .justify_between()
                         .gap(px(8.0))
                         .h(px(18.0))
-                        .child(row_label(self.label))
+                        .child(row_label(self.label, cx))
                         .child(
                             div()
                                 .font_family(theme::FONT_MONO)
-                                .text_size(pt(theme::TEXT_BODY))
-                                .text_color(pal().ink)
+                                .text_size(pt(theme::TEXT_BODY, cx))
+                                .text_color(pal(cx).ink)
                                 .child(shown),
                         ),
                 )
@@ -1209,9 +1209,10 @@ impl RenderOnce for SliderRow {
             Some(help) => help_label(
                 ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), "label".into()),
                 help,
+                cx,
             )
             .into_any_element(),
-            None => row_label(self.label.clone()).into_any_element(),
+            None => row_label(self.label.clone(), cx).into_any_element(),
         };
         div()
             .flex()
@@ -1279,7 +1280,7 @@ fn rail_canvas(
     canvas(
         |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
         move |bounds, hitbox, window, cx| {
-            let p = pal();
+            let p = pal(cx);
             let left = bounds.origin.x + px(HANDLE_R);
             let width = (bounds.size.width - px(2.0 * HANDLE_R)).max(px(1.0));
             let cy = bounds.center().y;
@@ -1288,8 +1289,11 @@ fn rail_canvas(
             let rail = Bounds::new(point(left, cy - px(1.0)), size(width, px(2.0)));
             window.paint_quad(fill(rail, p.track).corner_radii(px(1.0)));
             window.paint_quad(
-                fill(Bounds::new(rail.origin, size(hx - left, px(2.0))), accent())
-                    .corner_radii(px(1.0)),
+                fill(
+                    Bounds::new(rail.origin, size(hx - left, px(2.0))),
+                    accent(cx),
+                )
+                .corner_radii(px(1.0)),
             );
             let dragging = state.read(cx).dragging;
             let hot = enabled && (dragging || hitbox.is_hovered(window));
@@ -1312,7 +1316,7 @@ fn rail_canvas(
                 )
                 .corner_radii(px(r))
             };
-            window.paint_quad(circle(halo, fade(accent(), 0.18 + 0.10 * hot_t)));
+            window.paint_quad(circle(halo, fade(accent(cx), 0.18 + 0.10 * hot_t)));
             window.paint_quad(circle(HANDLE_R, p.ink));
             if !enabled {
                 return;
@@ -1387,17 +1391,18 @@ pub fn switch_row(
     label: impl Into<SharedString>,
     on: bool,
     on_change: impl Fn(bool, &mut Window, &mut App) + 'static,
+    cx: &App,
 ) -> impl IntoElement {
     div()
         .flex()
         .items_center()
         .justify_between()
         .h(px(30.0))
-        .child(row_label(label.into()))
+        .child(row_label(label.into(), cx))
         .child(
             Switch::new(id)
                 .checked(on)
-                .color(accent())
+                .color(accent(cx))
                 .on_click(move |v: &bool, window, cx| on_change(*v, window, cx)),
         )
 }
@@ -1483,7 +1488,7 @@ impl<T: Copy + PartialEq + 'static> Segmented<T> {
 
 impl<T: Copy + PartialEq + 'static> RenderOnce for Segmented<T> {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let p = pal();
+        let p = pal(cx);
         let h = self.height;
         let disabled = self.disabled;
         let chosen = self.options.iter().position(|(v, _)| *v == self.value);
@@ -1504,7 +1509,7 @@ impl<T: Copy + PartialEq + 'static> RenderOnce for Segmented<T> {
                 d.tab_index(0)
                     // a press does not take the keyboard from where it is
                     .on_any_mouse_down(|_, window, _| window.prevent_default())
-                    .focus_visible(|s| s.border_color(focus::ring_color()))
+                    .focus_visible(|s| s.border_color(focus::ring_color(cx)))
                     .on_key_down(move |e: &KeyDownEvent, window, cx| {
                         if e.keystroke.modifiers.modified() {
                             return;
@@ -1546,7 +1551,7 @@ impl<T: Copy + PartialEq + 'static> RenderOnce for Segmented<T> {
                     .justify_center()
                     .when(self.fill_width, |d| d.flex_1())
                     .rounded(px(7.0))
-                    .text_size(pt(theme::TEXT_SMALL))
+                    .text_size(pt(theme::TEXT_SMALL, cx))
                     .font_weight(FontWeight::MEDIUM)
                     .bg(fade(p.segment_on, t))
                     .text_color(motion::mix(p.ink_2, p.ink, t))
@@ -1709,7 +1714,7 @@ const CHIP_PAD_X: f32 = 8.0;
 
 impl RenderOnce for NumberField {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let p = pal();
+        let p = pal(cx);
         let value_text = (self.spec.format)(self.value);
         // a colored prefix is drawn on its own, before the rest
         let lead = match (&self.prefix_color, self.prefix.is_empty()) {
@@ -1743,7 +1748,7 @@ impl RenderOnce for NumberField {
                 .items_center()
                 .justify_center()
                 .overflow_hidden()
-                .text_size(pt(theme::TEXT_BODY))
+                .text_size(pt(theme::TEXT_BODY, cx))
                 .text_color(p.ink)
                 .gap(px(5.0))
                 .children(lead.map(|(text, c)| {
@@ -1862,14 +1867,14 @@ impl RenderOnce for NumberField {
             .border_1()
             .border_color(p.hairline)
             // the keyboard rests on this chip
-            .when(resting, |d| d.border_color(focus::ring_color()))
+            .when(resting, |d| d.border_color(focus::ring_color(cx)))
             .bg(p.chip)
             .hover(|s| s.bg(p.chip_hover))
             .flex()
             .items_center()
             .justify_center()
             .overflow_hidden()
-            .text_size(pt(theme::TEXT_BODY))
+            .text_size(pt(theme::TEXT_BODY, cx))
             .text_color(if error.is_some() { p.danger } else { p.ink })
             .children(stop)
             .gap(px(5.0))
@@ -1981,7 +1986,9 @@ impl RenderOnce for TextRow {
             .flex()
             .flex_col()
             .gap(px(4.0))
-            .when(!self.label.is_empty(), |d| d.child(row_label(self.label)))
+            .when(!self.label.is_empty(), |d| {
+                d.child(row_label(self.label, cx))
+            })
             .child(
                 Input::new(&input)
                     .small()
@@ -2063,7 +2070,7 @@ impl RenderOnce for TextAreaRow {
             .flex()
             .flex_col()
             .gap(px(4.0))
-            .child(row_label(self.label))
+            .child(row_label(self.label, cx))
             .child(Textarea::new(&area).h(px(self.rows * 18.0 + 16.0)))
     }
 }
@@ -2080,10 +2087,11 @@ pub fn dropdown(
     value: usize,
     options: &[String],
     on_change: impl Fn(usize, &mut Window, &mut App) + 'static,
+    cx: &App,
 ) -> impl IntoElement {
     use gpui_kit::component::button::{Button, ButtonVariants};
     use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
-    let p = pal();
+    let p = pal(cx);
     let current = options.get(value).cloned().unwrap_or_default();
     let options: Vec<String> = options.to_vec();
     let on_change = Rc::new(on_change);
@@ -2118,18 +2126,19 @@ pub fn choice_row(
     value: usize,
     options: &[String],
     on_change: impl Fn(usize, &mut Window, &mut App) + 'static,
+    cx: &App,
 ) -> impl IntoElement {
     div()
         .flex()
         .items_center()
         .justify_between()
         .gap(px(10.0))
-        .child(row_label(label.into()))
+        .child(row_label(label.into(), cx))
         .child(
             div()
                 .flex_none()
                 .w(px(150.0))
-                .child(dropdown(id, value, options, on_change)),
+                .child(dropdown(id, value, options, on_change, cx)),
         )
 }
 
@@ -2140,6 +2149,7 @@ pub fn help_choice_row(
     value: usize,
     options: &[String],
     on_change: impl Fn(usize, &mut Window, &mut App) + 'static,
+    cx: &App,
 ) -> impl IntoElement {
     let id: ElementId = id.into();
     div()
@@ -2150,12 +2160,13 @@ pub fn help_choice_row(
         .child(help_label(
             ElementId::NamedChild(std::sync::Arc::new(id.clone()), "label".into()),
             help,
+            cx,
         ))
         .child(
             div()
                 .flex_none()
                 .w(px(150.0))
-                .child(dropdown(id, value, options, on_change)),
+                .child(dropdown(id, value, options, on_change, cx)),
         )
 }
 
@@ -2166,13 +2177,14 @@ pub fn choice_block(
     value: usize,
     options: &[String],
     on_change: impl Fn(usize, &mut Window, &mut App) + 'static,
+    cx: &App,
 ) -> impl IntoElement {
     div()
         .flex()
         .flex_col()
         .gap(px(6.0))
-        .child(self::caption(caption))
-        .child(dropdown(id, value, options, on_change))
+        .child(self::caption(caption, cx))
+        .child(dropdown(id, value, options, on_change, cx))
 }
 
 /// A small pill-shaped text button. Tab stops at it and Enter or Space
@@ -2181,8 +2193,9 @@ pub fn chip_button(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
     on_click: impl Fn(&mut Window, &mut App) + 'static,
+    cx: &App,
 ) -> Stateful<Div> {
-    let p = pal();
+    let p = pal(cx);
     div()
         .id(id)
         .h(px(28.0))
@@ -2194,12 +2207,12 @@ pub fn chip_button(
         .bg(p.chip)
         .hover(|s| s.bg(p.chip_hover))
         .cursor_pointer()
-        .text_size(pt(theme::TEXT_SMALL))
+        .text_size(pt(theme::TEXT_SMALL, cx))
         .font_weight(FontWeight::MEDIUM)
         .text_color(p.ink_2)
         .child(label.into())
         .on_click(move |_, window, cx| on_click(window, cx))
-        .key_stop()
+        .key_stop(cx)
 }
 
 /// Look of a round icon button.
@@ -2219,8 +2232,9 @@ pub fn icon_button(
     diameter: f32,
     look: ButtonLook,
     on_click: impl Fn(&mut Window, &mut App) + 'static,
+    cx: &App,
 ) -> Stateful<Div> {
-    let p = pal();
+    let p = pal(cx);
     let selected = look == ButtonLook::Selected;
     let icon: Icon = icon.into();
     let icon = if diameter >= 32.0 {
@@ -2240,7 +2254,7 @@ pub fn icon_button(
         .when(!selected, |d| d.bg(p.chip).hover(|s| s.bg(p.chip_hover)))
         .child(icon.text_color(if selected { p.ground } else { p.icon }))
         .on_click(move |_, window, cx| on_click(window, cx))
-        .key_stop()
+        .key_stop(cx)
 }
 
 /// A square, borderless icon button for the dock and the top bar: quiet
@@ -2252,8 +2266,9 @@ pub fn tool_button(
     icon: impl Into<Icon>,
     on: bool,
     on_click: impl Fn(&mut Window, &mut App) + 'static,
+    cx: &App,
 ) -> Stateful<Div> {
-    let p = pal();
+    let p = pal(cx);
     let icon: Icon = icon.into();
     div()
         .id(id)
@@ -2271,12 +2286,16 @@ pub fn tool_button(
                 .text_color(if on { p.ink } else { p.icon }),
         )
         .on_click(move |_, window, cx| on_click(window, cx))
-        .key_stop()
+        .key_stop(cx)
 }
 
 /// A thin vertical rule between groups of dock or toolbar controls.
-pub fn toolbar_divider() -> Div {
-    div().w(px(1.0)).h(px(22.0)).flex_none().bg(pal().bar_track)
+pub fn toolbar_divider(cx: &App) -> Div {
+    div()
+        .w(px(1.0))
+        .h(px(22.0))
+        .flex_none()
+        .bg(pal(cx).bar_track)
 }
 
 /// An icon by name, for [`icon_button`].

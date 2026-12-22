@@ -9,13 +9,19 @@
 //!
 //! ```no_run
 //! use gpui_glass::controls::{checkbox_row, progress_row, Collapsing};
-//! use gpui_kit::ParentElement;
-//! # let (damping, done) = (true, 0.4);
-//! Collapsing::new("solver", "Solver")
-//!     .child(checkbox_row("damping", "Damping", damping, |on, _, _| {
-//!         println!("damping {on}")
-//!     }))
-//!     .child(progress_row("solve", "Solving", done));
+//! use gpui_kit::{App, ParentElement};
+//!
+//! fn solver(damping: bool, done: f32, cx: &App) -> Collapsing {
+//!     Collapsing::new("solver", "Solver")
+//!         .child(checkbox_row(
+//!             "damping",
+//!             "Damping",
+//!             damping,
+//!             |on, _, _| println!("damping {on}"),
+//!             cx,
+//!         ))
+//!         .child(progress_row("solve", "Solving", done))
+//! }
 //! ```
 
 use std::rc::Rc;
@@ -41,13 +47,14 @@ pub fn checkbox_row(
     label: impl Into<SharedString>,
     on: bool,
     on_change: impl Fn(bool, &mut Window, &mut App) + 'static,
+    cx: &App,
 ) -> impl IntoElement {
     let label: SharedString = label.into();
     div()
         .flex()
         .items_center()
         .h(px(30.0))
-        .text_size(pt(theme::TEXT_BODY))
+        .text_size(pt(theme::TEXT_BODY, cx))
         .child(
             Checkbox::new(id)
                 .checked(on)
@@ -122,7 +129,7 @@ impl ParentElement for Collapsing {
 
 impl RenderOnce for Collapsing {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let p = pal();
+        let p = pal(cx);
         let starts_open = self.starts_open;
         let kept = window.use_keyed_state(self.id.clone(), cx, move |_, _| starts_open);
         let open = self.open.unwrap_or(*kept.read(cx));
@@ -150,7 +157,7 @@ impl RenderOnce for Collapsing {
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .text_size(pt(theme::TEXT_CAPTION))
+                    .text_size(pt(theme::TEXT_CAPTION, cx))
                     .font_weight(FontWeight::MEDIUM)
                     .child(SharedString::from(self.title.to_uppercase())),
             )
@@ -158,7 +165,7 @@ impl RenderOnce for Collapsing {
                 d.child(
                     div()
                         .flex_none()
-                        .text_size(pt(theme::TEXT_CAPTION))
+                        .text_size(pt(theme::TEXT_CAPTION, cx))
                         .text_color(p.faint)
                         .child(text),
                 )
@@ -251,8 +258,8 @@ impl ProgressRow {
 }
 
 impl RenderOnce for ProgressRow {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
-        let p = pal();
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let p = pal(cx);
         let text = match (self.text, self.busy) {
             (Some(text), _) => Some(text),
             (None, true) => None,
@@ -267,7 +274,7 @@ impl RenderOnce for ProgressRow {
                 div()
                     .flex_none()
                     .max_w(relative(0.5))
-                    .text_size(pt(theme::TEXT_BODY))
+                    .text_size(pt(theme::TEXT_BODY, cx))
                     .text_color(p.ink_2)
                     .truncate()
                     .child(self.label),
@@ -277,7 +284,7 @@ impl RenderOnce for ProgressRow {
                     Progress::new(self.id)
                         .value(self.fraction * 100.0)
                         .loading(self.busy)
-                        .color(self.color.unwrap_or_else(accent))
+                        .color(self.color.unwrap_or_else(|| accent(cx)))
                         .small(),
                 ),
             )
@@ -285,7 +292,7 @@ impl RenderOnce for ProgressRow {
                 d.child(
                     div()
                         .flex_none()
-                        .text_size(pt(theme::TEXT_SMALL))
+                        .text_size(pt(theme::TEXT_SMALL, cx))
                         .font_family(theme::FONT_MONO)
                         .text_color(p.muted)
                         .child(text),

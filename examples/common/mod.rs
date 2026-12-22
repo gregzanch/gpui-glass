@@ -77,8 +77,8 @@ pub fn scene(picture: Arc<RenderImage>, size: [u32; 2]) -> impl IntoElement {
 }
 
 /// The root of an example's window: `gpui_glass::app::root`.
-pub fn root() -> Div {
-    gpui_glass::app::root()
+pub fn root(cx: &App) -> Div {
+    gpui_glass::app::root(cx)
 }
 
 /// `element` with its top left corner at `x`, `y` in the window.

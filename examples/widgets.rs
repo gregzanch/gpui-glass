@@ -143,21 +143,21 @@ impl Widgets {
                 .on_change(cx.bind_value(move |w, v| w.position[i] = v)),
             )
         };
-        let chip = |label: &'static str, field: NumberField| {
+        let chip = |label: &'static str, field: NumberField, cx: &App| {
             div()
                 .flex()
                 .items_center()
                 .justify_between()
                 .gap(px(10.0))
                 .h(px(30.0))
-                .child(widgets::field_label(label))
+                .child(widgets::field_label(label, cx))
                 .child(div().w(px(130.0)).flex_none().child(field))
         };
         div()
             .flex()
             .flex_col()
             .gap(px(6.0))
-            .child(widgets::eyebrow("Sliders"))
+            .child(widgets::eyebrow("Sliders", cx))
             .child(
                 SliderRow::new(
                     "gain",
@@ -224,8 +224,8 @@ impl Widgets {
                     }
                 })),
             )
-            .child(widgets::hairline())
-            .child(widgets::eyebrow("Number chips"))
+            .child(widgets::hairline(cx))
+            .child(widgets::eyebrow("Number chips", cx))
             .child(
                 div()
                     .flex()
@@ -241,6 +241,7 @@ impl Widgets {
                     .step(0.5)
                     .snap(45.0)
                     .on_change(cx.bind_value(|w, v| w.angle = v)),
+                cx,
             ))
             .child(chip(
                 "Length, any unit typed",
@@ -249,8 +250,9 @@ impl Widgets {
                 NumberField::with_unit("length", "", self.length_m, Unit::METER.auto())
                     .drag_speed(1e-4)
                     .on_change(cx.bind_value(|w, v| w.length_m = v)),
+                cx,
             ))
-            .child(widgets::help_caption("units", UNITS_HELP))
+            .child(widgets::help_caption("units", UNITS_HELP, cx))
     }
 
     fn choices(&self, cx: &mut Context<Self>) -> Div {
@@ -267,12 +269,13 @@ impl Widgets {
             .flex()
             .flex_col()
             .gap(px(8.0))
-            .child(widgets::eyebrow("Switch and segments"))
+            .child(widgets::eyebrow("Switch and segments", cx))
             .child(widgets::switch_row(
                 "enabled",
                 "Enabled",
                 self.enabled,
                 cx.bind(|w, on| w.enabled = on),
+                cx,
             ))
             .child(
                 Segmented::new(
@@ -303,14 +306,15 @@ impl Widgets {
                     .on_change(cx.bind(|w, v| w.align = v)),
                 ),
             )
-            .child(widgets::hairline())
-            .child(widgets::eyebrow("Dropdowns"))
+            .child(widgets::hairline(cx))
+            .child(widgets::eyebrow("Dropdowns", cx))
             .child(widgets::help_choice_row(
                 "blend",
                 BLEND_HELP,
                 self.blend,
                 &blends,
                 cx.bind(|w, i| w.blend = i),
+                cx,
             ))
             .child(widgets::choice_row(
                 "quality",
@@ -318,6 +322,7 @@ impl Widgets {
                 self.quality,
                 &qualities,
                 cx.bind(|w, i| w.quality = i),
+                cx,
             ))
             .child(widgets::choice_block(
                 "preset",
@@ -325,9 +330,10 @@ impl Widgets {
                 self.preset,
                 &presets,
                 cx.bind(|w, i| w.preset = i),
+                cx,
             ))
-            .child(widgets::hairline())
-            .child(widgets::eyebrow("Buttons and a color"))
+            .child(widgets::hairline(cx))
+            .child(widgets::eyebrow("Buttons and a color", cx))
             .child(
                 div()
                     .flex()
@@ -345,20 +351,23 @@ impl Widgets {
                                 ButtonLook::Chip
                             },
                             cx.press(|w| w.presses += 1),
+                            cx,
                         )
                         .disabled(!self.enabled)
                     }))
-                    .child(widgets::toolbar_divider())
+                    .child(widgets::toolbar_divider(cx))
                     .child(widgets::tool_button(
                         "snap",
                         Glyph::Crosshair,
                         self.snap,
                         cx.press(|w| w.snap = !w.snap),
+                        cx,
                     ))
                     .child(widgets::chip_button(
                         "apply",
                         "Apply",
                         cx.press(|w| w.presses += 1),
+                        cx,
                     )),
             )
             .child(
@@ -367,20 +376,20 @@ impl Widgets {
                     .items_center()
                     .justify_between()
                     .h(px(34.0))
-                    .child(widgets::field_label(format!(
-                        "Tint {}",
-                        hex_text(self.tint)
-                    )))
+                    .child(widgets::field_label(
+                        format!("Tint {}", hex_text(self.tint)),
+                        cx,
+                    ))
                     .child(color_swatch(
                         "tint",
                         self.tint,
                         cx.bind(|w, rgb| w.tint = rgb),
                     )),
             )
-            .child(widgets::caption(format!(
-                "{} button presses so far.",
-                self.presses
-            )))
+            .child(widgets::caption(
+                format!("{} button presses so far.", self.presses),
+                cx,
+            ))
     }
 
     fn text(&self, cx: &mut Context<Self>) -> Div {
@@ -388,7 +397,7 @@ impl Widgets {
             .flex()
             .flex_col()
             .gap(px(8.0))
-            .child(widgets::eyebrow("Text boxes"))
+            .child(widgets::eyebrow("Text boxes", cx))
             .child(
                 widgets::text_row("name", "Name", &self.name, cx.bind(|w, t| w.name = t))
                     .placeholder("A name for this layer"),
@@ -400,21 +409,25 @@ impl Widgets {
                 3,
                 cx.bind(|w, t| w.notes = t),
             ))
-            .child(widgets::caption(format!(
-                "\"{}\", {} characters of notes.",
-                self.name,
-                self.notes.chars().count()
-            )))
-            .child(widgets::hairline())
-            .child(widgets::eyebrow("Words"))
-            .child(widgets::field_label("A row label, 13 px"))
-            .child(widgets::caption("A caption, 11 px and muted."))
+            .child(widgets::caption(
+                format!(
+                    "\"{}\", {} characters of notes.",
+                    self.name,
+                    self.notes.chars().count()
+                ),
+                cx,
+            ))
+            .child(widgets::hairline(cx))
+            .child(widgets::eyebrow("Words", cx))
+            .child(widgets::field_label("A row label, 13 px", cx))
+            .child(widgets::caption("A caption, 11 px and muted.", cx))
             .child(widgets::note(
                 "A note is a caption that runs to a few lines of explanation \
                  under the rows it is about.",
+                cx,
             ))
-            .child(widgets::warn_note("A warning takes the warning color."))
-            .child(widgets::help_label("blend-help", BLEND_HELP))
+            .child(widgets::warn_note("A warning takes the warning color.", cx))
+            .child(widgets::help_label("blend-help", BLEND_HELP, cx))
     }
 }
 
@@ -433,7 +446,7 @@ impl Render for Widgets {
             )
         };
         let (numbers, choices, text) = (self.numbers(cx), self.choices(cx), self.text(cx));
-        common::root()
+        common::root(cx)
             .child(panel(0, "Numbers", numbers))
             .child(panel(1, "Choices", choices))
             .child(panel(2, "Text", text))

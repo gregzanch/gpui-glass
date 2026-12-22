@@ -97,7 +97,7 @@ impl Results {
 
     fn table(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let modes = self.modes.clone();
-        let warn = pal().warn;
+        let warn = pal(cx).warn;
         Table::new("modes")
             .column(Column::new("#").width(52.0).right().sortable())
             .column(Column::new("Shape").width(150.0).sortable())
@@ -174,50 +174,59 @@ impl Results {
                         "Include damping",
                         self.damping,
                         cx.bind(|results, on| results.damping = on),
+                        cx,
                     ))
                     .child(checkbox_row(
                         "prestress",
                         "Prestress from gravity",
                         self.prestress,
                         cx.bind(|results, on| results.prestress = on),
+                        cx,
                     ))
                     .child(checkbox_row(
                         "lumped",
                         "Lumped mass",
                         self.lumped,
                         cx.bind(|results, on| results.lumped = on),
+                        cx,
                     )),
             )
-            .child(widgets::hairline())
+            .child(widgets::hairline(cx))
             .child(
                 Collapsing::new("run", "Run")
                     .detail("2 of 3")
-                    .child(progress_row("mesh", "Mesh", 1.0).color(pal().live))
+                    .child(progress_row("mesh", "Mesh", 1.0).color(pal(cx).live))
                     .child(progress_row("solve", "Eigenvalues", 0.62))
                     .child(progress_row("export", "Export", 0.0).text("waiting")),
             )
-            .child(widgets::hairline())
+            .child(widgets::hairline(cx))
             .child(
                 Collapsing::new("mode", "Selected mode").child(match picked {
-                    Some((row, mode)) => widgets::note(format!(
+                    Some((row, mode)) => widgets::note(
+                        format!(
                         "Mode {} ({}) at {:.1} Hz, {:.2} % damping, moving {:.1} % of the mass.",
                         row + 1,
                         mode.shape,
                         mode.frequency,
                         mode.damping,
                         mode.mass * 100.0
-                    )),
-                    None => widgets::note("Click a row of the table."),
+                    ),
+                        cx,
+                    ),
+                    None => widgets::note("Click a row of the table.", cx),
                 }),
             )
-            .child(widgets::hairline())
+            .child(widgets::hairline(cx))
             .child(
                 Collapsing::new("part", "Selected part")
                     .closed()
-                    .child(widgets::note(match &self.part {
-                        Some(id) => format!("Part id: {id}"),
-                        None => "Click a row of the tree.".into(),
-                    })),
+                    .child(widgets::note(
+                        match &self.part {
+                            Some(id) => format!("Part id: {id}"),
+                            None => "Click a row of the tree.".into(),
+                        },
+                        cx,
+                    )),
             )
     }
 }
@@ -245,7 +254,7 @@ impl Render for Results {
                     .size(280.0)
                     .content(self.inspector(cx)),
             );
-        app::root()
+        app::root(cx)
             .child(common::scene(self.picture.clone(), common::PICTURE))
             .child(layout)
     }

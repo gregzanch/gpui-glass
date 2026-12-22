@@ -186,8 +186,29 @@ fn drawn_layout() -> PanelLayout {
     l.set_bounds(G1, [328.0, 96.0, 344.0, 400.0]);
     l.set_bounds(G2, [1084.0, 96.0, 324.0, 500.0]);
     l.set_bounds(G3, [508.0, 600.0, 424.0, 260.0]);
-    l.set_drawn(vec![G0, G1, G2, G3], VP);
+    l.set_drawn(vec![G0, G1, G2, G3], VP, 1.0);
     l
+}
+
+#[test]
+fn panes_widen_with_the_scale_the_layout_is_told() {
+    let mut l = classic();
+    assert_eq!(l.content_width(G0, PaneId::Outline), 264.0, "100%");
+    l.set_drawn(Vec::new(), VP, 1.25);
+    assert_eq!(l.content_width(G0, PaneId::Outline), 330.0);
+    assert_eq!(
+        l.outer_width(G0, PaneId::Outline),
+        330.0 + 2.0 * theme::PANEL_PAD
+    );
+    assert_eq!(pane_width(PaneId::Settings, 1.25), 400.0);
+    // a scale gpui cannot honor is clamped like the theme's own
+    l.set_drawn(Vec::new(), VP, 9.0);
+    assert_eq!(
+        l.content_width(G0, PaneId::Outline),
+        264.0 * theme::TEXT_SCALE_MAX
+    );
+    // a second layout is not told, and stays at 100%
+    assert_eq!(classic().content_width(G0, PaneId::Outline), 264.0);
 }
 
 #[test]
@@ -296,7 +317,7 @@ fn the_default_puts_the_outliner_left_and_readouts_above_the_details() {
     );
     // readouts drawn 300 tall: the details pane sits under them
     l.set_bounds(READOUTS, [right_x, theme::PANEL_TOP, 316.0, 300.0]);
-    l.set_drawn(vec![OUTLINER, READOUTS, DETAILS], VP);
+    l.set_drawn(vec![OUTLINER, READOUTS, DETAILS], VP, 1.0);
     assert_eq!(
         l.position(DETAILS, PaneId::Details, VP),
         Position::Top {
@@ -594,7 +615,7 @@ fn pinning_a_right_column_details_opens_the_next_to_its_left() {
     let w = l.outer_width(DETAILS, PaneId::Details);
     let x = VP[0] - theme::EDGE - w;
     l.set_bounds(DETAILS, [x, 400.0, w, 300.0]);
-    l.set_drawn(vec![OUTLINER, DETAILS], VP);
+    l.set_drawn(vec![OUTLINER, DETAILS], VP, 1.0);
     l.sync_pins(&[7]);
     let g = l.group_of(PaneId::Details).expect("new details group");
     assert_eq!(
@@ -821,7 +842,7 @@ fn a_split_survives_the_prefs_line_and_old_lines_still_read() {
 #[test]
 fn opening_an_objects_properties_adds_a_panel_beside_the_details() {
     let mut l = PanelLayout::default();
-    l.set_drawn(Vec::new(), VP);
+    l.set_drawn(Vec::new(), VP, 1.0);
     let details = l.group_of(PaneId::Details).unwrap();
     l.open_details(7);
     l.open_details(9);
@@ -934,7 +955,7 @@ fn groups_dock_in_any_corner_in_a_row_or_a_column() {
     );
     l.set_bounds(G0, [edge, top, 292.0, 250.0]);
     l.set_bounds(g5, [1100.0, 600.0, 316.0, 180.0]);
-    l.set_drawn(vec![G0, G1, G2, G3, g4, g5, g6], VP);
+    l.set_drawn(vec![G0, G1, G2, G3, g4, g5, g6], VP, 1.0);
     assert_eq!(
         l.position(G1, PaneId::Details, VP),
         Position::Top {
@@ -1050,7 +1071,7 @@ fn a_bottom_corner_group_stays_put_and_the_column_above_stops_at_it() {
 fn resizing_a_corner_column_from_its_inner_edge_keeps_it_docked() {
     let mut l = corners();
     l.set_bounds(G0, [theme::EDGE, theme::PANEL_TOP, 292.0, 250.0]);
-    l.set_drawn(vec![G0], VP);
+    l.set_drawn(vec![G0], VP, 1.0);
     l.begin_resize(G0, ResizeEdges::BOTTOM_RIGHT, [306.0, 308.0]);
     l.drag_free_to([356.0, 348.0], VP);
     l.end_drag();

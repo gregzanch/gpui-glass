@@ -20,8 +20,8 @@ struct Tiled {
 }
 
 impl Render for Tiled {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        gpui_glass::app::root().child(
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        gpui_glass::app::root(cx).child(
             Layout::row("app")
                 .sizes(&self.sizes)
                 .child(Section::new("left").title("Left").size(200.0))
