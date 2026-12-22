@@ -23,6 +23,7 @@ use gpui_glass::glass::GlassPanel;
 use gpui_glass::help::Help;
 use gpui_glass::icons::{Assets, Glyph};
 use gpui_glass::theme;
+use gpui_glass::units::Unit;
 use gpui_glass::widgets::{
     self, ButtonLook, NumberField, Segmented, SliderEdit, SliderRow, SliderSpec,
 };
@@ -169,7 +170,8 @@ impl Widgets {
                     "frequency",
                     "Logarithmic",
                     self.frequency,
-                    SliderSpec::new(20.0, 20_000.0, |v| format!("{v:.0} Hz"))
+                    // a unit writes the readout and reads "2 kHz" typed into it
+                    SliderSpec::with_unit(20.0, 20_000.0, Unit::HERTZ.decimals(0))
                         .log()
                         .with_default(440.0),
                 )
@@ -198,7 +200,7 @@ impl Widgets {
                     "reach",
                     "Typed up to 1000",
                     self.reach,
-                    SliderSpec::new(1.0, 40.0, |v| format!("{v:.0} m")).limits(1.0, 1000.0),
+                    SliderSpec::with_unit(1.0, 40.0, Unit::METER.decimals(0)).limits(1.0, 1000.0),
                 )
                 .on_change(cx.bind_value(|w, v| w.reach = v)),
             )
@@ -231,20 +233,19 @@ impl Widgets {
             )
             .child(chip(
                 "Angle, snaps to 45",
-                NumberField::new("angle", "", self.angle, widgets::degrees_text)
+                NumberField::with_unit("angle", "", self.angle, Unit::DEGREE)
                     .range(-360.0, 360.0)
                     .step(0.5)
                     .snap(45.0)
                     .on_change(cx.bind_value(|w, v| w.angle = v)),
             ))
             .child(chip(
-                "Length, SI prefixes",
-                NumberField::new("length", "", self.length_m, |v| {
-                    format!("{:.2} mm", v * 1e3)
-                })
-                .drag_speed(1e-4)
-                .number_parser(widgets::parse_si_meters)
-                .on_change(cx.bind_value(|w, v| w.length_m = v)),
+                "Length, any unit typed",
+                // the model holds meters; the chip picks the prefix it
+                // shows and reads "12 cm", "0.5 in" or "40 um"
+                NumberField::with_unit("length", "", self.length_m, Unit::METER.auto())
+                    .drag_speed(1e-4)
+                    .on_change(cx.bind_value(|w, v| w.length_m = v)),
             ))
             .child(widgets::help_caption("units", UNITS_HELP))
     }

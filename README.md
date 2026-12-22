@@ -21,6 +21,7 @@ It started as the `ui` module of beluga's app (`crates/fdtd-ui`), which now uses
 | `run` | `RunLoop`: play, pause and step a simulation at a number of steps a second of its own, whatever the display's rate; `drive` connects one to a view and `transport` is its toolbar buttons. `Clock` is the arithmetic alone, and `Pacer` runs `rest`'s timer for you. |
 | `settings` | `InterfaceSettings`: the interface's scale, colors, glass opacity and blur as one value, kept live in a gpui global and saved as one line of text; Cmd/Ctrl `+`, `-`, `0` for the scale; `InterfaceSettingsPanel`, the rows that edit it. |
 | `color_picker` | `color_swatch`: a swatch that opens a picker (hex, hue, saturation, lightness, ready colors). |
+| `units` | `Unit`: what a field's number means. It writes the value with its unit ("12.5 mm") and reads typed units back with SI prefixes, so "12 cm" in a millimeter field is 120 and "12 kg" is refused. |
 | `help` | `Help` and `.help(..)`: a tooltip that explains a property and, once `set_docs_base` is called, ends in a `?` button that opens the property's page of your user guide. |
 | `icons` | `Glyph` (39 stroke icons), `stroke_icons!` to declare your own set, and `Assets`, the asset source that serves them. |
 | `hide`, `rest`, `pointer` | Hold-to-hide for the interface, resting a window that shows a still picture, and hiding the pointer while a number is scrubbed (macOS). |
@@ -174,6 +175,27 @@ InterfaceSettingsPanel::new("interface")
 ```
 
 `settings::change(cx, |s| ..)` changes them from your own code, and the `ZoomIn`, `ZoomOut` and `ZoomReset` actions can go in a View menu.
+
+### Units
+
+Give a slider or a number chip a `Unit` and it writes the readout and reads what is typed:
+
+```rust
+use gpui_glass::units::{Prefix, Unit};
+use gpui_glass::widgets::{NumberField, SliderSpec};
+
+// the model holds millimeters: "12 cm" typed here is 120, "12 kg" is refused
+let width = SliderSpec::with_unit(0.0, 300.0, Unit::METER.milli());
+
+// the model holds meters and the chip picks the prefix: 0.0125 is "12.5 mm"
+let length = NumberField::with_unit("length", "", 0.0125, Unit::METER.auto());
+
+// your own units are constants
+const SOUND_SPEED: Unit = Unit::new("m/s").decimals(0);
+const DEPTH: Unit = Unit::METER.show(Prefix::Kilo); // meters held, km shown
+```
+
+A number typed without a unit is in the unit the field shows. `Unit::si("V")` takes every SI prefix, `.also(&[("in", 0.0254)])` adds other units to read, and `.scaled(..)` puts another unit behind the field (`Unit::RADIANS_AS_DEGREES`, `Unit::FRACTION_AS_PERCENT`). Ranges, steps and drag speeds stay in the model's unit. A field without a `Unit` works as before: its format is a closure and a typed unit is ignored.
 
 ### Toolbar
 
