@@ -224,7 +224,7 @@ cargo check --all-targets                       # the library and the examples a
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
 ```
 
-`rust-toolchain.toml` installs rustfmt and clippy with the pinned Rust. On Linux the build links xkbcommon: `apt install libxkbcommon-dev libxkbcommon-x11-dev`.
+`rust-toolchain.toml` installs rustfmt and clippy with the pinned Rust. On Linux the build needs xkbcommon, fontconfig and freetype: `apt install libxkbcommon-dev libxkbcommon-x11-dev libfontconfig-dev libfreetype-dev`.
 
 ## License
 

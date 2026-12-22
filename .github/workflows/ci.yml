@@ -29,11 +29,13 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      # gpui links against xkbcommon for its keyboard handling
+      # gpui links xkbcommon for its keyboard handling, and its font
+      # crates look up fontconfig and freetype when they build
       - name: Install the libraries gpui needs
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libxkbcommon-dev libxkbcommon-x11-dev
+          sudo apt-get install -y --no-install-recommends \
+            libxkbcommon-dev libxkbcommon-x11-dev libfontconfig-dev libfreetype-dev
 
       # the version and its components come from rust-toolchain.toml
       - name: Install the pinned Rust toolchain
