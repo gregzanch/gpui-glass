@@ -14,7 +14,7 @@ It started as the `ui` module of beluga's app (`crates/fdtd-ui`), which now uses
 | `frost` | The frosted backdrop. gpui cannot blur what is under an element, so the view behind the panels offers its picture each frame (`frost::offer`) and the panels paint a blurred copy, made on a worker thread. |
 | `widgets` | The rows panels are built from: `SliderRow` (drag, click to type a value or an `=expression`, linear or log), `NumberField` (scrubs), `switch_row`, `Segmented`, `text_row`, `text_area_row`, `dropdown`, `choice_row`, `icon_button`, `chip_button`, captions and notes. |
 | `app` | `GlassApp`: start the app and open its window in one call. `root()`: the root element of that window. |
-| `app_layout` | `Layout`: the window tiled the way the app says, as rows and columns of glass `Section`s, nested as needed, each a fixed size or a share of what is left, with dividers the user drags. |
+| `app_layout` | `Layout`: the window tiled the way the app says, as rows and columns of glass `Section`s, nested as needed, each a fixed size or a share of what is left, with dividers the user drags. `LayoutSizes` keeps the dragged sizes as one line of text to save. |
 | `toolbar` | `Toolbar`: a slim one-row frosted bar that floats at the top or bottom of the window, for the app's modes, tools (`ToolButton`, with a tooltip and shortcut) and view controls. |
 | `viewport` | `Viewport`: the scene's place in the window. It is given a `Camera` (orbit, pan, zoom about the pointer, fit to a box), turns drags, the wheel and a pinch into the camera it reports, and hands the scene a painter for lines, grids and axes. `Camera::clip_matrix` is the same view for a scene drawn on the GPU. |
 | `run` | `RunLoop`: play, pause and step a simulation at a number of steps a second of its own, whatever the display's rate; `drive` connects one to a view and `transport` is its toolbar buttons. `Clock` is the arithmetic alone, and `Pacer` runs `rest`'s timer for you. |
@@ -70,7 +70,17 @@ fn main() {
 }
 ```
 
-A section is `size(points)` or `flex(weight)` (the default), with optional `min` and `max`; `plain()` drops the card for the part that shows the scene. The gap between two sections is a divider: drag it to resize, double click it to put the sizes back. The dragged sizes last while the window is open; they are not saved yet.
+A section is `size(points)` or `flex(weight)` (the default), with optional `min` and `max`; `plain()` drops the card for the part that shows the scene. The gap between two sections is a divider: drag it to resize, double click it to put the sizes back. The dragged sizes last while the window is open. To keep them for the next run, hold a `LayoutSizes` and give it to the outermost layout; it is one line of text to save:
+
+```rust
+use gpui_glass::app_layout::{Layout, LayoutSizes};
+
+// in your root view: `sizes: Entity<LayoutSizes>`, read from the line saved last time
+let sizes = cx.new(|_| LayoutSizes::from_pref(&saved_line).unwrap_or_default());
+// when you build the layout
+let layout = Layout::row("app").sizes(&sizes);
+// observe `sizes` and save `sizes.to_pref()` whenever `sizes.revision()` has changed
+```
 
 By hand, without `GlassApp`: start the app with the crate's assets, then call `init` once:
 
@@ -167,6 +177,30 @@ Toolbar::new("toolbar")
 
 The bar shows a tool's shortcut in its tooltip; `toolbar::tool_for_key` looks a pressed key up, and the app decides when a bare key counts (not while a text box has the keyboard).
 
+### Corners, insets and snapping
+
+A `PanelLayout` fits the shape of your window rather than one app's:
+
+```rust
+use gpui_glass::layout::{Anchor, Corner, Flow, Insets, PanelLayout};
+use gpui_glass::theme;
+
+// where a group starts: any corner, side by side or stacked
+let outline = Anchor::Corner(Corner::TopLeft, Flow::Column, 0);
+let details = Anchor::Corner(Corner::TopLeft, Flow::Column, 1); // under the outline
+let plots = Anchor::Corner(Corner::BottomRight, Flow::Row, 0);
+
+// the room the panels keep from the window's edges: by default a bar's
+// height at the top and a margin elsewhere; here an app with no bars
+let mut layout = PanelLayout::<MyPane>::default().with_insets(Insets::uniform(theme::EDGE));
+
+// a moved or resized panel snaps to the insets and to its neighbors when
+// it comes within 8 points; 0 turns that off
+layout.set_snap_distance(12.0);
+```
+
+`Anchor::Left(n)` and `Anchor::Right(n)` are the top-left row and the top-right column, and `Anchor::Bottom` is centered along the bottom.
+
 ### Viewport and run loop
 
 `Viewport` shows the scene through a `Camera` and reports the camera each gesture asks for: left or middle drag orbits, right drag or Shift pans, the wheel and a pinch zoom about the pointer, a double click goes back to `home`. `.drag(MouseButton::Left, tool)` gives the left button to a tool (or to the app, with `None`), and `.flat()` is a view of a plane that never turns. `run::drive` makes a `RunLoop` that tells the view how many steps of the simulation are due, on a clock of its own.
@@ -210,7 +244,7 @@ The steps run on the app's thread between frames, at most `Clock::max_steps` a f
 | Example | What it shows |
 | --- | --- |
 | `minimal` | The least an app needs: one glass panel, placed by hand, with two rows. |
-| `layout` | `GlassApp` and `Layout`: a left panel, a middle split into top and bottom, and a right panel, with dividers that drag. |
+| `layout` | `GlassApp` and `Layout`: a left panel, a middle split into top and bottom, and a right panel, with dividers that drag and sizes that are kept in a `LayoutSizes` and read back (`GLASS_LAYOUT_SIZES`). |
 | `gallery` | A whole small app: three movable panels over a picture, with sliders, a number field, a switch, segmented controls, a color swatch, help tooltips and a theme switch. |
 | `widgets` | Every row: sliders (log, stepped, strict, limits, `=expressions`), number chips, switches, segmented controls, dropdowns, buttons, text boxes, captions and help. |
 | `icons` | Every `Glyph`, and an icon set of the app's own declared with `stroke_icons!`. |
@@ -236,12 +270,12 @@ GLASS_SCREENSHOT=shot.png cargo run --features test-support --example toolbar
 
 ## What stays with your app
 
-- **Your panes.** Their widths, their names in the saved layout and where they start (`Pane`). A migration hook (`Pane::migrate`) lets a layout line saved by an older version of your app still read.
+- **Your panes.** Their widths, their names in the saved layout and where they start (`Pane`), and the room your own bars take at the window's edges (`Insets`). A migration hook (`Pane::migrate`) lets a layout line saved by an older version of your app still read.
 - **Your icons.** Declare them with `stroke_icons!` and add the set to `Assets`.
 - **The picture behind the panels.** Offer it to `frost::offer` from the view that draws it.
 - **Your user guide's address** (`help::set_docs_base`). Without one, help tooltips show their text and no `?` button.
 - **Expressions.** `SliderRow::expression` and `NumberField` take a parser callback; the crate has no expression language of its own.
-- **Saving.** `PanelLayout::to_pref` and `InterfaceSettings::to_pref` each give you one line of text to store; where it is stored is yours.
+- **Saving.** `PanelLayout::to_pref`, `LayoutSizes::to_pref` and `InterfaceSettings::to_pref` each give you one line of text to store; where it is stored is yours.
 - **Shortcuts for tools.** The toolbar shows them; your root view decides when a bare key picks a tool.
 
 ## Tests

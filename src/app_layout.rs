@@ -35,8 +35,14 @@
 //! [`size`](Layout::frame). The sizes the user dragged are kept per layout
 //! for as long as it is drawn; the arithmetic behind them ([`solve`],
 //! [`drag`], [`Layout::rects`]) is plain functions.
+//!
+//! To keep the dragged sizes from one run to the next, hold a
+//! [`LayoutSizes`] and hand it to the outermost layout
+//! ([`Layout::sizes`]). It is one line of text to save
+//! ([`LayoutSizes::to_pref`]) and read back
+//! ([`LayoutSizes::from_pref`]), like a `PanelLayout`'s.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -372,11 +378,229 @@ impl Tile {
     }
 }
 
+/// The sizes the user dragged a window's layouts to, held by the app so
+/// they can be saved and put back: what `imgui.ini` does for a tiled
+/// window.
+///
+/// Keep one in an [`Entity`] and give it to the outermost [`Layout`]
+/// ([`Layout::sizes`]); nested layouts use it too. [`revision`] changes
+/// whenever a drag ends or a double click puts sizes back, which is when
+/// to save [`to_pref`]:
+///
+/// ```no_run
+/// use gpui_glass::app_layout::{Layout, LayoutSizes, Section};
+/// # use gpui_kit::*;
+/// # fn saved_line() -> Option<String> { None }
+/// # fn save_line(_: String) {}
+///
+/// struct Root {
+///     sizes: Entity<LayoutSizes>,
+/// }
+///
+/// impl Root {
+///     fn new(cx: &mut Context<Self>) -> Self {
+///         // the line saved last time, if there is one
+///         let sizes = saved_line()
+///             .and_then(|line| LayoutSizes::from_pref(&line))
+///             .unwrap_or_default();
+///         let sizes = cx.new(|_| sizes);
+///         let mut saved = sizes.read(cx).revision();
+///         cx.observe(&sizes, move |_, sizes, cx| {
+///             let sizes = sizes.read(cx);
+///             if sizes.revision() != saved {
+///                 saved = sizes.revision();
+///                 save_line(sizes.to_pref());
+///             }
+///         })
+///         .detach();
+///         Root { sizes }
+///     }
+/// }
+///
+/// impl Render for Root {
+///     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+///         Layout::row("app")
+///             .sizes(&self.sizes)
+///             .child(Section::new("files").title("Files").size(260.0))
+///             .child(Section::new("viewport").plain())
+///     }
+/// }
+/// ```
+///
+/// Sizes are kept by the keys of the layout and of its children. A layout
+/// whose children have changed since the line was saved (a section added
+/// or renamed) starts from the sizes the app gives, and a saved size
+/// outside a section's `min` and `max` is brought inside them.
+///
+/// [`revision`]: Self::revision
+/// [`to_pref`]: Self::to_pref
+#[derive(Clone, Debug, Default)]
+pub struct LayoutSizes {
+    /// Layout key, then child key, to the child's length in points.
+    layouts: BTreeMap<SharedString, BTreeMap<SharedString, f32>>,
+    /// Bumped on every change worth saving.
+    revision: u64,
+}
+
+/// Version tag of the saved sizes line.
+const SIZES_VERSION: &str = "1|";
+
+/// A key as it is written in the saved line: letters, digits, `_`, `-`
+/// and `.` as they are, any other byte as `%` and two hex digits.
+fn escape_key(key: &str) -> String {
+    let mut out = String::with_capacity(key.len());
+    for byte in key.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.') {
+            out.push(byte as char);
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}
+
+/// The key [`escape_key`] wrote, or `None` for a damaged one.
+fn unescape_key(text: &str) -> Option<String> {
+    let mut bytes = Vec::with_capacity(text.len());
+    let mut rest = text.bytes();
+    while let Some(byte) = rest.next() {
+        if byte == b'%' {
+            let hex = [rest.next()?, rest.next()?];
+            let hex = std::str::from_utf8(&hex).ok()?;
+            bytes.push(u8::from_str_radix(hex, 16).ok()?);
+        } else {
+            bytes.push(byte);
+        }
+    }
+    String::from_utf8(bytes).ok().filter(|key| !key.is_empty())
+}
+
+impl LayoutSizes {
+    /// No dragged sizes: every layout starts from the sizes the app gives.
+    pub fn new() -> Self {
+        LayoutSizes::default()
+    }
+
+    /// Bumped on every change worth saving: a drag that ended, sizes put
+    /// back, [`clear`](Self::clear).
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    /// True when nothing has been dragged.
+    pub fn is_empty(&self) -> bool {
+        self.layouts.is_empty()
+    }
+
+    /// The length the child `child` of the layout `layout` was dragged
+    /// to, in points.
+    pub fn length(&self, layout: &str, child: &str) -> Option<f32> {
+        self.layouts.get(layout)?.get(child).copied()
+    }
+
+    /// Keep `lengths` (child key and points) as the dragged sizes of the
+    /// layout `layout`, replacing what it had. Lengths that are not
+    /// finite or are negative are left out.
+    pub fn set(
+        &mut self,
+        layout: impl Into<SharedString>,
+        lengths: impl IntoIterator<Item = (SharedString, f32)>,
+    ) {
+        self.follow(layout.into(), lengths);
+        self.revision += 1;
+    }
+
+    /// [`set`](Self::set) while a drag is under way: nothing to save yet.
+    fn follow(
+        &mut self,
+        layout: SharedString,
+        lengths: impl IntoIterator<Item = (SharedString, f32)>,
+    ) {
+        let lengths: BTreeMap<SharedString, f32> = lengths
+            .into_iter()
+            .filter(|(_, v)| v.is_finite() && *v >= 0.0)
+            .collect();
+        if lengths.is_empty() {
+            self.layouts.remove(&layout);
+        } else {
+            self.layouts.insert(layout, lengths);
+        }
+    }
+
+    /// Forget the dragged sizes of the layout `layout`: it goes back to
+    /// the sizes the app gives.
+    pub fn reset(&mut self, layout: &str) {
+        if self.layouts.remove(layout).is_some() {
+            self.revision += 1;
+        }
+    }
+
+    /// Forget every dragged size, for a "reset layout" command.
+    pub fn clear(&mut self) {
+        if !self.layouts.is_empty() {
+            self.layouts.clear();
+            self.revision += 1;
+        }
+    }
+
+    /// The sizes as one line of text: a version tag (`1|`), then layouts
+    /// separated by ` / `, each `layout:child=points,child=points`. Keys
+    /// are written with anything but letters, digits, `_`, `-` and `.` as
+    /// `%` and two hex digits.
+    pub fn to_pref(&self) -> String {
+        let layouts = self
+            .layouts
+            .iter()
+            .map(|(layout, lengths)| {
+                let lengths = lengths
+                    .iter()
+                    .map(|(child, v)| {
+                        format!("{}={}", escape_key(child), (v * 100.0).round() / 100.0)
+                    })
+                    .collect::<Vec<_>>()
+                    .join(",");
+                format!("{}:{lengths}", escape_key(layout))
+            })
+            .collect::<Vec<_>>()
+            .join(" / ");
+        format!("{SIZES_VERSION}{layouts}")
+    }
+
+    /// Read sizes written by [`to_pref`](Self::to_pref). `None` for a line
+    /// without the version tag; a damaged layout in an otherwise good line
+    /// is left out, and the rest is kept.
+    pub fn from_pref(text: &str) -> Option<LayoutSizes> {
+        let text = text.trim().strip_prefix(SIZES_VERSION)?;
+        let mut sizes = LayoutSizes::default();
+        for part in text.split('/').map(str::trim).filter(|p| !p.is_empty()) {
+            let layout = (|| {
+                let (layout, lengths) = part.split_once(':')?;
+                let layout = unescape_key(layout.trim())?;
+                let lengths = lengths
+                    .split(',')
+                    .map(|entry| {
+                        let (child, v) = entry.split_once('=')?;
+                        let v = v.trim().parse::<f32>().ok()?;
+                        (v.is_finite() && v >= 0.0)
+                            .then_some((unescape_key(child.trim())?.into(), v))
+                    })
+                    .collect::<Option<BTreeMap<SharedString, f32>>>()?;
+                Some((layout, lengths))
+            })();
+            if let Some((layout, lengths)) = layout {
+                sizes.layouts.insert(layout.into(), lengths);
+            }
+        }
+        Some(sizes)
+    }
+}
+
 /// The sizes the user dragged the children of one layout to, and the drag
 /// under way. Kept per layout across frames.
 #[derive(Default)]
 struct Kept {
-    /// Length by child key, after the last drag.
+    /// Length by child key, after the last drag. Unused when the app
+    /// holds the sizes in a [`LayoutSizes`].
     lengths: HashMap<SharedString, f32>,
     drag: Option<DividerDrag>,
 }
@@ -401,6 +625,7 @@ pub struct Layout {
     gap: f32,
     margin: f32,
     frame: Option<[f32; 2]>,
+    sizes: Option<Entity<LayoutSizes>>,
 }
 
 impl Layout {
@@ -413,6 +638,7 @@ impl Layout {
             gap: theme::GAP,
             margin: theme::EDGE,
             frame: None,
+            sizes: None,
         }
     }
 
@@ -481,15 +707,19 @@ impl Layout {
         self
     }
 
+    /// Keep the sizes the user drags in `sizes`, which the app holds and
+    /// saves, rather than only for as long as the layout is drawn. Set it
+    /// on the outermost layout; the layouts nested in it use it too.
+    pub fn sizes(mut self, sizes: &Entity<LayoutSizes>) -> Self {
+        self.sizes = Some(sizes.clone());
+        self
+    }
+
     /// The children's lengths along the axis within `length` points,
-    /// given the sizes the user dragged them to.
-    fn lengths(&self, kept: &HashMap<SharedString, f32>, length: f32) -> Vec<f32> {
+    /// given the size `kept` says the user dragged each to.
+    fn lengths(&self, kept: impl Fn(&SharedString) -> Option<f32>, length: f32) -> Vec<f32> {
         let tracks: Vec<Track> = self.tiles.iter().map(Tile::track).collect();
-        let dragged: Option<Vec<f32>> = self
-            .tiles
-            .iter()
-            .map(|t| kept.get(&t.key()).copied())
-            .collect();
+        let dragged: Option<Vec<f32>> = self.tiles.iter().map(|t| kept(&t.key())).collect();
         solve(&tracks, dragged.as_deref(), length, self.gap)
     }
 
@@ -530,7 +760,7 @@ impl Layout {
     }
 
     fn collect_rects(&self, within: Rect, out: &mut Vec<(SharedString, Rect)>) {
-        let lengths = self.lengths(&HashMap::new(), self.along(within));
+        let lengths = self.lengths(|_| None, self.along(within));
         for (tile, rect) in self.tiles.iter().zip(self.tile_rects(&lengths, within)) {
             match tile {
                 Tile::Section(s) => out.push((s.key.clone(), rect)),
@@ -548,10 +778,27 @@ impl Layout {
     }
 
     /// Draw the children into `within`, adding their elements to `out`.
-    fn place(self, within: Rect, window: &mut Window, cx: &mut App, out: &mut Vec<AnyElement>) {
+    /// `store` is the app's [`LayoutSizes`], if it holds one.
+    fn place(
+        self,
+        within: Rect,
+        store: Option<&Entity<LayoutSizes>>,
+        window: &mut Window,
+        cx: &mut App,
+        out: &mut Vec<AnyElement>,
+    ) {
         let id = ElementId::Name(format!("layout:{}", self.key).into());
         let state = window.use_keyed_state(id.clone(), cx, |_, _| Kept::default());
-        let lengths = self.lengths(&state.read(cx).lengths, self.along(within));
+        let lengths = match store {
+            Some(store) => {
+                let sizes = store.read(cx);
+                self.lengths(|child| sizes.length(&self.key, child), self.along(within))
+            }
+            None => {
+                let kept = &state.read(cx).lengths;
+                self.lengths(|child| kept.get(child).copied(), self.along(within))
+            }
+        };
         let rects = self.tile_rects(&lengths, within);
         let tracks: Vec<Track> = self.tiles.iter().map(Tile::track).collect();
         let keys: Vec<SharedString> = self.tiles.iter().map(Tile::key).collect();
@@ -573,14 +820,21 @@ impl Layout {
                     active: dragged == Some(i),
                 },
                 state.clone(),
+                store.map(|store| (store.clone(), self.key.clone())),
             ));
         }
-        out.push(drag_layer(axis, tracks, keys, state));
+        out.push(drag_layer(
+            axis,
+            tracks,
+            keys,
+            state,
+            store.map(|store| (store.clone(), self.key.clone())),
+        ));
 
         for (tile, rect) in self.tiles.into_iter().zip(rects) {
             match tile {
                 Tile::Section(section) => out.push(section_card(section, rect, cx)),
-                Tile::Layout(layout) => layout.place(rect, window, cx, out),
+                Tile::Layout(layout) => layout.place(rect, store, window, cx, out),
             }
         }
     }
@@ -601,7 +855,8 @@ impl RenderOnce for Layout {
             (height - 2.0 * m).max(0.0),
         ];
         let mut tiles = Vec::new();
-        layout.place(within, window, cx, &mut tiles);
+        let store = layout.sizes.clone();
+        layout.place(within, store.as_ref(), window, cx, &mut tiles);
         div()
             .relative()
             .flex_none()
@@ -646,9 +901,13 @@ struct Divider {
     active: bool,
 }
 
+/// The app's [`LayoutSizes`] and the key of the layout whose sizes a
+/// divider changes there.
+type Store = (Entity<LayoutSizes>, SharedString);
+
 /// The grip in a gap: a resize cursor, a line while the pointer is on it,
 /// a press starts a drag and a double click forgets the dragged sizes.
-fn divider(d: Divider, state: Entity<Kept>) -> AnyElement {
+fn divider(d: Divider, state: Entity<Kept>, store: Option<Store>) -> AnyElement {
     let p = pal();
     let line = div().rounded_full().bg(p.tick);
     let (axis, index, lengths) = (d.axis, d.index, d.lengths);
@@ -674,6 +933,12 @@ fn divider(d: Divider, state: Entity<Kept>) -> AnyElement {
                 Axis::Horizontal => e.position.x,
                 Axis::Vertical => e.position.y,
             });
+            if let (true, Some((store, layout))) = (e.click_count >= 2, &store) {
+                store.update(cx, |sizes, cx| {
+                    sizes.reset(layout);
+                    cx.notify();
+                });
+            }
             state.update(cx, |s, cx| {
                 if e.click_count >= 2 {
                     // back to the sizes the app gave
@@ -699,11 +964,13 @@ fn drag_layer(
     tracks: Vec<Track>,
     keys: Vec<SharedString>,
     state: Entity<Kept>,
+    store: Option<Store>,
 ) -> AnyElement {
     canvas(
         |_, _, _| {},
         move |_, _, window, _| {
             let moving = state.clone();
+            let following = store.clone();
             window.on_mouse_event(move |e: &MouseMoveEvent, phase, _, cx| {
                 if phase != DispatchPhase::Bubble || moving.read(cx).drag.is_none() {
                     return;
@@ -712,16 +979,31 @@ fn drag_layer(
                     Axis::Horizontal => e.position.x,
                     Axis::Vertical => e.position.y,
                 });
-                moving.update(cx, |s, cx| {
+                let dragged = moving.update(cx, |s, cx| {
+                    let mut dragged = None;
                     if !e.dragging() {
                         // the button came up where we did not see it
                         s.drag = None;
                     } else if let Some(d) = &s.drag {
                         let lengths = drag(&tracks, &d.lengths, d.divider, at - d.from);
-                        s.lengths = keys.iter().cloned().zip(lengths).collect();
+                        let lengths: Vec<(SharedString, f32)> =
+                            keys.iter().cloned().zip(lengths).collect();
+                        if following.is_some() {
+                            dragged = Some(lengths);
+                        } else {
+                            s.lengths = lengths.into_iter().collect();
+                        }
                     }
                     cx.notify();
+                    dragged
                 });
+                // the app's copy follows the drag; it is saved at its end
+                if let (Some(lengths), Some((store, layout))) = (dragged, &following) {
+                    store.update(cx, |sizes, cx| {
+                        sizes.follow(layout.clone(), lengths);
+                        cx.notify();
+                    });
+                }
             });
             window.on_mouse_event(move |_: &MouseUpEvent, phase, _, cx| {
                 if phase == DispatchPhase::Capture && state.read(cx).drag.is_some() {
@@ -729,6 +1011,12 @@ fn drag_layer(
                         s.drag = None;
                         cx.notify();
                     });
+                    if let Some((store, _)) = &store {
+                        store.update(cx, |sizes, cx| {
+                            sizes.revision += 1;
+                            cx.notify();
+                        });
+                    }
                 }
             });
         },
@@ -882,6 +1170,133 @@ mod tests {
             solve(&tracks, Some(&[f32::NAN, 1.0, 1.0]), 800.0, 0.0),
             lengths
         );
+    }
+
+    #[test]
+    fn dragged_sizes_round_trip_through_one_line() {
+        let mut sizes = LayoutSizes::new();
+        assert!(sizes.is_empty());
+        assert_eq!(sizes.to_pref(), "1|");
+        sizes.set(
+            "app",
+            [
+                ("files".into(), 312.0),
+                ("middle".into(), 587.333),
+                ("inspector".into(), 300.0),
+            ],
+        );
+        sizes.set(
+            "middle",
+            [("viewport".into(), 480.5), ("timeline".into(), 209.5)],
+        );
+        assert_eq!(sizes.revision(), 2);
+        let line = sizes.to_pref();
+        assert_eq!(
+            line,
+            "1|app:files=312,inspector=300,middle=587.33 / middle:timeline=209.5,viewport=480.5"
+        );
+        let back = LayoutSizes::from_pref(&line).expect("reads back");
+        assert_eq!(back.to_pref(), line);
+        assert_eq!(back.length("app", "files"), Some(312.0));
+        assert_eq!(back.length("middle", "viewport"), Some(480.5));
+        assert_eq!(back.length("app", "nope"), None);
+        assert_eq!(back.length("nope", "files"), None);
+        assert_eq!(back.revision(), 0, "nothing to save after a read");
+    }
+
+    #[test]
+    fn any_key_survives_the_line() {
+        let mut sizes = LayoutSizes::new();
+        let odd = "left / right: 50%, a=b|c é";
+        sizes.set(odd, [(odd.into(), 120.0), ("plain_key-1.5".into(), 80.0)]);
+        let line = sizes.to_pref();
+        assert!(!line.contains('\n'));
+        let back = LayoutSizes::from_pref(&line).expect("reads back");
+        assert_eq!(back.length(odd, odd), Some(120.0));
+        assert_eq!(back.length(odd, "plain_key-1.5"), Some(80.0));
+        assert_eq!(back.to_pref(), line);
+    }
+
+    #[test]
+    fn a_damaged_sizes_line_keeps_what_it_can() {
+        // no version tag: not ours
+        assert!(LayoutSizes::from_pref("").is_none());
+        assert!(LayoutSizes::from_pref("app:files=312").is_none());
+        // one good layout among damaged ones
+        let line = "1|app:files=312,inspector=300 / broken / half:a=1,b / nan:a=NaN / \
+                    neg:a=-4 / %zz:a=1 / :a=1 / ok:only=42";
+        let sizes = LayoutSizes::from_pref(line).expect("the tag is there");
+        assert_eq!(
+            sizes.to_pref(),
+            "1|app:files=312,inspector=300 / ok:only=42"
+        );
+        // nonsense set by hand is left out too
+        let mut sizes = LayoutSizes::new();
+        sizes.set("app", [("a".into(), f32::NAN), ("b".into(), -1.0)]);
+        assert!(sizes.is_empty());
+    }
+
+    #[test]
+    fn sizes_reset_one_layout_or_all_and_count_what_is_worth_saving() {
+        let mut sizes = LayoutSizes::new();
+        sizes.set("app", [("a".into(), 100.0)]);
+        sizes.set("inner", [("b".into(), 50.0)]);
+        let before = sizes.revision();
+        // following a drag is not yet worth saving
+        sizes.follow("app".into(), [("a".into(), 140.0)]);
+        assert_eq!(sizes.revision(), before);
+        assert_eq!(sizes.length("app", "a"), Some(140.0));
+        sizes.reset("app");
+        assert_eq!(sizes.length("app", "a"), None);
+        assert_eq!(sizes.length("inner", "b"), Some(50.0));
+        assert_eq!(sizes.revision(), before + 1);
+        // nothing to forget, nothing to save
+        sizes.reset("app");
+        assert_eq!(sizes.revision(), before + 1);
+        sizes.clear();
+        assert!(sizes.is_empty());
+        assert_eq!(sizes.revision(), before + 2);
+        sizes.clear();
+        assert_eq!(sizes.revision(), before + 2);
+    }
+
+    #[test]
+    fn saved_sizes_place_the_sections_and_stale_ones_are_ignored() {
+        let layout = || {
+            Layout::row("app")
+                .margin(0.0)
+                .gap(0.0)
+                .child(Section::new("left").size(200.0).max(400.0))
+                .child(Section::new("middle"))
+                .child(Section::new("right").size(300.0))
+        };
+        let lengths =
+            |sizes: &LayoutSizes| layout().lengths(|child| sizes.length("app", child), 1000.0);
+        let mut sizes = LayoutSizes::new();
+        assert_eq!(lengths(&sizes), [200.0, 500.0, 300.0]);
+        sizes.set(
+            "app",
+            [
+                ("left".into(), 260.0),
+                ("middle".into(), 440.0),
+                ("right".into(), 300.0),
+            ],
+        );
+        assert_eq!(lengths(&sizes), [260.0, 440.0, 300.0]);
+        // a saved size past the section's maximum is brought inside it
+        sizes.set(
+            "app",
+            [
+                ("left".into(), 900.0),
+                ("middle".into(), 100.0),
+                ("right".into(), 300.0),
+            ],
+        );
+        assert_eq!(lengths(&sizes), [400.0, 300.0, 300.0]);
+        // sizes saved for other children (a section renamed since) are
+        // ignored as a whole
+        sizes.set("app", [("left".into(), 260.0), ("center".into(), 440.0)]);
+        assert_eq!(lengths(&sizes), [200.0, 500.0, 300.0]);
     }
 
     #[test]
