@@ -17,6 +17,7 @@ use super::focus::Pressable;
 use super::motion;
 use super::theme;
 use super::toolbar::ToolButton;
+use super::units::Unit;
 use super::widgets::{
     chip_button, icon, icon_button, segment_for_key, ButtonLook, NumberField, Scrub, ScrubPace,
     Segmented, SliderRow, SliderSpec,
@@ -529,6 +530,51 @@ fn disabled_values_take_no_drag_click_or_tab(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("enter");
     assert_eq!(view.read_with(cx, |b, _| b.slider), 5.0);
     assert_eq!(off(cx), 50.0);
+}
+
+/// A slider whose model is a fraction and whose field shows percent.
+struct Share {
+    share: f64,
+}
+
+impl Render for Share {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let view = cx.entity();
+        div().w(px(ROW_W)).child(
+            SliderRow::new(
+                "share",
+                "Share",
+                self.share,
+                SliderSpec::with_unit(0.0, 1.0, Unit::FRACTION_AS_PERCENT),
+            )
+            .on_change(move |e, _, cx| {
+                view.update(cx, |b, cx| {
+                    b.share = e.value;
+                    cx.notify();
+                })
+            }),
+        )
+    }
+}
+
+#[gpui_kit::test]
+fn a_nudged_value_reads_back_in_its_unit(cx: &mut TestAppContext) {
+    start(cx);
+    let (view, cx) = cx.add_window_view(|_, _| Share { share: 0.25 });
+    cx.run_until_parked();
+    let share = |cx: &mut VisualTestContext| view.read_with(cx, |b, _| b.share);
+    click(cx, readout());
+    cx.simulate_keystrokes("up");
+    assert!((share(cx) - 0.26).abs() < 1e-9, "a hundredth of the range");
+    // the box holds the nudged value as the field writes it (26 percent,
+    // not the model's 0.26), so Enter keeps it
+    cx.simulate_keystrokes("enter");
+    assert!((share(cx) - 0.26).abs() < 1e-9, "{}", share(cx));
+    // and so does typing over it without a unit
+    cx.simulate_keystrokes("enter");
+    cx.simulate_input("40");
+    cx.simulate_keystrokes("up enter");
+    assert!((share(cx) - 0.41).abs() < 1e-9, "{}", share(cx));
 }
 
 /// Draws a number eased toward `target` and keeps what it drew.
