@@ -16,6 +16,8 @@ It started as the `ui` module of beluga's app (`crates/fdtd-ui`), which now uses
 | `app` | `GlassApp`: start the app and open its window in one call. `root()`: the root element of that window. |
 | `app_layout` | `Layout`: the window tiled the way the app says, as rows and columns of glass `Section`s, nested as needed, each a fixed size or a share of what is left, with dividers the user drags. `LayoutSizes` keeps the dragged sizes as one line of text to save. |
 | `toolbar` | `Toolbar`: a slim one-row frosted bar that floats at the top or bottom of the window, for the app's modes, tools (`ToolButton`, with a tooltip and shortcut) and view controls. |
+| `viewport` | `Viewport`: the scene's place in the window. It is given a `Camera` (orbit, pan, zoom about the pointer, fit to a box), turns drags, the wheel and a pinch into the camera it reports, and hands the scene a painter for lines, grids and axes. `Camera::clip_matrix` is the same view for a scene drawn on the GPU. |
+| `run` | `RunLoop`: play, pause and step a simulation at a number of steps a second of its own, whatever the display's rate; `drive` connects one to a view and `transport` is its toolbar buttons. `Clock` is the arithmetic alone, and `Pacer` runs `rest`'s timer for you. |
 | `settings` | `InterfaceSettings`: the interface's scale, colors, glass opacity and blur as one value, kept live in a gpui global and saved as one line of text; Cmd/Ctrl `+`, `-`, `0` for the scale; `InterfaceSettingsPanel`, the rows that edit it. |
 | `color_picker` | `color_swatch`: a swatch that opens a picker (hex, hue, saturation, lightness, ready colors). |
 | `help` | `Help` and `.help(..)`: a tooltip that explains a property and, once `set_docs_base` is called, ends in a `?` button that opens the property's page of your user guide. |
@@ -199,6 +201,44 @@ layout.set_snap_distance(12.0);
 
 `Anchor::Left(n)` and `Anchor::Right(n)` are the top-left row and the top-right column, and `Anchor::Bottom` is centered along the bottom.
 
+### Viewport and run loop
+
+`Viewport` shows the scene through a `Camera` and reports the camera each gesture asks for: left or middle drag orbits, right drag or Shift pans, the wheel and a pinch zoom about the pointer, a double click goes back to `home`. `.drag(MouseButton::Left, tool)` gives the left button to a tool (or to the app, with `None`), and `.flat()` is a view of a plane that never turns. `run::drive` makes a `RunLoop` that tells the view how many steps of the simulation are due, on a clock of its own.
+
+```rust
+use gpui_glass::run::{self, RunLoop};
+use gpui_glass::viewport::{Camera, Viewport};
+
+struct Sim {
+    camera: Camera,
+    run: Entity<RunLoop>,
+    world: World,
+}
+
+// once, where the view is built: 120 steps a second on any display
+let run = run::drive(120.0, cx, |sim: &mut Sim, steps, _| {
+    for _ in 0..steps {
+        sim.world.step();
+    }
+});
+
+// in render
+Viewport::new("scene", self.camera)
+    .home(Camera::new(110.0))
+    .on_change(cx.listener(|sim, camera: &Camera, _, cx| {
+        sim.camera = *camera;
+        cx.notify();
+    }))
+    .paint(move |draw, _| {
+        draw.ground(3, 1.0);
+        draw.axes(1.5);
+        draw.polyline(path, 2.0, pal().blue);
+    });
+Toolbar::new("toolbar").tools(run::transport(&self.run, cx)); // Play or Pause, and Step
+```
+
+The steps run on the app's thread between frames, at most `Clock::max_steps` a frame; a solver too slow for that belongs on a worker thread, with the clock only saying whether it runs.
+
 ## Examples
 
 | Example | What it shows |
@@ -211,7 +251,8 @@ layout.set_snap_distance(12.0);
 | `settings` | `InterfaceSettingsPanel`, the scale keys, and the saved line read back (`GLASS_SETTINGS`). |
 | `app` | `GlassApp`: start the app and open its window in one call. `root()`: the root element of that window. |
 | `app_layout` | `Layout`: the window tiled the way the app says, as rows and columns of glass `Section`s, nested as needed, each a fixed size or a share of what is left, with dividers the user drags. |
-| `toolbar` | The toolbar over a small 3D scene: modes, tools with shortcuts, orbit, pan, zoom and fit, toggles, at the top or the bottom. |
+| `toolbar` | The toolbar over a small 3D scene in a `Viewport`: modes, tools with shortcuts, orbit, pan, zoom and fit, a cube that plays on a `RunLoop`, toggles, at the top or the bottom. |
+| `simulation` | A wave on a membrane in a `Viewport`, run by `run::drive`: Play, Pause and Step, a speed switch, view tools and Fit. |
 | `frost` | Frosted glass following a moving picture, and hold-to-hide (`\` and Shift+`\`). |
 | `workspace` | The pieces together: movable panels, a toolbar docked at the bottom (`set_dock`), panes shown and hidden from the bar, and the interface settings. |
 
@@ -241,7 +282,7 @@ GLASS_SCREENSHOT=shot.png cargo run --features test-support --example toolbar
 
 ```bash
 cargo test -p gpui-glass                           # models, tokens, icons, layout
-cargo test -p gpui-glass --features test-support   # also the widgets, the toolbar and the settings, in gpui's headless windows
+cargo test -p gpui-glass --features test-support   # also the widgets, the toolbar, the settings, the viewport and the run loop, in gpui's headless windows
 ```
 
 `test-support` turns on gpui-kit's feature of the same name. An app that tests its own views in headless windows turns it on the same way.
