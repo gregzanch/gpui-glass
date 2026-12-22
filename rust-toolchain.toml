@@ -1,3 +1,5 @@
 # gpui (gpui-kit 0.12) needs a recent std
 [toolchain]
 channel = "1.100.0"
+# what the checks use (the README lists them; CI runs them)
+components = ["rustfmt", "clippy"]

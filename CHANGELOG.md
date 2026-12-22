@@ -1,0 +1,60 @@
+# Changelog
+
+What changed in each version of gpui-glass, for someone who builds an app on it. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html); the README's "Versions" section says what a version number promises, and `RELEASING.md` how a release is cut.
+
+A change that an app can notice gets a line under Unreleased in the pull request that makes it. `changes.md` keeps the longer notes behind each piece of work.
+
+## [Unreleased]
+
+### Added
+
+- `viewport`: `Viewport` and `Camera` (orbit, pan, zoom about the pointer, fit a box) with a painter for lines, grids and axes.
+- `run`: `RunLoop` plays, pauses and steps a simulation at its own rate, with `drive`, `transport`, `Clock` and `Pacer`.
+- `plot`: `Plot` for engineering data over linear or log axes, which the user zooms, pans, restyles and annotates, and `Waveform` for long recordings. `PlotState` saves as one line.
+- `table`: `Table`, with columns that sort and resize and rows that select.
+- `tree`: `Tree`, which keeps what is open and selected by id.
+- `controls`: `checkbox_row`, `Collapsing` and `progress_row`.
+- `units`: `Unit` writes a field's value with its unit and reads typed units back with SI prefixes. `SliderSpec` and `NumberField` take one with `with_unit` or `.unit`.
+- `bind`: `Bind` gives a control its handler from the one line that stores the value (`cx.bind`, `cx.bind_value`, `cx.press`, `cx.bind_with`).
+- `panels`: `Panels::new(&layout).show(..)` draws a `PanelLayout`'s panels and connects their gestures in one call.
+- `layout`: `Insets` for the room panels keep from the window's edges, `Anchor::Corner` to dock a group in any corner, and snapping of a moved or resized panel to the insets and its neighbors.
+- `app_layout`: `LayoutSizes` saves the sizes the user dragged as one line.
+- `focus` and `motion`: every button is a Tab stop that Enter and Space press, a `Segmented` moves with the arrow keys, an open value nudges with Up and Down, and a ring shows the keyboard focus. `.disabled(true)` on `SliderRow`, `NumberField`, `Segmented` and any `Pressable`. `motion::eased` eases a number to its target.
+- `theme`: spacing and size tokens. `Metrics` is one table of gaps, paddings, control heights and radii, and `theme::sizes(cx)` hands a view that table at the interface scale, so a row built from it matches the crate's own. `theme::scaled(v, cx)` scales a one-off length.
+- `theme::Density`: `Comfortable` or `Compact`, which has shorter rows, smaller controls and tighter gaps. It is in `InterfaceSettings` (`density`), saved as `density=compact`, and `InterfaceSettingsPanel` has a switch for it.
+- `toolbar::height(cx)`: the bar's height at the live density.
+- `VERSION`: the crate's version, for an app to show or log.
+- Examples: `simulation`, `plots` and `data`.
+
+### Changed
+
+- **Breaking:** the theme lives in one gpui global, `theme::Tokens`. The readers (`pal`, `accent`, `pt`, `tokens`) and the helpers that draw with theme colors take `cx` as their last argument, as in `pal(cx)` and `widgets::eyebrow("Scene", cx)`. `theme::update` is the one way to change it.
+- **Breaking:** `InterfaceSettings` is no longer a global of its own. Read it with `settings::get`, change it with `settings::change` and observe it with `settings::observe`.
+- **Breaking:** `theme::Tokens` has a new field, `metrics`, and `InterfaceSettings` a new one, `density`. A struct literal of either needs it, or `..Default::default()`.
+- The interface scale grows controls and the gaps between them, not only text, and now runs to 200%. At a scale other than 100% rows are taller or shorter than they were; at 100% nothing moves. `Segmented::height` and `icon_button`'s diameter are sizes at 100% that grow with the scale.
+- The chosen segment, the toolbar's tool in use and a slider's halo fade between states instead of switching at once.
+- A unit typed into a field with a `Unit` is converted, so "12 cm" in a millimeter field is 120. Fields without a `Unit` read text as before.
+
+### Fixed
+
+- After Enter or Escape closed a value box, no key did anything until the next click. The keyboard now stays on the closed field.
+
+## [0.1.0] - 2026-12-21
+
+The crate as it left beluga's app and became a repository of its own. It was not tagged.
+
+### Added
+
+- `theme`: design tokens, the live palette, five color themes and the bundled Geist fonts.
+- `glass`: `glass()`, `frosted_glass()` and `GlassPanel`, a floating panel with a header, tabs, a scrolling body and resize grips.
+- `layout`: `PanelLayout`, where the panels sit and the gestures that move, merge, split, tear out, resize and pin them, saved as one line.
+- `frost`: the frosted backdrop behind the panels.
+- `widgets`: `SliderRow`, `NumberField`, `switch_row`, `Segmented`, text rows, dropdowns and buttons.
+- `app` and `app_layout`: `GlassApp` starts an app and opens its window in one call, and `Layout` tiles the window into `Section`s with dividers that drag.
+- `toolbar`: `Toolbar`, a slim one-row bar for modes, tools and view controls.
+- `settings`: `InterfaceSettings` (scale, colors, glass opacity and blur), its keys and `InterfaceSettingsPanel`.
+- `color_picker`, `help`, `icons` (39 glyphs), `hide`, `rest` and `pointer`.
+- Examples: `gallery`, `minimal`, `widgets`, `icons`, `settings`, `toolbar`, `frost`, `workspace` and `layout`.
+
+[Unreleased]: https://github.com/gregzanch/gpui-glass/compare/8205367f255a509ba730e1f8ce504c5a6de3ea86...HEAD
+[0.1.0]: https://github.com/gregzanch/gpui-glass/tree/8205367f255a509ba730e1f8ce504c5a6de3ea86

@@ -3,6 +3,9 @@
 //! [gpui](https://www.gpui.rs) through
 //! [gpui-kit](https://crates.io/crates/gpui-kit).
 //!
+//! `use gpui_glass::prelude::*;` is the one import an app needs: gpui and
+//! the names below that an app uses most ([`prelude`]).
+//!
 //! - [`theme`]: every color, radius, type size and spacing as design
 //!   tokens, the live look ([`theme::Tokens`], one gpui global, read with
 //!   [`theme::pal`] and [`theme::sizes`] and changed with
@@ -100,6 +103,7 @@ pub mod layout;
 pub mod panels;
 pub mod plot;
 pub mod pointer;
+pub mod prelude;
 pub mod rest;
 pub mod run;
 pub mod settings;
@@ -130,3 +134,16 @@ mod keyboard_tests;
 pub fn init(cx: &mut gpui_kit::App) {
     theme::install(cx);
 }
+
+/// The version of gpui-glass an app was built with, as in the crate's
+/// `Cargo.toml`: three numbers, `"1.2.3"`. For an about box or a log line;
+/// `CHANGELOG.md` lists what each version changed.
+///
+/// ```
+/// let numbers: Vec<u32> = gpui_glass::VERSION
+///     .split('.')
+///     .map(|part| part.parse().unwrap())
+///     .collect();
+/// assert_eq!(numbers.len(), 3);
+/// ```
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
