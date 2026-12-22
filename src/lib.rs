@@ -27,6 +27,12 @@
 //!   segmented controls, text rows, dropdowns, icon buttons.
 //! - [`toolbar`]: a slim one-row bar at the top or bottom of the window
 //!   for modes, tools and view controls.
+//! - [`viewport`]: [`viewport::Viewport`], the scene's place in the
+//!   window, with a [`viewport::Camera`] that drags orbit and pan and the
+//!   wheel zooms, and a painter for lines, grids and axes.
+//! - [`run`]: [`run::RunLoop`], which plays, pauses and steps a
+//!   simulation at a rate of its own, its toolbar buttons, and
+//!   [`run::Pacer`], which looks after [`rest`].
 //! - [`settings`]: the interface's own settings (scale, colors, glass
 //!   opacity and blur), their Cmd/Ctrl `+`, `-`, `0` keys and the rows
 //!   that edit them.
@@ -70,9 +76,11 @@ pub mod icons;
 pub mod layout;
 pub mod pointer;
 pub mod rest;
+pub mod run;
 pub mod settings;
 pub mod theme;
 pub mod toolbar;
+pub mod viewport;
 pub mod widgets;
 
 // gpui test windows need its test-support
