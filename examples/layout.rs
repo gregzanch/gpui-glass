@@ -23,12 +23,15 @@ mod common;
 use std::sync::Arc;
 
 use gpui_glass::app;
-use gpui_glass::app_layout::{Layout, LayoutSizes, Section};
+use gpui_glass::app_layout::{Layout, Section};
 use gpui_glass::icons::{Assets, Glyph};
 use gpui_glass::theme::{self, pal, pt};
 use gpui_glass::widgets::{self, ButtonLook, SliderEdit, SliderRow, SliderSpec};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
+
+// the sizes the dividers were dragged to, which the app keeps and saves
+use gpui_glass::app_layout::LayoutSizes;
 
 /// The files of the make-believe project.
 const FILES: [&str; 6] = [

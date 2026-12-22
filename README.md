@@ -10,7 +10,7 @@ It started as the `ui` module of beluga's app (`crates/fdtd-ui`), which now uses
 | --- | --- |
 | `theme` | Design tokens (colors, radii, type sizes), the live palette (`pal()`), the accent, glass opacity and blur, interface scale, five color themes, and the bundled Geist fonts (`install`). |
 | `glass` | `glass()` and `frosted_glass()` containers, and `GlassPanel`: a floating panel with a header, tabs, pin, minimize and close, a scrolling body, a split lower section and resize grips. |
-| `layout` | `PanelLayout<P>`: where the panels sit and the gestures that change it: move, merge into tabs, split, tear a tab out, resize, pin in place, pin a pane to something. Panels start in any corner of the window (`Anchor::Corner`), keep the room you give them from its edges (`Insets`) and snap to those edges and to each other. Saved to and read from one line of text. You describe your panes with the `Pane` trait. |
+| `layout` | `PanelLayout<P>`: where the panels sit and the gestures that change it: move, merge into tabs, split, tear a tab out, resize, pin in place, pin a pane to something. Saved to and read from one line of text. You describe your panes with the `Pane` trait. |
 | `frost` | The frosted backdrop. gpui cannot blur what is under an element, so the view behind the panels offers its picture each frame (`frost::offer`) and the panels paint a blurred copy, made on a worker thread. |
 | `widgets` | The rows panels are built from: `SliderRow` (drag, click to type a value or an `=expression`, linear or log), `NumberField` (scrubs), `switch_row`, `Segmented`, `text_row`, `text_area_row`, `dropdown`, `choice_row`, `icon_button`, `chip_button`, captions and notes. |
 | `app` | `GlassApp`: start the app and open its window in one call. `root()`: the root element of that window. |
@@ -131,27 +131,6 @@ let layout = PanelLayout::<MyPane>::default();
 let saved = layout.to_pref(); // one line, for your settings file
 ```
 
-The layout fits the shape of your window rather than one app's:
-
-```rust
-use gpui_glass::layout::{Anchor, Corner, Flow, Insets};
-
-// where a group starts: any corner, side by side or stacked
-let outline = Anchor::Corner(Corner::TopLeft, Flow::Column, 0);
-let details = Anchor::Corner(Corner::TopLeft, Flow::Column, 1); // under the outline
-let plots = Anchor::Corner(Corner::BottomRight, Flow::Row, 0);
-
-// the room the panels keep from the window's edges: by default a bar's
-// height at the top and a margin elsewhere; here an app with no bars
-let mut layout = PanelLayout::<MyPane>::default().with_insets(Insets::uniform(theme::EDGE));
-
-// a moved or resized panel snaps to the insets and to its neighbors when
-// it comes within 8 points; 0 turns that off
-layout.set_snap_distance(12.0);
-```
-
-`Anchor::Left(n)` and `Anchor::Right(n)` are the top-left row and the top-right column, and `Anchor::Bottom` is centered along the bottom.
-
 ### Interface settings
 
 `settings::init` makes the look the user's to change: it keeps an `InterfaceSettings` in a gpui global, draws every window with it and binds Cmd (Ctrl off macOS) with `+`, `-` and `0` to the interface scale. `InterfaceSettingsPanel` is the rows that edit it; put it in a panel's body.
@@ -195,6 +174,30 @@ Toolbar::new("toolbar")
 ```
 
 The bar shows a tool's shortcut in its tooltip; `toolbar::tool_for_key` looks a pressed key up, and the app decides when a bare key counts (not while a text box has the keyboard).
+
+### Corners, insets and snapping
+
+A `PanelLayout` fits the shape of your window rather than one app's:
+
+```rust
+use gpui_glass::layout::{Anchor, Corner, Flow, Insets, PanelLayout};
+use gpui_glass::theme;
+
+// where a group starts: any corner, side by side or stacked
+let outline = Anchor::Corner(Corner::TopLeft, Flow::Column, 0);
+let details = Anchor::Corner(Corner::TopLeft, Flow::Column, 1); // under the outline
+let plots = Anchor::Corner(Corner::BottomRight, Flow::Row, 0);
+
+// the room the panels keep from the window's edges: by default a bar's
+// height at the top and a margin elsewhere; here an app with no bars
+let mut layout = PanelLayout::<MyPane>::default().with_insets(Insets::uniform(theme::EDGE));
+
+// a moved or resized panel snaps to the insets and to its neighbors when
+// it comes within 8 points; 0 turns that off
+layout.set_snap_distance(12.0);
+```
+
+`Anchor::Left(n)` and `Anchor::Right(n)` are the top-left row and the top-right column, and `Anchor::Bottom` is centered along the bottom.
 
 ## Examples
 
