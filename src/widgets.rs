@@ -25,6 +25,7 @@ use gpui_kit::*;
 use super::help::{Help, HelpExt};
 use super::pointer::PointerLock;
 use super::theme::{self, accent, fade, pal, pt};
+use super::units::Unit;
 
 /// Uppercase 11 px muted caption above a section or title.
 pub fn eyebrow(text: impl Into<SharedString>) -> Div {
@@ -117,6 +118,11 @@ pub struct SliderSpec {
     pub restricted: bool,
     /// What a double click on the rail resets the value to.
     pub default: Option<f64>,
+    /// The unit the value is in, if it has one: typed text is read with
+    /// it, so "12 cm" on a millimeter rail is 120 and an unknown unit is
+    /// refused. Without one a typed unit is ignored, as [`parse_number`]
+    /// does.
+    pub unit: Option<Unit>,
 }
 
 impl SliderSpec {
@@ -130,6 +136,30 @@ impl SliderSpec {
             limits: None,
             restricted: false,
             default: None,
+            unit: None,
+        }
+    }
+
+    /// A slider over a value in `unit`: the readout is written by the
+    /// unit and typed text is read by it. `min` and `max` are in the
+    /// model's unit, like the value.
+    pub fn with_unit(min: f64, max: f64, unit: Unit) -> Self {
+        SliderSpec::new(min, max, |v| v.to_string()).unit(unit)
+    }
+
+    /// Write and read the value with `unit` (this replaces the format).
+    pub fn unit(mut self, unit: Unit) -> Self {
+        self.format = Rc::new(move |v| unit.format(v));
+        self.unit = Some(unit);
+        self
+    }
+
+    /// The text a value opens for typing with: the number, and its unit
+    /// if the slider has one.
+    pub fn edit_text(&self, v: f64) -> String {
+        match &self.unit {
+            Some(unit) => unit.edit_text(v),
+            None => trim_number(v),
         }
     }
 
@@ -229,7 +259,8 @@ pub type CommitHandler = Rc<dyn Fn(&str, &mut Window, &mut App) -> Result<(), St
 /// Called with a control's new value.
 pub type ChangeHandler<T> = Rc<dyn Fn(T, &mut Window, &mut App)>;
 
-/// Accept "27", "27 mm", "-90" and similar; units are ignored.
+/// Accept "27", "27 mm", "-90" and similar; units are ignored. A field
+/// that knows its [`Unit`] reads typed units instead of dropping them.
 pub fn parse_number(text: &str) -> Option<f64> {
     let cleaned: String = text
         .replace('\u{2212}', "-")
@@ -291,6 +322,19 @@ pub fn commit_text(
     current_expression: Option<&str>,
     parse_expression: Option<&ExprParser>,
 ) -> Result<SliderEdit, String> {
+    commit_text_beside(raw, spec, f64::NAN, current_expression, parse_expression)
+}
+
+/// [`commit_text`] for a field that shows `shown`: when the spec has a
+/// [`Unit`], a number typed without one is in the unit `shown` is
+/// written in.
+pub fn commit_text_beside(
+    raw: &str,
+    spec: &SliderSpec,
+    shown: f64,
+    current_expression: Option<&str>,
+    parse_expression: Option<&ExprParser>,
+) -> Result<SliderEdit, String> {
     let raw = raw.trim();
     if raw.starts_with('=') {
         let parse = parse_expression.ok_or("this field takes numbers only")?;
@@ -300,7 +344,10 @@ pub fn commit_text(
             expression: Some(Some(raw.to_string())),
         });
     }
-    let v = parse_number(raw).ok_or("expected a number or =expression")?;
+    let v = match &spec.unit {
+        Some(unit) => unit.parse_beside(raw, shown)?,
+        None => parse_number(raw).ok_or("expected a number or =expression")?,
+    };
     Ok(SliderEdit {
         value: spec.typed_value(v),
         expression: current_expression.map(|_| None),
@@ -844,14 +891,16 @@ impl RenderOnce for SliderRow {
         let edit_text = self
             .expression
             .clone()
-            .unwrap_or_else(|| trim_number(self.value));
+            .unwrap_or_else(|| self.spec.edit_text(self.value));
         let commit = {
             let spec = self.spec.clone();
+            let shown = self.value;
             let current = self.expression.clone();
             let parse = self.parse.clone();
             let f = self.on_change.clone();
             Rc::new(move |text: &str, window: &mut Window, cx: &mut App| {
-                let edit = commit_text(text, &spec, current.as_deref(), parse.as_ref())?;
+                let edit =
+                    commit_text_beside(text, &spec, shown, current.as_deref(), parse.as_ref())?;
                 if let Some(f) = &f {
                     f(edit, window, cx);
                 }
@@ -1176,8 +1225,8 @@ pub struct NumberField {
 
 impl NumberField {
     /// `prefix` is drawn inside the chip before the value (an axis such as
-    /// "x", or empty); `format` writes the value with its unit, e.g.
-    /// `unit_text(v, "m")`.
+    /// "x", or empty); `format` writes the value. For a value with a unit
+    /// see [`with_unit`](Self::with_unit).
     pub fn new(
         id: impl Into<ElementId>,
         prefix: impl Into<SharedString>,
@@ -1199,13 +1248,31 @@ impl NumberField {
         }
     }
 
-    /// Clamp typed and dragged values to `min..max`.
+    /// A chip over a value in `unit`: written by the unit ("12.5 mm") and
+    /// read by it, so "12 cm" typed into a millimeter chip is 120.
+    pub fn with_unit(
+        id: impl Into<ElementId>,
+        prefix: impl Into<SharedString>,
+        value: f64,
+        unit: Unit,
+    ) -> Self {
+        NumberField::new(id, prefix, value, |v| v.to_string()).unit(unit)
+    }
+
+    /// Write and read the value with `unit` (this replaces the format).
+    /// The range, step and drag speed stay in the model's unit.
+    pub fn unit(mut self, unit: Unit) -> Self {
+        self.spec = self.spec.unit(unit);
+        self
+    }
+
     /// Color the prefix, as transform fields color their axis letters.
     pub fn prefix_color(mut self, color: Rgba) -> Self {
         self.prefix_color = Some(color);
         self
     }
 
+    /// Clamp typed and dragged values to `min..max`.
     pub fn range(mut self, min: f64, max: f64) -> Self {
         self.spec.min = min;
         self.spec.max = max;
@@ -1286,9 +1353,10 @@ impl RenderOnce for NumberField {
         let edit_text = self
             .expression
             .clone()
-            .unwrap_or_else(|| trim_number(self.value));
+            .unwrap_or_else(|| self.spec.edit_text(self.value));
         let commit = {
             let spec = self.spec.clone();
+            let shown = self.value;
             let current = self.expression.clone();
             let (parse, number, f) = (
                 self.parse.clone(),
@@ -1301,7 +1369,9 @@ impl RenderOnce for NumberField {
                         value: spec.typed_value(number(text).ok_or("expected a number")?),
                         expression: current.as_ref().map(|_| None),
                     },
-                    _ => commit_text(text, &spec, current.as_deref(), parse.as_ref())?,
+                    _ => {
+                        commit_text_beside(text, &spec, shown, current.as_deref(), parse.as_ref())?
+                    }
                 };
                 if let Some(f) = &f {
                     f(edit, window, cx);

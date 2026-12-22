@@ -38,6 +38,9 @@
 //!   opacity and blur), their Cmd/Ctrl `+`, `-`, `0` keys and the rows
 //!   that edit them.
 //! - [`color_picker`]: a color swatch with a picker in the same style.
+//! - [`units`]: [`units::Unit`], what a field's number means: it writes
+//!   the value with its unit and reads typed units back ("12 cm" in a
+//!   millimeter field is 120), with SI prefixes.
 //! - [`help`]: tooltips that explain a property and link to its part of
 //!   the app's user guide.
 //! - [`icons`]: stroke icons, a macro to add an app's own, and the asset
@@ -82,10 +85,13 @@ pub mod run;
 pub mod settings;
 pub mod theme;
 pub mod toolbar;
+pub mod units;
 pub mod viewport;
 pub mod widgets;
 
 // gpui test windows need its test-support
+#[cfg(all(test, feature = "test-support"))]
+mod unit_tests;
 #[cfg(all(test, feature = "test-support"))]
 mod widget_tests;
 
