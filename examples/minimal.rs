@@ -12,6 +12,7 @@ use std::sync::Arc;
 use gpui_glass::bind::Bind;
 use gpui_glass::glass::GlassPanel;
 use gpui_glass::icons::Assets;
+use gpui_glass::theme;
 use gpui_glass::widgets::{self, SliderRow, SliderSpec};
 use gpui_kit::*;
 
@@ -27,11 +28,13 @@ impl Render for Minimal {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.shot.frame(window, cx);
         // the rows show the view's values and report changes back to it:
-        // `bind` makes the handler that stores one and redraws
+        // `bind` makes the handler that stores one and redraws. The gap
+        // between them is a size token, so it follows the density and the
+        // interface scale
         let body = div()
             .flex()
             .flex_col()
-            .gap(px(6.0))
+            .gap(theme::sizes(cx).space_s)
             .child(
                 SliderRow::new(
                     "volume",

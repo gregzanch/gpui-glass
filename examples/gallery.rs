@@ -142,7 +142,7 @@ impl Gallery {
 
     /// The body of `pane`.
     fn body(&self, pane: DemoPane, cx: &mut Context<Self>) -> Div {
-        let column = div().flex().flex_col().gap(px(6.0));
+        let column = div().flex().flex_col().gap(theme::sizes(cx).space_s);
         match pane {
             DemoPane::Controls => column
                 .child(widgets::eyebrow("Signal", cx))
@@ -175,10 +175,10 @@ impl Gallery {
                         .flex()
                         .items_center()
                         .justify_between()
-                        .h(px(30.0))
+                        .h(theme::sizes(cx).row_h)
                         .child(widgets::field_label("Offset", cx))
                         .child(
-                            div().w(px(120.0)).child(
+                            div().w(theme::scaled(120.0, cx)).child(
                                 NumberField::new("offset", "Δ", self.offset, |v| {
                                     format!("{v:.1} mm")
                                 })
@@ -236,7 +236,7 @@ impl Gallery {
                             .flex()
                             .items_center()
                             .justify_between()
-                            .h(px(34.0))
+                            .h(theme::sizes(cx).control_h)
                             .child(widgets::field_label("Accent", cx))
                             .child(color_swatch(
                                 "accent",
@@ -288,32 +288,36 @@ impl Gallery {
                 .child(widgets::hairline(cx))
                 .child(widgets::eyebrow("Icons", cx))
                 .child(
-                    div().flex().flex_wrap().gap(px(6.0)).children(
-                        [
-                            Glyph::Play,
-                            Glyph::Pause,
-                            Glyph::Stop,
-                            Glyph::Reset,
-                            Glyph::Eye,
-                            Glyph::Lock,
-                            Glyph::Camera,
-                            Glyph::Gear,
-                            Glyph::Search,
-                            Glyph::Trash,
-                        ]
-                        .into_iter()
-                        .enumerate()
-                        .map(|(i, glyph)| {
-                            widgets::icon_button(
-                                ("glyph", i),
-                                glyph,
-                                30.0,
-                                ButtonLook::Chip,
-                                |_, _| {},
-                                cx,
-                            )
-                        }),
-                    ),
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap(theme::sizes(cx).space_s)
+                        .children(
+                            [
+                                Glyph::Play,
+                                Glyph::Pause,
+                                Glyph::Stop,
+                                Glyph::Reset,
+                                Glyph::Eye,
+                                Glyph::Lock,
+                                Glyph::Camera,
+                                Glyph::Gear,
+                                Glyph::Search,
+                                Glyph::Trash,
+                            ]
+                            .into_iter()
+                            .enumerate()
+                            .map(|(i, glyph)| {
+                                widgets::icon_button(
+                                    ("glyph", i),
+                                    glyph,
+                                    30.0,
+                                    ButtonLook::Chip,
+                                    |_, _| {},
+                                    cx,
+                                )
+                            }),
+                        ),
                 ),
         }
     }

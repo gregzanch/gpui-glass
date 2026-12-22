@@ -8,7 +8,7 @@ It started as the `ui` module of beluga's app (`crates/fdtd-ui`), which now uses
 
 | Module | What it gives you |
 | --- | --- |
-| `theme` | Design tokens (colors, radii, type sizes) and the live look, `Tokens`: the palette, the accent, glass opacity and blur and the interface scale, kept in one gpui global (`pal(cx)`, `tokens(cx)`, `update(cx, ..)`). Five color themes, and the bundled Geist fonts (`install`). |
+| `theme` | Design tokens (colors, radii, type sizes, spacing and control sizes) and the live look, `Tokens`: the palette, the accent, glass opacity and blur, the interface scale and the `Metrics` of a `Density`, kept in one gpui global (`pal(cx)`, `sizes(cx)`, `tokens(cx)`, `update(cx, ..)`). Five color themes, and the bundled Geist fonts (`install`). |
 | `glass` | `glass(radius, cx)` and `frosted_glass(radius, cx)` containers, and `GlassPanel`: a floating panel with a header, tabs, pin, minimize and close, a scrolling body, a split lower section and resize grips. |
 | `layout` | `PanelLayout<P>`: where the panels sit and the gestures that change it: move, merge into tabs, split, tear a tab out, resize, pin in place, pin a pane to something. Saved to and read from one line of text. You describe your panes with the `Pane` trait. |
 | `panels` | `Panels`: draws a `PanelLayout`'s panels and connects every gesture on them to it, in one call. You say what each pane holds; a pane can add a caption, header buttons and a close button (`PaneContent`). The steps it takes (`arrange`, `Drawn`, `drags`) are there for an app that needs to do them itself. |
@@ -21,10 +21,10 @@ It started as the `ui` module of beluga's app (`crates/fdtd-ui`), which now uses
 | `table` | `Table`: columns and one closure that gives the cell at a row and column. Only rows in view are drawn. A click on a header sorts (numbers as numbers), header edges drag, rows select by click or arrow keys. Over gpui-component's `DataTable`. |
 | `tree` | `Tree`: `TreeItem`s with an id, a label and children, handed over on every draw; what is open and what is selected is kept by id. Over gpui-kit's `TreeState`. |
 | `controls` | `checkbox_row`, `Collapsing` (a heading that folds its rows away) and `progress_row`. |
-| `toolbar` | `Toolbar`: a slim one-row frosted bar that floats at the top or bottom of the window, for the app's modes, tools (`ToolButton`, with a tooltip and shortcut) and view controls. |
+| `toolbar` | `Toolbar`: a slim one-row frosted bar that floats at the top or bottom of the window, for the app's modes, tools (`ToolButton`, with a tooltip and shortcut) and view controls. It is shorter at the compact density (`toolbar::height(cx)`). |
 | `viewport` | `Viewport`: the scene's place in the window. It is given a `Camera` (orbit, pan, zoom about the pointer, fit to a box), turns drags, the wheel and a pinch into the camera it reports, and hands the scene a painter for lines, grids and axes. `Camera::clip_matrix` is the same view for a scene drawn on the GPU. |
 | `run` | `RunLoop`: play, pause and step a simulation at a number of steps a second of its own, whatever the display's rate; `drive` connects one to a view and `transport` is its toolbar buttons. `Clock` is the arithmetic alone, and `Pacer` runs `rest`'s timer for you. |
-| `settings` | `InterfaceSettings`: the part of the look the user changes (scale, colors, glass opacity and blur) as one value, read from and written to the theme's tokens and saved as one line of text; Cmd/Ctrl `+`, `-`, `0` for the scale; `InterfaceSettingsPanel`, the rows that edit it. |
+| `settings` | `InterfaceSettings`: the part of the look the user changes (scale, density, colors, glass opacity and blur) as one value, read from and written to the theme's tokens and saved as one line of text; Cmd/Ctrl `+`, `-`, `0` for the scale; `InterfaceSettingsPanel`, the rows that edit it. |
 | `color_picker` | `color_swatch`: a swatch that opens a picker (hex, hue, saturation, lightness, ready colors). |
 | `units` | `Unit`: what a field's number means. It writes the value with its unit ("12.5 mm") and reads typed units back with SI prefixes, so "12 cm" in a millimeter field is 120 and "12 kg" is refused. |
 | `help` | `Help` and `.help(..)`: a tooltip that explains a property and, once `set_docs_base` is called, ends in a `?` button that opens the property's page of your user guide. |
@@ -231,6 +231,47 @@ InterfaceSettingsPanel::new("interface")
 
 `settings::change(cx, |s| ..)` changes them from your own code, and the `ZoomIn`, `ZoomOut` and `ZoomReset` actions can go in a View menu.
 
+### Scale and density
+
+The interface scale (75% to 200%) grows everything in a panel together: text, rows, controls and the gaps between them. The density says how tightly they are packed: `Density::Comfortable` is the design's own spacing, and `Density::Compact` has shorter rows, smaller controls and tighter gaps, for inspectors with many rows. Text keeps its size at either density. Both are in `InterfaceSettings` (the panel has a switch for the density), and the saved line carries them:
+
+```rust
+settings::change(cx, |s| {
+    s.density = Density::Compact;
+    s.scale = 1.25;
+});
+// saved as "1|scale=1.25 opacity=0.8 blur=12 density=compact"
+```
+
+Behind both is one table, `theme::Metrics`: spacing steps (`space_xxs` to `space_xl`), paddings, control heights (`row_h`, `control_h`, `field_h`, ..) and corner radii, in design points, with one set of values per density. Every row of the crate draws from it, and a row of your own that does the same follows the scale and the density without knowing either. `theme::sizes(cx)` is the table at the live scale, as gpui lengths:
+
+```rust
+use gpui_glass::theme;
+
+/// A label and a value on one line, as tall as a switch row.
+fn readout(label: &'static str, value: String, cx: &App) -> Div {
+    let s = theme::sizes(cx);
+    div()
+        .h(s.row_h)
+        .flex()
+        .items_center()
+        .justify_between()
+        .gap(s.space_m)
+        .child(label)
+        .child(value)
+}
+```
+
+| For | Use |
+| --- | --- |
+| A size the table names | `theme::sizes(cx).row_h`, `.space_m`, `.r_control`, .. |
+| A one-off length that should grow with the scale (a fixed box width, an icon) | `theme::scaled(110.0, cx)` |
+| Text | `theme::pt(theme::TEXT_BODY, cx)` |
+| The table in design points (to pass a metric to `icon_button` or `Segmented::height`) | `theme::tokens(cx).metrics` |
+| Metrics of your own | `theme::update(cx, \|t\| t.metrics.row_h = 22.0)` |
+
+Metrics an app sets itself outlive a change of scale, and give way when the user picks the other density. Three things follow the density but not the scale, because the floating panel layout counts on their sizes: the toolbar's height, a floating panel's padding, and the gaps between panels and the window's edge.
+
 ### Units
 
 Give a slider or a number chip a `Unit` and it writes the readout and reads what is typed:
@@ -407,7 +448,7 @@ Rows are always counted in the app's order, whatever the table is sorted by.
 | `gallery` | A whole small app: three movable panels over a picture, with sliders, a number field, a switch, segmented controls, a color swatch, help tooltips and a theme switch. |
 | `widgets` | Every row: sliders (log, stepped, strict, limits, `=expressions`), number chips, switches, segmented controls, dropdowns, buttons, text boxes, captions and help. Tab through it; the Enabled switch turns the small segments and the round buttons off. |
 | `icons` | Every `Glyph`, and an icon set of the app's own declared with `stroke_icons!`. |
-| `settings` | `InterfaceSettingsPanel`, the scale keys, and the saved line read back (`GLASS_SETTINGS`). |
+| `settings` | `InterfaceSettingsPanel` with the scale keys and the density switch, and the saved line read back (`GLASS_SETTINGS`). |
 | `app` | `GlassApp`: start the app and open its window in one call. `root(cx)`: the root element of that window. |
 | `app_layout` | `Layout`: the window tiled the way the app says, as rows and columns of glass `Section`s, nested as needed, each a fixed size or a share of what is left, with dividers the user drags. |
 | `toolbar` | The toolbar over a small 3D scene in a `Viewport`: modes, tools with shortcuts, orbit, pan, zoom and fit, a cube that plays on a `RunLoop`, toggles, at the top or the bottom. |
@@ -422,6 +463,12 @@ cargo run --example gallery
 ```
 
 `examples/common` holds what they share: opening the window and the picture behind the glass.
+
+`GLASS_SETTINGS=<saved line>` starts any example at that scale, density and those colors:
+
+```bash
+GLASS_SETTINGS="1|scale=1.25 density=compact" cargo run --example widgets
+```
 
 With the `test-support` feature, `GLASS_SCREENSHOT=<file.png>` makes any example save a picture of its window and quit, without taking the keyboard from the window in front:
 

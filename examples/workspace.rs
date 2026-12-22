@@ -167,7 +167,7 @@ impl Workspace {
     }
 
     fn body(&self, pane: WorkPane, cx: &mut Context<Self>) -> AnyElement {
-        let column = div().flex().flex_col().gap(px(6.0));
+        let column = div().flex().flex_col().gap(theme::sizes(cx).space_s);
         match pane {
             WorkPane::Scene => column
                 .child(widgets::eyebrow("View", cx))
@@ -238,7 +238,7 @@ impl Workspace {
                     div()
                         .flex()
                         .items_center()
-                        .gap(px(6.0))
+                        .gap(theme::sizes(cx).space_s)
                         .child(widgets::icon_button(
                             "rewind",
                             Glyph::Reset,
