@@ -1543,7 +1543,7 @@ impl RenderOnce for TextRow {
                 Input::new(&input)
                     .small()
                     // `Input::h` sizes multi-line boxes only
-                    .when_some(box_height, |i, h| Styled::h(i, h)),
+                    .when_some(box_height, Styled::h),
             )
     }
 }
