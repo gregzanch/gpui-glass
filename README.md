@@ -17,6 +17,10 @@ It started as the `ui` module of beluga's app (`crates/fdtd-ui`), which now uses
 | `bind` | `Bind`: the handler a row wants, from the one line that stores its value: `cx.bind(\|view, on\| view.enabled = on)`, `cx.bind_value(..)` for sliders and number chips, `cx.press(..)` for buttons. |
 | `app` | `GlassApp`: start the app and open its window in one call. `root()`: the root element of that window. |
 | `app_layout` | `Layout`: the window tiled the way the app says, as rows and columns of glass `Section`s, nested as needed, each a fixed size or a share of what is left, with dividers the user drags. `LayoutSizes` keeps the dragged sizes as one line of text to save. |
+| `plot` | `Plot`: engineering data over numeric axes, linear or log. The user zooms with the wheel (over an axis, that axis alone; Shift pans it), drags to pan, double clicks to fit, and right clicks to restyle a trace, switch an axis to log, change the plot's text and ticks, or add a callout or a marker line. What they did is a `PlotState`, saved as one line of text. `Waveform`: a long recording, one lane a channel, drawn from the smallest to the largest sample under every pixel so that no peak is lost. |
+| `table` | `Table`: columns and one closure that gives the cell at a row and column. Only rows in view are drawn. A click on a header sorts (numbers as numbers), header edges drag, rows select by click or arrow keys. Over gpui-component's `DataTable`. |
+| `tree` | `Tree`: `TreeItem`s with an id, a label and children, handed over on every draw; what is open and what is selected is kept by id. Over gpui-kit's `TreeState`. |
+| `controls` | `checkbox_row`, `Collapsing` (a heading that folds its rows away) and `progress_row`. |
 | `toolbar` | `Toolbar`: a slim one-row frosted bar that floats at the top or bottom of the window, for the app's modes, tools (`ToolButton`, with a tooltip and shortcut) and view controls. |
 | `viewport` | `Viewport`: the scene's place in the window. It is given a `Camera` (orbit, pan, zoom about the pointer, fit to a box), turns drags, the wheel and a pinch into the camera it reports, and hands the scene a painter for lines, grids and axes. `Camera::clip_matrix` is the same view for a scene drawn on the GPU. |
 | `run` | `RunLoop`: play, pause and step a simulation at a number of steps a second of its own, whatever the display's rate; `drive` connects one to a view and `transport` is its toolbar buttons. `Clock` is the arithmetic alone, and `Pacer` runs `rest`'s timer for you. |
@@ -312,6 +316,65 @@ Toolbar::new("toolbar").tools(run::transport(&self.run, cx)); // Play or Pause, 
 
 The steps run on the app's thread between frames, at most `Clock::max_steps` a frame; a solver too slow for that belongs on a worker thread, with the clock only saying whether it runs.
 
+### Plots, tables and trees
+
+A plot is given its series on every draw and keeps what the user did to it (the view, the styles, the annotations) under its id, or in a `PlotState` of the app's when it is to be saved:
+
+```rust
+use gpui_glass::plot::{Annotation, Plot, Series};
+
+Plot::new("response")
+    .series(Series::new("Measured", measured))
+    .series(Series::new("Model", model).dashed())
+    .log_x()
+    .x_label("Frequency (Hz)")
+    .y_label("Level (dB)")
+    .annotation(Annotation::vertical(707.0, "-3 dB").dotted())
+    .state(&self.response) // an Entity<PlotState>; to_pref() is its saved line
+    .height(260.0)
+```
+
+| On the plot | What it does |
+| --- | --- |
+| Wheel | Zooms about the pointer. Over an axis, zooms that axis alone (Cmd or Ctrl held changes nothing there). |
+| Shift + wheel | Pans: over an axis, that axis; over the plot, x. |
+| Drag | Pans. Drag a callout, its arrow tip or a marker line to move it. |
+| Double click | Fits the data again, axes and all. On an axis, that axis. On an annotation, opens its editor. |
+| Right click a trace or its legend entry | Edit style (color, width, solid, dashed or dotted, line, steps or points), add a callout on it, hide it. |
+| Right click an axis | Linear or logarithmic, fit that axis, plot style. |
+| Right click the plot | Add a callout, a vertical or a horizontal line; fit; plot style (text size, how many ticks, steps between ticks, grid, colors). |
+
+A callout's arrow snaps to the nearest trace when dropped near one and takes that trace's color. `Waveform` is for recordings: build a `Signal` once from the samples, then
+
+```rust
+use gpui_glass::plot::{Signal, Waveform};
+
+let left = Rc::new(Signal::from_rate(samples, 48_000.0)); // once, not per draw
+Waveform::new("take").channel("L", &left).channel("R", &right).cursor(playhead)
+```
+
+A table and a tree are told what is in them the same way, on every draw:
+
+```rust
+use gpui_glass::table::{Cell, Column, Table};
+use gpui_glass::tree::{Tree, TreeItem};
+
+Table::new("modes")
+    .column(Column::new("Mode").width(140.0).sortable())
+    .column(Column::new("Frequency").right().sortable())
+    .rows(modes.len(), move |row, col| match col {
+        0 => Cell::text(modes[row].name.clone()),
+        _ => Cell::number(modes[row].hz, format!("{:.1} Hz", modes[row].hz)),
+    })
+    .selected(self.mode)
+    .on_select(cx.bind(|view, row| view.mode = row));
+
+Tree::new("parts", vec![TreeItem::new("rig", "Rig").child(TreeItem::new("rig/arm", "Arm"))])
+    .on_select(cx.bind(|view, id| view.part = Some(id)));
+```
+
+Rows are always counted in the app's order, whatever the table is sorted by.
+
 ## Examples
 
 | Example | What it shows |
@@ -326,6 +389,8 @@ The steps run on the app's thread between frames, at most `Clock::max_steps` a f
 | `app_layout` | `Layout`: the window tiled the way the app says, as rows and columns of glass `Section`s, nested as needed, each a fixed size or a share of what is left, with dividers the user drags. |
 | `toolbar` | The toolbar over a small 3D scene in a `Viewport`: modes, tools with shortcuts, orbit, pan, zoom and fit, a cube that plays on a `RunLoop`, toggles, at the top or the bottom. |
 | `simulation` | A wave on a membrane in a `Viewport`, run by `run::drive`: Play, Pause and Step, a speed switch, view tools and Fit. |
+| `plots` | A filter's response on a log axis with marker lines at its -3 dB points and a callout, kept in a saved `PlotState` (`GLASS_PLOT`), and a 1.44 million sample recording as a `Waveform`. |
+| `data` | A sortable `Table` of a few hundred rows, a `Tree`, and an inspector of `Collapsing` groups with checkbox and progress rows. |
 | `frost` | Frosted glass following a moving picture, and hold-to-hide (`\` and Shift+`\`). |
 | `workspace` | The pieces together: movable panels, a toolbar docked at the bottom (`set_dock`), panes shown and hidden from the bar, and the interface settings. |
 
@@ -373,14 +438,14 @@ State changes ease over `theme::EASE_S`: the chosen fill of a `Segmented` and of
 - **The picture behind the panels.** Offer it to `frost::offer` from the view that draws it.
 - **Your user guide's address** (`help::set_docs_base`). Without one, help tooltips show their text and no `?` button.
 - **Expressions.** `SliderRow::expression` and `NumberField` take a parser callback; the crate has no expression language of its own.
-- **Saving.** `PanelLayout::to_pref`, `LayoutSizes::to_pref` and `InterfaceSettings::to_pref` each give you one line of text to store; where it is stored is yours.
+- **Saving.** `PanelLayout::to_pref`, `LayoutSizes::to_pref`, `InterfaceSettings::to_pref` and `PlotState::to_pref` each give you one line of text to store; where it is stored is yours.
 - **Shortcuts for tools.** The toolbar shows them; your root view decides when a bare key picks a tool.
 
 ## Tests
 
 ```bash
 cargo test -p gpui-glass                           # models, tokens, icons, layout
-cargo test -p gpui-glass --features test-support   # also the widgets, the toolbar, the settings, the viewport and the run loop, in gpui's headless windows
+cargo test -p gpui-glass --features test-support   # also the widgets, the toolbar, the settings, the viewport, the run loop, the plot, the table and the tree, in gpui's headless windows
 ```
 
 `test-support` turns on gpui-kit's feature of the same name. An app that tests its own views in headless windows turns it on the same way.
