@@ -1,0 +1,75 @@
+//! Text and rules: captions, notes, field labels and their help forms.
+
+use gpui_kit::*;
+
+use crate::help::{Help, HelpExt};
+use crate::theme::{self, pal, pt};
+
+/// Uppercase 11 px muted caption above a section or title.
+pub fn eyebrow(text: impl Into<SharedString>, cx: &App) -> Div {
+    let text: SharedString = text.into();
+    div()
+        .text_size(pt(theme::TEXT_CAPTION, cx))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(pal(cx).muted)
+        .child(SharedString::from(text.to_uppercase()))
+}
+
+/// An 11 px muted label.
+pub fn caption(text: impl Into<SharedString>, cx: &App) -> Div {
+    div()
+        .text_size(pt(theme::TEXT_CAPTION, cx))
+        .text_color(pal(cx).muted)
+        .child(text.into())
+}
+
+/// An 11 px muted line of analysis text.
+pub fn note(text: impl Into<SharedString>, cx: &App) -> Div {
+    caption(text, cx)
+}
+
+/// A warning line, in the warning color.
+pub fn warn_note(text: impl Into<SharedString>, cx: &App) -> Div {
+    div()
+        .text_size(pt(theme::TEXT_CAPTION, cx))
+        .text_color(pal(cx).warn)
+        .child(text.into())
+}
+
+/// A 1 px separator.
+pub fn hairline(cx: &App) -> Div {
+    div().h(px(1.0)).w_full().bg(pal(cx).hairline)
+}
+
+/// A 13 px row label, for a control laid out by hand.
+pub fn field_label(text: impl Into<SharedString>, cx: &App) -> Div {
+    row_label(text.into(), cx)
+}
+
+/// A 13 px row label.
+pub(super) fn row_label(text: SharedString, cx: &App) -> Div {
+    div()
+        .text_size(pt(theme::TEXT_BODY, cx))
+        .text_color(pal(cx).ink_2)
+        .truncate()
+        .child(text)
+}
+
+/// A 13 px row label that shows `help` when the pointer rests on it.
+pub fn help_label(id: impl Into<ElementId>, help: Help, cx: &App) -> Stateful<Div> {
+    row_label(help.label.into(), cx)
+        .id(id)
+        .hover(|s| s.text_color(pal(cx).ink))
+        .help(help)
+}
+
+/// An 11 px caption that shows `help` when the pointer rests on it.
+pub fn help_caption(id: impl Into<ElementId>, help: Help, cx: &App) -> Stateful<Div> {
+    // a caption fills its row; the box keeps the hover target to the words
+    div().flex().id(id).child(
+        caption(help.label, cx)
+            .id("words")
+            .hover(|s| s.text_color(pal(cx).ink_2))
+            .help(help),
+    )
+}
