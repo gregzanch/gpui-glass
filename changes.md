@@ -25,6 +25,11 @@ Version 0.1.0. Newest first.
   - Verified: unit tests for the sizing, a headless window test that checks every section's bounds and drags three dividers, a screenshot of `examples/layout.rs`.
   - Commit 8de9419.
 
+- [x] Units as a type: `units` module. A `Unit` writes a field's value with its unit and reads typed text back, with SI prefixes: "12 cm" typed into a millimeter field is 120 (it used to read as 12), and a unit the field does not know is refused. `SliderSpec::with_unit` / `.unit`, `NumberField::with_unit` / `.unit`; ready units (`METER`, `SECOND`, `HERTZ`, `PASCAL`, `DEGREE`, `PERCENT` and more) and `Unit::new` / `Unit::si` for an app's own.
+  - Decisions: the model's unit, the shown prefix (fixed or picked from the value with `auto`) and the precision are separate; a number typed alone is in the unit on show; a field opens for typing with its unit ("12.5 mm"); a prefix typed alone ("4.7k") is read only with `.shorthand()`; one-letter symbols match by case ("m" is not "M"), longer ones do not ("khz"). Fields without a `Unit` are unchanged, and `parse_number` / `parse_si_meters` stay.
+  - Not done: units with an offset (°C, °F), compound units worked out from their parts ("m/s" is one symbol), showing the refusal's reason under a chip (the box stays open, as for any text that will not parse).
+  - Verified: unit tests for parsing, writing and the round trip, headless window tests that type into a slider and a chip, and `examples/widgets.rs` driven by hand under a virtual display (Linux).
+
 - [x] A component that handles the interface settings: `settings` module. `InterfaceSettings` (scale, the seven colors, glass opacity, glass blur) lives in a gpui global, is saved as one line of text (`to_pref` / `from_pref`), and `settings::init` binds Cmd/Ctrl `+`, `-`, `0` to the scale. `InterfaceSettingsPanel` is the rows that edit it.
   - Decisions: the scale steps through fixed stops (75% to 150%, the range gpui can honor); a damaged saved line keeps what it can; saving stays with the app (observe the global).
   - Verified: unit tests for the model, headless window tests for the keys and the panel (`tests/components.rs`), screenshots of `examples/settings.rs` at the defaults and from a saved line.
