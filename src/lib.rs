@@ -13,6 +13,8 @@
 //!   gestures that change it (move, merge into tabs, split, tear out,
 //!   resize, pin), saved as one line of text. Generic over the app's
 //!   [`layout::Pane`] type.
+//! - [`panels`]: [`panels::Panels`], which draws a layout's panels and
+//!   connects them to it in one call: the app says what each pane holds.
 //! - [`app`]: [`app::GlassApp`], which starts an app and opens its window
 //!   in one call, and [`app::root`], the root element of that window.
 //! - [`app_layout`]: [`app_layout::Layout`], the window tiled the way the
@@ -83,6 +85,7 @@ pub mod help;
 pub mod hide;
 pub mod icons;
 pub mod layout;
+pub mod panels;
 pub mod pointer;
 pub mod rest;
 pub mod run;

@@ -2,6 +2,12 @@
 
 Version 0.1.0. Newest first.
 
+- [x] Movable panels in one call: `panels` module. `Panels::new(&layout).show(window, cx, |pane, cx| body)` draws a `PanelLayout`'s panels and connects every gesture on them to it, so an app no longer copies `examples/common/panels.rs` for its own pane type. A body is any element, or a `PaneContent` for a caption, header buttons, a minimized summary or a close button; `visible` is for panes that come and go, `titled` for names that change.
+  - Decisions: `Titled` moved into the crate and `layout.rs` is untouched; `show` takes the same `cx` as `render` and hands it to the body, so a body can use `cx.entity()` and `cx.listener`; the panels and the drag layer are one element; the steps (`arrange`, `Drawn::panel`, `Drawn::place`, `drags`) stay public.
+  - Not done: the header's pin button and locking a panel in place (use `Drawn::panel` for those), skipping the body of a minimized panel.
+  - Verified: headless window tests that drag a header, tab, split, minimize and close through `Panels`; `gallery` and `workspace` run on a virtual display match main pixel for pixel, at rest and after a move, a split and a tab torn out with the pointer. Linux only.
+  - Commit 94fe74e.
+
 - [x] One-line value binding: `bind` module. `Bind` is on a view's `Context` and on any `Entity`: `bind` (a control that reports a value), `bind_value` (a slider or number chip, given the number out of its `SliderEdit`), `press` (a button) and `bind_with` (the closure also gets the window and the view's context). Each returns the handler the control takes; the closure is only the line that stores the value, and the redraw is asked for.
   - Decisions: the handlers are boxed (`Handler<T>`, `PressHandler`), so they have a name and can be returned from a function or kept in a field; they hold the view weakly; no widget changed, so the old hand-written handlers still work.
   - Not done: a row that takes the value and the binding in one argument (`SliderRow::bound(..)`), which would need the widgets to change.
