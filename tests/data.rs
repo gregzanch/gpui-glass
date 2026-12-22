@@ -381,6 +381,7 @@ impl Render for Panel {
                                 cx.notify();
                             });
                         },
+                        cx,
                     )),
             )
             .child(

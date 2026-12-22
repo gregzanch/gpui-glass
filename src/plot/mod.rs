@@ -356,7 +356,7 @@ struct Watch {
 
 impl RenderOnce for Plot {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let p = pal();
+        let p = pal(cx);
         let id = self.id.clone();
         let state = match &self.state {
             Some(state) => state.clone(),
@@ -384,7 +384,7 @@ impl RenderOnce for Plot {
             .map(|(i, s)| Base {
                 name: s.name.clone(),
                 style: s.style,
-                color: s.style.color.map_or_else(|| series_color(i), color_of),
+                color: s.style.color.map_or_else(|| series_color(i, cx), color_of),
             })
             .collect();
         // each series with the user's style over the app's
@@ -451,7 +451,7 @@ impl RenderOnce for Plot {
                             .items_center()
                             .gap(px(6.0))
                             .cursor_pointer()
-                            .text_size(pt(theme::TEXT_CAPTION))
+                            .text_size(pt(theme::TEXT_CAPTION, cx))
                             .text_color(if off { p.faint } else { p.ink_2 })
                             .hover(|s| s.text_color(p.ink))
                             .child(div().w(px(12.0)).h(px(3.0)).rounded(px(1.5)).bg(if off {
@@ -486,7 +486,7 @@ impl RenderOnce for Plot {
                 .child(
                     div()
                         .flex_shrink_0()
-                        .text_size(pt(theme::TEXT_CAPTION))
+                        .text_size(pt(theme::TEXT_CAPTION, cx))
                         .text_color(p.muted)
                         .child(self.y.label.clone().unwrap_or_default()),
                 )
@@ -496,7 +496,7 @@ impl RenderOnce for Plot {
             div()
                 .flex()
                 .justify_center()
-                .text_size(pt(theme::TEXT_CAPTION))
+                .text_size(pt(theme::TEXT_CAPTION, cx))
                 .text_color(p.muted)
                 .child(label)
         });
@@ -569,7 +569,7 @@ impl RenderOnce for Plot {
             .as_ref()
             .filter(|_| self.interactive)
             .and_then(|(editor, at)| {
-                let panel = editor::panel(&id, editor, &snapshot, &bases, &frame)?;
+                let panel = editor::panel(&id, editor, &snapshot, &bases, &frame, cx)?;
                 Some(
                     deferred(
                         anchored()

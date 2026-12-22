@@ -53,10 +53,10 @@
 //!
 //! impl Render for Main {
 //!     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-//!         app::root().child(
-//!             Panels::new(&self.layout).show(window, cx, |pane, _| match pane {
-//!                 MyPane::Controls => widgets::note("Sliders go here."),
-//!                 MyPane::Readout => widgets::note("And the numbers here."),
+//!         app::root(cx).child(
+//!             Panels::new(&self.layout).show(window, cx, |pane, cx| match pane {
+//!                 MyPane::Controls => widgets::note("Sliders go here.", cx),
+//!                 MyPane::Readout => widgets::note("And the numbers here.", cx),
 //!             }),
 //!         )
 //!     }
@@ -274,8 +274,9 @@ pub fn arrange<P: Pane>(
             .filter_map(|&g| layout.shown_pane(g, visible).map(|p| (g, p)))
             .collect()
     };
+    let scale = super::theme::tokens(cx).text_scale;
     layout.update(cx, |l, _| {
-        l.set_drawn(shown.iter().map(|&(g, _)| g).collect(), viewport)
+        l.set_drawn(shown.iter().map(|&(g, _)| g).collect(), viewport, scale)
     });
     let layout = layout.read(cx);
     let placements = layout.arrange(&shown, viewport);
@@ -590,7 +591,7 @@ mod tests {
         fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
             self.asked.borrow_mut().clear();
             let (asked, closed) = (self.asked.clone(), self.closed.clone());
-            crate::app::root().child(Panels::new(&self.layout).visible(&self.visible).show(
+            crate::app::root(cx).child(Panels::new(&self.layout).visible(&self.visible).show(
                 window,
                 cx,
                 |pane, _| {

@@ -1,14 +1,33 @@
 //! Design tokens: every color, radius and type size the views use, as gpui
 //! colors.
-//! Views read the live palette through [`pal`] and never hard-code a
-//! color. [`install`] loads the Geist fonts and points gpui-component's
-//! theme at the same tokens, so stock components match.
+//!
+//! The live look has one home: [`Tokens`], kept as a gpui global. Views
+//! read it through the app context ([`pal`], [`accent`], [`pt`],
+//! [`tokens`]) and never hard-code a color; [`update`] is the one way to
+//! change it, and it points gpui-component's theme at the same tokens and
+//! redraws, so stock components match. [`install`] loads the Geist fonts
+//! and starts the tokens at the design's look.
+//!
+//! ```no_run
+//! use gpui_glass::theme::{self, pal, pt};
+//! use gpui_kit::*;
+//!
+//! fn title(text: &'static str, cx: &App) -> Div {
+//!     div()
+//!         .text_size(pt(theme::TEXT_TITLE, cx))
+//!         .text_color(pal(cx).ink)
+//!         .child(text)
+//! }
+//!
+//! fn dim_the_glass(cx: &mut App) {
+//!     theme::update(cx, |t| t.glass_opacity = 0.5);
+//! }
+//! ```
 
 use std::borrow::Cow;
-use std::sync::{PoisonError, RwLock};
 
 use gpui_kit::component::theme::{Theme, ThemeMode};
-use gpui_kit::{px, App, Hsla, Pixels, Rgba};
+use gpui_kit::{px, App, Global, Hsla, Pixels, Rgba};
 
 /// sRGB color with straight alpha from bytes.
 pub const fn rgba8(r: u8, g: u8, b: u8, a: u8) -> Rgba {
@@ -310,6 +329,23 @@ impl UiColors {
         self.0[role.index()] = rgb;
     }
 
+    /// The colors `tokens` draw with, one per role: what
+    /// [`palette`](Self::palette) laid over the design, read back.
+    pub fn of(tokens: &Tokens) -> UiColors {
+        let p = &tokens.palette;
+        UiColors(UiRole::ALL.map(|role| {
+            rgb_bytes(match role {
+                UiRole::Accent => tokens.accent,
+                UiRole::Panel => p.glass_rgb,
+                UiRole::Background => p.ground,
+                UiRole::Text => p.ink,
+                UiRole::SecondaryText => p.ink_2,
+                UiRole::Muted => p.muted,
+                UiRole::Danger => p.danger,
+            })
+        }))
+    }
+
     /// The roles changed from the design's colors.
     pub fn changed(&self) -> impl Iterator<Item = (UiRole, [u8; 3])> + '_ {
         UiRole::ALL
@@ -410,7 +446,9 @@ impl ThemePreset {
     }
 }
 
-/// The runtime appearance: palette plus what the Settings panel changes.
+/// The live look: the palette plus what the Settings panel changes. It is
+/// a gpui global, the one place the look is kept; read it with [`tokens`]
+/// and change it with [`update`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Tokens {
     pub palette: Palette,
@@ -422,6 +460,8 @@ pub struct Tokens {
     /// Interface text scale, `TEXT_SCALE_MIN..=TEXT_SCALE_MAX`.
     pub text_scale: f32,
 }
+
+impl Global for Tokens {}
 
 /// The interface scale range gpui can honor. gpui has no window zoom
 /// outside tests, so the scale enlarges text and pane widths while
@@ -469,53 +509,88 @@ impl Default for Tokens {
     }
 }
 
-static TOKENS: RwLock<Option<Tokens>> = RwLock::new(None);
+impl Tokens {
+    /// These tokens with the opacity, blur and scale in range.
+    pub fn clamped(mut self) -> Self {
+        self.glass_opacity = clamp_glass_opacity(self.glass_opacity);
+        self.blur_radius = clamp_blur_radius(self.blur_radius);
+        self.text_scale = clamp_text_scale(self.text_scale);
+        self
+    }
 
-/// A copy of the live tokens.
-pub fn tokens() -> Tokens {
-    TOKENS
-        .read()
-        .unwrap_or_else(PoisonError::into_inner)
-        .unwrap_or_default()
+    /// The outline of a focused text box, also kept on free-standing
+    /// number boxes so their bounds show.
+    pub fn ring(&self) -> Rgba {
+        fade(self.accent, 0.6)
+    }
+
+    /// The color of an icon or a word drawn on the accent: the palette's
+    /// dark ground on a light accent, white on a dark one.
+    pub fn on_accent(&self) -> Rgba {
+        // about where dark and white text contrast equally with the fill
+        if luminance(self.accent) > 0.18 {
+            self.palette.ground
+        } else {
+            self.palette.pure_white
+        }
+    }
+
+    /// Glass panel fill at the opacity.
+    pub fn glass_fill(&self) -> Rgba {
+        Rgba {
+            a: self.glass_opacity,
+            ..self.palette.glass_rgb
+        }
+    }
+
+    /// Text points, for gpui, at the interface scale.
+    pub fn pt(&self, v: f32) -> Pixels {
+        px(v * self.text_scale)
+    }
 }
 
-/// Change the live tokens.
-pub fn update(f: impl FnOnce(&mut Tokens)) {
-    let mut guard = TOKENS.write().unwrap_or_else(PoisonError::into_inner);
-    let mut t = guard.unwrap_or_default();
-    f(&mut t);
-    t.glass_opacity = clamp_glass_opacity(t.glass_opacity);
-    t.blur_radius = clamp_blur_radius(t.blur_radius);
-    t.text_scale = clamp_text_scale(t.text_scale);
-    *guard = Some(t);
+/// A copy of the live tokens: the design's look until something sets them.
+pub fn tokens(cx: &App) -> Tokens {
+    cx.try_global::<Tokens>().copied().unwrap_or_default()
+}
+
+/// Change the live tokens. The opacity, blur and scale are clamped, then
+/// gpui-component's theme is pointed at the result and every window is
+/// redrawn. A change that leaves the tokens as they were does nothing, so
+/// `cx.observe_global::<Tokens>(..)` hears only real changes.
+pub fn update(cx: &mut App, f: impl FnOnce(&mut Tokens)) {
+    let before = tokens(cx);
+    let mut after = before;
+    f(&mut after);
+    let after = after.clamped();
+    if after == before && cx.has_global::<Tokens>() {
+        return;
+    }
+    cx.set_global(after);
+    apply_component_theme(cx);
+    cx.refresh_windows();
 }
 
 /// The live palette.
-pub fn pal() -> Palette {
-    tokens().palette
+pub fn pal(cx: &App) -> Palette {
+    tokens(cx).palette
 }
 
 /// The live accent.
-pub fn accent() -> Rgba {
-    tokens().accent
+pub fn accent(cx: &App) -> Rgba {
+    tokens(cx).accent
 }
 
 /// The outline of a focused text box, also kept on free-standing number
 /// boxes so their bounds show.
-pub fn ring() -> Rgba {
-    fade(accent(), 0.6)
+pub fn ring(cx: &App) -> Rgba {
+    tokens(cx).ring()
 }
 
 /// The color of an icon or a word drawn on the accent: the palette's dark
 /// ground on a light accent, white on a dark one.
-pub fn on_accent() -> Rgba {
-    let t = tokens();
-    // about where dark and white text contrast equally with the fill
-    if luminance(t.accent) > 0.18 {
-        t.palette.ground
-    } else {
-        t.palette.pure_white
-    }
+pub fn on_accent(cx: &App) -> Rgba {
+    tokens(cx).on_accent()
 }
 
 /// WCAG relative luminance of `c`, 0 (black) to 1 (white), ignoring alpha.
@@ -539,21 +614,18 @@ pub fn fade(c: Rgba, k: f32) -> Rgba {
 }
 
 /// Glass panel fill at the live opacity.
-pub fn glass_fill() -> Rgba {
-    let t = tokens();
-    Rgba {
-        a: t.glass_opacity,
-        ..t.palette.glass_rgb
-    }
+pub fn glass_fill(cx: &App) -> Rgba {
+    tokens(cx).glass_fill()
 }
 
 /// Text points, for gpui, at the interface scale.
-pub fn pt(v: f32) -> Pixels {
-    px(v * tokens().text_scale)
+pub fn pt(v: f32, cx: &App) -> Pixels {
+    tokens(cx).pt(v)
 }
 
-/// Load the bundled fonts and make gpui-component's theme follow the
-/// tokens. Call once at startup, after `gpui_kit::init`.
+/// Load the bundled fonts, start the tokens at the design's look (tokens
+/// set before this call are kept) and make gpui-component's theme follow
+/// them. Call once at startup, after `gpui_kit::init`.
 pub fn install(cx: &mut App) {
     let fonts: Vec<Cow<'static, [u8]>> = vec![
         Cow::Borrowed(include_bytes!("../assets/fonts/Geist-Regular.ttf")),
@@ -566,22 +638,25 @@ pub fn install(cx: &mut App) {
         eprintln!("could not load the Geist fonts: {e}");
     }
     Theme::change(ThemeMode::Dark, None, cx);
+    let start = tokens(cx).clamped();
+    cx.set_global(start);
     apply_component_theme(cx);
 }
 
-/// Point gpui-component's theme at the tokens. Call again after changing
-/// the accent or glass opacity.
+/// Point gpui-component's theme at the tokens. [`update`] and [`install`]
+/// do this; an app calls it only after it has changed gpui-component's
+/// theme itself (its mode, say).
 pub fn apply_component_theme(cx: &mut App) {
-    let t = tokens();
+    let t = tokens(cx);
     let p = t.palette;
     let h = |c: Rgba| -> Hsla { c.into() };
-    let glass = h(glass_fill());
+    let glass = h(t.glass_fill());
     Theme::update(cx, |th| {
         th.font_family = FONT.into();
         th.mono_font_family = FONT_MONO.into();
         // the component Root sets the window's rem size from this, so
         // component text follows the interface scale
-        let scale = tokens().text_scale;
+        let scale = t.text_scale;
         th.font_size = px(TEXT_BODY * scale);
         th.mono_font_size = px(TEXT_BODY * scale);
         th.radius = px(10.0);
@@ -592,7 +667,7 @@ pub fn apply_component_theme(cx: &mut App) {
         c.foreground = h(p.ink);
         c.border = h(p.glass_stroke);
         c.input = h(p.chip_hover);
-        c.ring = h(ring());
+        c.ring = h(t.ring());
         c.caret = h(t.accent);
         c.selection = h(fade(t.accent, 0.35));
         c.muted = h(p.chip);
@@ -647,17 +722,37 @@ mod tests {
 
     #[test]
     fn tokens_clamp_out_of_range_settings() {
-        update(|t| t.glass_opacity = 3.0);
-        assert_eq!(tokens().glass_opacity, 1.0);
-        // the scale is checked on the pure clamp: other tests read the
-        // live scale through pane widths
-        assert_eq!(clamp_text_scale(3.0), TEXT_SCALE_MAX);
+        let wild = Tokens {
+            glass_opacity: 3.0,
+            blur_radius: f32::NAN,
+            text_scale: 9.0,
+            ..Tokens::default()
+        }
+        .clamped();
+        assert_eq!(wild.glass_opacity, 1.0);
+        assert_eq!(wild.blur_radius, 0.0);
+        assert_eq!(wild.text_scale, TEXT_SCALE_MAX);
         assert_eq!(clamp_text_scale(0.1), TEXT_SCALE_MIN);
         assert_eq!(clamp_text_scale(f32::NAN), 1.0);
-        update(|t| t.blur_radius = f32::NAN);
-        assert_eq!(tokens().blur_radius, 0.0);
-        update(|t| *t = Tokens::default());
-        assert_eq!(glass_fill().a, DEFAULT_GLASS_OPACITY);
+        assert_eq!(Tokens::default().clamped(), Tokens::default());
+        assert_eq!(Tokens::default().glass_fill().a, DEFAULT_GLASS_OPACITY);
+    }
+
+    #[test]
+    fn colors_read_back_from_the_tokens_they_made() {
+        let design = Tokens::default();
+        assert_eq!(UiColors::of(&design), UiColors::default());
+        for theme in ThemePreset::ALL {
+            let mut colors = theme.colors();
+            colors.set(UiRole::SecondaryText, [1, 2, 3]);
+            let (palette, accent) = colors.palette();
+            let tokens = Tokens {
+                palette,
+                accent,
+                ..design
+            };
+            assert_eq!(UiColors::of(&tokens), colors, "{}", theme.name());
+        }
     }
 
     #[test]

@@ -215,7 +215,7 @@ impl<P: Pane> PanelLayout<P> {
     /// `shown`): to its right where that fits the window, else to its left,
     /// else cascaded over it.
     fn beside(&self, g: GroupId, shown: P, new: P) -> [f32; 2] {
-        let w = pane_width(new) + 2.0 * theme::PANEL_PAD;
+        let w = pane_width(new, self.scale) + 2.0 * theme::PANEL_PAD;
         // where group g is, or will be drawn if it has not been yet
         let [x, y, bw] = match self.bounds.get(&g) {
             Some(&[x, y, bw, _]) => [x, y, bw],

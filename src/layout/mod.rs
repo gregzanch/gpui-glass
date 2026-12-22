@@ -117,10 +117,10 @@ pub trait Pane: Copy + PartialEq + Debug + 'static {
     }
 }
 
-/// Content width of a pane, in points, widened
-/// with the interface scale so its text still fits.
-pub fn pane_width<P: Pane>(pane: P) -> f32 {
-    theme::tokens().text_scale * pane.width()
+/// Content width of a pane, in points, widened with the interface
+/// `scale` (`theme::tokens(cx).text_scale`) so its text still fits.
+pub fn pane_width<P: Pane>(pane: P, scale: f32) -> f32 {
+    scale * pane.width()
 }
 
 /// Stable identity of a panel group.
@@ -348,6 +348,8 @@ pub struct PanelLayout<P: Pane> {
     drawn: Vec<GroupId>,
     /// The window's size last frame, in points.
     viewport: [f32; 2],
+    /// The interface scale last frame, which panes are widened with.
+    scale: f32,
     /// Gap a bottom-centered group ([`Anchor::Bottom`]) keeps to the bottom
     /// edge while no dock has been measured ([`set_dock`](Self::set_dock)).
     /// It starts out with room for a dock; an app without one sets it to
@@ -392,6 +394,7 @@ impl<P: Pane> PanelLayout<P> {
             order,
             drawn: Vec::new(),
             viewport: [1440.0, 900.0],
+            scale: 1.0,
             bottom_edge: DOCK_GUESS,
             insets: Insets::default(),
             snap_distance: SNAP_DISTANCE,
@@ -567,7 +570,7 @@ impl<P: Pane> PanelLayout<P> {
     pub fn content_width(&self, g: GroupId, pane: P) -> f32 {
         self.group(g)
             .and_then(|group| group.width)
-            .unwrap_or_else(|| pane_width(pane))
+            .unwrap_or_else(|| pane_width(pane, self.scale))
     }
 
     /// Outer width of group `g` showing `pane`: content plus padding.
@@ -576,10 +579,13 @@ impl<P: Pane> PanelLayout<P> {
     }
 
     /// Record the groups drawn this frame (back to front) and the window
-    /// size, for hit tests between frames.
-    pub fn set_drawn(&mut self, drawn: Vec<GroupId>, viewport: [f32; 2]) {
+    /// size, for hit tests between frames, and the interface `scale`
+    /// (`theme::tokens(cx).text_scale`): panes never resized are that
+    /// much wider, so their text still fits.
+    pub fn set_drawn(&mut self, drawn: Vec<GroupId>, viewport: [f32; 2], scale: f32) {
         self.drawn = drawn;
         self.viewport = viewport;
+        self.scale = theme::clamp_text_scale(scale);
     }
 
     /// Record how tall group `g` would be with its whole body showing.

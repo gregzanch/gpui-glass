@@ -260,7 +260,7 @@ impl RenderOnce for ColorSwatch {
             e.sync(value, window, cx);
         });
         let color = rgba_of(value);
-        let p = pal();
+        let p = pal(cx);
         let trigger = Button::new(SharedString::from(format!("{:?}-swatch", self.id)))
             .ghost()
             .size(px(SWATCH))
@@ -288,7 +288,8 @@ impl RenderOnce for ColorSwatch {
 
 /// The picker's body for `editor`.
 fn picker(editor: &Entity<ColorEditor>, window: &mut Window, cx: &mut App) -> Div {
-    let p = pal();
+    let p = pal(cx);
+    let body_size = pt(theme::TEXT_BODY, cx);
     let e = editor.read(cx);
     let hsl = e.hsl;
     let color = hsl.bytes();
@@ -308,7 +309,7 @@ fn picker(editor: &Entity<ColorEditor>, window: &mut Window, cx: &mut App) -> Di
                     div()
                         .flex()
                         .justify_between()
-                        .text_size(pt(theme::TEXT_CAPTION))
+                        .text_size(pt(theme::TEXT_CAPTION, cx))
                         .child(div().text_color(p.muted).child(label.to_string()))
                         .child(
                             div()
@@ -356,7 +357,7 @@ fn picker(editor: &Entity<ColorEditor>, window: &mut Window, cx: &mut App) -> Di
         .gap(px(12.0))
         .text_color(p.ink)
         .font_family(theme::FONT)
-        .text_size(pt(theme::TEXT_BODY))
+        .text_size(body_size)
         .child(
             div()
                 .flex()
@@ -429,7 +430,7 @@ fn color_bar(
     let state = window.use_keyed_state(id, cx, |_, _| BarState::default());
     canvas(
         |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
-        move |bounds, hitbox, window, _| {
+        move |bounds, hitbox, window, cx| {
             let left = bounds.origin.x + px(HANDLE_R);
             let width = (bounds.size.width - px(2.0 * HANDLE_R)).max(px(1.0));
             let cy = bounds.center().y;
@@ -500,7 +501,7 @@ fn color_bar(
                 .corner_radii(px(r))
             };
             window.paint_quad(circle(HANDLE_R + 1.0, theme::black(0.35)));
-            window.paint_quad(circle(HANDLE_R, pal().pure_white));
+            window.paint_quad(circle(HANDLE_R, pal(cx).pure_white));
             window.paint_quad(circle(HANDLE_R - 2.5, rgba_of(here.bytes())));
             window.set_cursor_style(CursorStyle::PointingHand, &hitbox);
 

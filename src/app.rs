@@ -11,8 +11,8 @@
 //! struct Main;
 //!
 //! impl Render for Main {
-//!     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-//!         app::root().child(
+//!     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+//!         app::root(cx).child(
 //!             Layout::row("main")
 //!                 .child(Section::new("side").title("Files").size(240.0))
 //!                 .child(Section::new("body").title("Editor")),
@@ -152,12 +152,13 @@ impl GlassApp {
 /// the ground color and sets the Geist face and the ink, and its children
 /// can be placed absolutely over each other (the scene, then a
 /// [`Layout`](crate::app_layout::Layout) or the panels, then a toolbar).
-pub fn root() -> Div {
+pub fn root(cx: &App) -> Div {
+    let p = pal(cx);
     div()
         .size_full()
         .relative()
         .overflow_hidden()
-        .bg(pal().ground)
+        .bg(p.ground)
         .font_family(theme::FONT)
-        .text_color(pal().ink)
+        .text_color(p.ink)
 }

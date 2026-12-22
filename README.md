@@ -8,14 +8,14 @@ It started as the `ui` module of beluga's app (`crates/fdtd-ui`), which now uses
 
 | Module | What it gives you |
 | --- | --- |
-| `theme` | Design tokens (colors, radii, type sizes), the live palette (`pal()`), the accent, glass opacity and blur, interface scale, five color themes, and the bundled Geist fonts (`install`). |
-| `glass` | `glass()` and `frosted_glass()` containers, and `GlassPanel`: a floating panel with a header, tabs, pin, minimize and close, a scrolling body, a split lower section and resize grips. |
+| `theme` | Design tokens (colors, radii, type sizes) and the live look, `Tokens`: the palette, the accent, glass opacity and blur and the interface scale, kept in one gpui global (`pal(cx)`, `tokens(cx)`, `update(cx, ..)`). Five color themes, and the bundled Geist fonts (`install`). |
+| `glass` | `glass(radius, cx)` and `frosted_glass(radius, cx)` containers, and `GlassPanel`: a floating panel with a header, tabs, pin, minimize and close, a scrolling body, a split lower section and resize grips. |
 | `layout` | `PanelLayout<P>`: where the panels sit and the gestures that change it: move, merge into tabs, split, tear a tab out, resize, pin in place, pin a pane to something. Saved to and read from one line of text. You describe your panes with the `Pane` trait. |
 | `panels` | `Panels`: draws a `PanelLayout`'s panels and connects every gesture on them to it, in one call. You say what each pane holds; a pane can add a caption, header buttons and a close button (`PaneContent`). The steps it takes (`arrange`, `Drawn`, `drags`) are there for an app that needs to do them itself. |
 | `frost` | The frosted backdrop. gpui cannot blur what is under an element, so the view behind the panels offers its picture each frame (`frost::offer`) and the panels paint a blurred copy, made on a worker thread. |
 | `widgets` | The rows panels are built from: `SliderRow` (drag, click to type a value or an `=expression`, linear or log), `NumberField` (scrubs), `switch_row`, `Segmented`, `text_row`, `text_area_row`, `dropdown`, `choice_row`, `icon_button`, `chip_button`, captions and notes. |
 | `bind` | `Bind`: the handler a row wants, from the one line that stores its value: `cx.bind(\|view, on\| view.enabled = on)`, `cx.bind_value(..)` for sliders and number chips, `cx.press(..)` for buttons. |
-| `app` | `GlassApp`: start the app and open its window in one call. `root()`: the root element of that window. |
+| `app` | `GlassApp`: start the app and open its window in one call. `root(cx)`: the root element of that window. |
 | `app_layout` | `Layout`: the window tiled the way the app says, as rows and columns of glass `Section`s, nested as needed, each a fixed size or a share of what is left, with dividers the user drags. `LayoutSizes` keeps the dragged sizes as one line of text to save. |
 | `plot` | `Plot`: engineering data over numeric axes, linear or log. The user zooms with the wheel (over an axis, that axis alone; Shift pans it), drags to pan, double clicks to fit, and right clicks to restyle a trace, switch an axis to log, change the plot's text and ticks, or add a callout or a marker line. What they did is a `PlotState`, saved as one line of text. `Waveform`: a long recording, one lane a channel, drawn from the smallest to the largest sample under every pixel so that no peak is lost. |
 | `table` | `Table`: columns and one closure that gives the cell at a row and column. Only rows in view are drawn. A click on a header sorts (numbers as numbers), header edges drag, rows select by click or arrow keys. Over gpui-component's `DataTable`. |
@@ -24,11 +24,11 @@ It started as the `ui` module of beluga's app (`crates/fdtd-ui`), which now uses
 | `toolbar` | `Toolbar`: a slim one-row frosted bar that floats at the top or bottom of the window, for the app's modes, tools (`ToolButton`, with a tooltip and shortcut) and view controls. |
 | `viewport` | `Viewport`: the scene's place in the window. It is given a `Camera` (orbit, pan, zoom about the pointer, fit to a box), turns drags, the wheel and a pinch into the camera it reports, and hands the scene a painter for lines, grids and axes. `Camera::clip_matrix` is the same view for a scene drawn on the GPU. |
 | `run` | `RunLoop`: play, pause and step a simulation at a number of steps a second of its own, whatever the display's rate; `drive` connects one to a view and `transport` is its toolbar buttons. `Clock` is the arithmetic alone, and `Pacer` runs `rest`'s timer for you. |
-| `settings` | `InterfaceSettings`: the interface's scale, colors, glass opacity and blur as one value, kept live in a gpui global and saved as one line of text; Cmd/Ctrl `+`, `-`, `0` for the scale; `InterfaceSettingsPanel`, the rows that edit it. |
+| `settings` | `InterfaceSettings`: the part of the look the user changes (scale, colors, glass opacity and blur) as one value, read from and written to the theme's tokens and saved as one line of text; Cmd/Ctrl `+`, `-`, `0` for the scale; `InterfaceSettingsPanel`, the rows that edit it. |
 | `color_picker` | `color_swatch`: a swatch that opens a picker (hex, hue, saturation, lightness, ready colors). |
 | `units` | `Unit`: what a field's number means. It writes the value with its unit ("12.5 mm") and reads typed units back with SI prefixes, so "12 cm" in a millimeter field is 120 and "12 kg" is refused. |
 | `help` | `Help` and `.help(..)`: a tooltip that explains a property and, once `set_docs_base` is called, ends in a `?` button that opens the property's page of your user guide. |
-| `focus` | `Pressable`: `.key_stop()` makes any pressable element a Tab stop that Enter and Space press, with a focus ring; `.disabled(true)` switches it off. Every button of the crate is a key stop already. |
+| `focus` | `Pressable`: `.key_stop(cx)` makes any pressable element a Tab stop that Enter and Space press, with a focus ring; `.disabled(true)` switches it off. Every button of the crate is a key stop already. |
 | `motion` | `eased(id, target, ..)`: a number that eases to its target over `theme::EASE_S` (0.15 s), for state changes that fade or slide instead of jumping; `mix` blends two colors by it. |
 | `icons` | `Glyph` (39 stroke icons), `stroke_icons!` to declare your own set, and `Assets`, the asset source that serves them. |
 | `hide`, `rest`, `pointer` | Hold-to-hide for the interface, resting a window that shows a still picture, and hiding the pointer while a number is scrubbed (macOS). |
@@ -64,8 +64,8 @@ use gpui_kit::*;
 struct Main;
 
 impl Render for Main {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        app::root().child(
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        app::root(cx).child(
             Layout::row("app")
                 .child(Section::new("files").title("Files").size(260.0).content(files()))
                 .child(
@@ -161,7 +161,7 @@ impl Titled for MyPane {
 }
 
 // in `render`, with `self.layout: Entity<PanelLayout<MyPane>>`
-app::root()
+app::root(cx)
     .child(scene)
     .child(Panels::new(&self.layout).show(window, cx, |pane, cx| match pane {
         MyPane::Files => self.files(cx),
@@ -170,6 +170,29 @@ app::root()
 ```
 
 `show` asks only for the panes showing this frame. Return a `PaneContent` in place of a plain element to give a pane a caption, header buttons or a close button; `.visible(&panes)` is for panes that come and go, and `Panels::titled` for names that change.
+
+### The theme
+
+The look is kept in one place: `theme::Tokens`, a gpui global. Everything that draws reads it through the app context, so a view, a widget and a stock gpui-component control always agree, and two apps in one process (two tests, say) each have their own.
+
+```rust
+use gpui_glass::theme::{self, pal, pt};
+
+// reading: any function with the app context
+let p = pal(cx);
+div().text_size(pt(theme::TEXT_BODY, cx)).text_color(p.ink).bg(p.chip);
+
+// changing: one call clamps the values, points gpui-component's theme
+// at them and redraws every window
+theme::update(cx, |t| t.glass_opacity = 0.5);
+
+// hearing about changes
+cx.observe_global::<theme::Tokens>(|cx| { /* .. */ }).detach();
+```
+
+The helpers that take their colors from the theme take the app context as their last argument: `widgets::eyebrow("Scale", cx)`, `widgets::hairline(cx)`, `widgets::chip_button(id, "Apply", on_click, cx)`, `glass(radius, cx)`, `app::root(cx)`. The palette is any `Palette` value, so an app can set one of its own with `theme::update`.
+
+A `PanelLayout` widens its panes with the interface scale, which it is told each frame with what was drawn: `layout.set_drawn(drawn, viewport, theme::tokens(cx).text_scale)`.
 
 ### Binding values
 
@@ -186,16 +209,16 @@ div()
             .on_change(cx.bind_value(|view, v| view.gain = v)),
     )
     // any other control: whatever it reports (a bool, an option, an index, a String, a color)
-    .child(widgets::switch_row("muted", "Muted", self.muted, cx.bind(|view, on| view.muted = on)))
+    .child(widgets::switch_row("muted", "Muted", self.muted, cx.bind(|view, on| view.muted = on), cx))
     // a button: nothing to store but the press
-    .child(widgets::chip_button("reset", "Reset", cx.press(|view| view.gain = 0.5)))
+    .child(widgets::chip_button("reset", "Reset", cx.press(|view| view.gain = 0.5), cx))
 ```
 
 Each call stands for the clone of the view's handle, the `update`, the assignment and the `notify` that the row would otherwise spell out. `bind_with` also hands the closure the window and the view's context, for a change that reaches past the view (`cx.bind_with(|view, theme, _, cx| view.set_theme(theme, cx))`). The same four are on any `Entity`, for a row that edits a model other than the view that draws it: `layout.press(|l| *l = PanelLayout::default())`. A handler holds its view weakly, so a control that outlives the view does not keep it alive.
 
 ### Interface settings
 
-`settings::init` makes the look the user's to change: it keeps an `InterfaceSettings` in a gpui global, draws every window with it and binds Cmd (Ctrl off macOS) with `+`, `-` and `0` to the interface scale. `InterfaceSettingsPanel` is the rows that edit it; put it in a panel's body.
+`settings::init` makes the look the user's to change: it draws every window with the saved `InterfaceSettings` and binds Cmd (Ctrl off macOS) with `+`, `-` and `0` to the interface scale. The settings are the part of the tokens the user changes, read from them and written to them, so there is nothing to keep in step. `InterfaceSettingsPanel` is the rows that edit them; put it in a panel's body.
 
 ```rust
 use gpui_glass::settings::{self, InterfaceSettings, InterfaceSettingsPanel};
@@ -204,7 +227,7 @@ use gpui_glass::settings::{self, InterfaceSettings, InterfaceSettingsPanel};
 let saved = InterfaceSettings::from_pref(&line).unwrap_or_default();
 settings::init(cx, saved);
 // every change lands here: write the line to your settings file
-cx.observe_global::<InterfaceSettings>(|cx| save(settings::get(cx).to_pref())).detach();
+settings::observe(cx, |settings, _| save(settings.to_pref())).detach();
 
 // in a panel's body
 InterfaceSettingsPanel::new("interface")
@@ -310,10 +333,10 @@ Viewport::new("scene", self.camera)
         sim.camera = *camera;
         cx.notify();
     }))
-    .paint(move |draw, _| {
+    .paint(move |draw, cx| {
         draw.ground(3, 1.0);
         draw.axes(1.5);
-        draw.polyline(path, 2.0, pal().blue);
+        draw.polyline(path, 2.0, pal(cx).blue);
     });
 Toolbar::new("toolbar").tools(run::transport(&self.run, cx)); // Play or Pause, and Step
 ```
@@ -389,7 +412,7 @@ Rows are always counted in the app's order, whatever the table is sorted by.
 | `widgets` | Every row: sliders (log, stepped, strict, limits, `=expressions`), number chips, switches, segmented controls, dropdowns, buttons, text boxes, captions and help. Tab through it; the Enabled switch turns the small segments and the round buttons off. |
 | `icons` | Every `Glyph`, and an icon set of the app's own declared with `stroke_icons!`. |
 | `settings` | `InterfaceSettingsPanel`, the scale keys, and the saved line read back (`GLASS_SETTINGS`). |
-| `app` | `GlassApp`: start the app and open its window in one call. `root()`: the root element of that window. |
+| `app` | `GlassApp`: start the app and open its window in one call. `root(cx)`: the root element of that window. |
 | `app_layout` | `Layout`: the window tiled the way the app says, as rows and columns of glass `Section`s, nested as needed, each a fixed size or a share of what is left, with dividers the user drags. |
 | `toolbar` | The toolbar over a small 3D scene in a `Viewport`: modes, tools with shortcuts, orbit, pan, zoom and fit, a cube that plays on a `RunLoop`, toggles, at the top or the bottom. |
 | `simulation` | A wave on a membrane in a `Viewport`, run by `run::drive`: Play, Pause and Step, a speed switch, view tools and Fit. |
@@ -428,9 +451,9 @@ A ring in the accent color marks the control the keyboard is on. It shows only w
 use gpui_glass::focus::Pressable;
 
 SliderRow::new("gain", "Gain", gain, spec).disabled(!linked);
-chip_button("apply", "Apply", apply).disabled(!dirty);
+chip_button("apply", "Apply", apply, cx).disabled(!dirty);
 // an element of the app's own joins the tab order the same way
-div().id("own").on_click(on_click).key_stop();
+div().id("own").on_click(on_click).key_stop(cx);
 ```
 
 State changes ease over `theme::EASE_S`: the chosen fill of a `Segmented` and of the toolbar's tool in use fade across, and a slider's halo grows under the pointer. `motion::eased` gives an app the same for its own states, and everything lands at once when gpui is told to reduce motion (`App::set_reduce_motion`).

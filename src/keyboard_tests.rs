@@ -97,9 +97,11 @@ impl Render for Buttons {
             .child(
                 div()
                     .flex()
-                    .child(chip_button("go", "Go", press("go", cx)).debug_selector(|| "go".into()))
                     .child(
-                        chip_button("off", "Off", press("off", cx))
+                        chip_button("go", "Go", press("go", cx), cx).debug_selector(|| "go".into()),
+                    )
+                    .child(
+                        chip_button("off", "Off", press("off", cx), cx)
                             .debug_selector(|| "off".into())
                             .disabled(true),
                     )
@@ -110,11 +112,12 @@ impl Render for Buttons {
                             34.0,
                             ButtonLook::Chip,
                             press("round", cx),
+                            cx,
                         )
                         .debug_selector(|| "round".into()),
                     )
                     .child(
-                        chip_button("apply", "Apply", press("apply", cx))
+                        chip_button("apply", "Apply", press("apply", cx), cx)
                             .debug_selector(|| "apply".into())
                             .disabled(self.applied),
                     )
