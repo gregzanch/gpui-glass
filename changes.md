@@ -2,6 +2,11 @@
 
 Version 0.1.0. Newest first.
 
+- [x] Units as a type: `units` module. A `Unit` writes a field's value with its unit and reads typed text back, with SI prefixes: "12 cm" typed into a millimeter field is 120 (it used to read as 12), and a unit the field does not know is refused. `SliderSpec::with_unit` / `.unit`, `NumberField::with_unit` / `.unit`; ready units (`METER`, `SECOND`, `HERTZ`, `PASCAL`, `DEGREE`, `PERCENT` and more) and `Unit::new` / `Unit::si` for an app's own.
+  - Decisions: the model's unit, the shown prefix (fixed or picked from the value with `auto`) and the precision are separate; a number typed alone is in the unit on show; a field opens for typing with its unit ("12.5 mm"); a prefix typed alone ("4.7k") is read only with `.shorthand()`; one-letter symbols match by case ("m" is not "M"), longer ones do not ("khz"). Fields without a `Unit` are unchanged, and `parse_number` / `parse_si_meters` stay.
+  - Not done: units with an offset (°C, °F), compound units worked out from their parts ("m/s" is one symbol), showing the refusal's reason under a chip (the box stays open, as for any text that will not parse).
+  - Verified: unit tests for parsing, writing and the round trip, headless window tests that type into a slider and a chip, and `examples/widgets.rs` driven by hand under a virtual display (Linux).
+
 - [x] A layout component that makes an app-like window simple to set up: `app_layout` module. `Layout::row` / `Layout::column` hold `Section`s (glass cards with a title, or `plain`) and nested layouts; each is `size(points)` or `flex(weight)` with `min` / `max`; the gaps are dividers that drag, double click to reset. Also `app::GlassApp`, which starts the app and opens its window in one call, and `app::root`.
   - Decisions: named `app_layout` because `layout` is the floating `PanelLayout`; the layout fills the window unless given a `frame`; dragged sizes are kept per layout while it is drawn.
   - Not done: saving the dragged sizes (no `to_pref` yet), collapsing a section.
