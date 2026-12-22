@@ -1,5 +1,6 @@
 //! What the examples share: opening the window, a picture to put behind
-//! the glass, and the screenshot hook.
+//! the glass, the screenshot hook, and ([`panels`]) the plumbing between a
+//! panel layout and the panels that draw it.
 //!
 //! With the `test-support` feature, `GLASS_SCREENSHOT=<file.png>` makes an
 //! example save a picture of its window after a few frames and quit, for a
@@ -12,6 +13,8 @@
 
 // each example uses its own part of this module
 #![allow(dead_code)]
+
+pub mod panels;
 
 use std::sync::Arc;
 use std::time::Duration;

@@ -48,7 +48,8 @@
 //!     });
 //! ```
 //!
-//! `examples/gallery.rs` is a small app built this way.
+//! `examples/minimal.rs` is the least of it and `examples/gallery.rs` a
+//! small app built this way; the README lists the rest.
 
 pub mod color_picker;
 pub mod frost;

@@ -13,9 +13,11 @@ It started as the `ui` module of beluga's app (`crates/fdtd-ui`), which now uses
 | `layout` | `PanelLayout<P>`: where the panels sit and the gestures that change it: move, merge into tabs, split, tear a tab out, resize, pin in place, pin a pane to something. Saved to and read from one line of text. You describe your panes with the `Pane` trait. |
 | `frost` | The frosted backdrop. gpui cannot blur what is under an element, so the view behind the panels offers its picture each frame (`frost::offer`) and the panels paint a blurred copy, made on a worker thread. |
 | `widgets` | The rows panels are built from: `SliderRow` (drag, click to type a value or an `=expression`, linear or log), `NumberField` (scrubs), `switch_row`, `Segmented`, `text_row`, `text_area_row`, `dropdown`, `choice_row`, `icon_button`, `chip_button`, captions and notes. |
+| `toolbar` | `Toolbar`: a slim one-row frosted bar that floats at the top or bottom of the window, for the app's modes, tools (`ToolButton`, with a tooltip and shortcut) and view controls. |
+| `settings` | `InterfaceSettings`: the interface's scale, colors, glass opacity and blur as one value, kept live in a gpui global and saved as one line of text; Cmd/Ctrl `+`, `-`, `0` for the scale; `InterfaceSettingsPanel`, the rows that edit it. |
 | `color_picker` | `color_swatch`: a swatch that opens a picker (hex, hue, saturation, lightness, ready colors). |
 | `help` | `Help` and `.help(..)`: a tooltip that explains a property and, once `set_docs_base` is called, ends in a `?` button that opens the property's page of your user guide. |
-| `icons` | `Glyph` (29 stroke icons), `stroke_icons!` to declare your own set, and `Assets`, the asset source that serves them. |
+| `icons` | `Glyph` (39 stroke icons), `stroke_icons!` to declare your own set, and `Assets`, the asset source that serves them. |
 | `hide`, `rest`, `pointer` | Hold-to-hide for the interface, resting a window that shows a still picture, and hiding the pointer while a number is scrubbed (macOS). |
 
 ## Using it from another project
@@ -86,10 +88,73 @@ let layout = PanelLayout::<MyPane>::default();
 let saved = layout.to_pref(); // one line, for your settings file
 ```
 
-`examples/gallery.rs` is a whole small app built this way: three panels over a picture, with sliders, a number field, a switch, segmented controls, a color swatch, help tooltips and a theme switch.
+### Interface settings
+
+`settings::init` makes the look the user's to change: it keeps an `InterfaceSettings` in a gpui global, draws every window with it and binds Cmd (Ctrl off macOS) with `+`, `-` and `0` to the interface scale. `InterfaceSettingsPanel` is the rows that edit it; put it in a panel's body.
+
+```rust
+use gpui_glass::settings::{self, InterfaceSettings, InterfaceSettingsPanel};
+
+// at startup, with the line saved last time (if any)
+let saved = InterfaceSettings::from_pref(&line).unwrap_or_default();
+settings::init(cx, saved);
+// every change lands here: write the line to your settings file
+cx.observe_global::<InterfaceSettings>(|cx| save(settings::get(cx).to_pref())).detach();
+
+// in a panel's body
+InterfaceSettingsPanel::new("interface")
+```
+
+`settings::change(cx, |s| ..)` changes them from your own code, and the `ZoomIn`, `ZoomOut` and `ZoomReset` actions can go in a View menu.
+
+### Toolbar
+
+`Toolbar` holds what it is given, in order, and reports presses; it keeps no state.
+
+```rust
+use gpui_glass::toolbar::{ToolButton, Toolbar, ToolbarEdge};
+
+Toolbar::new("toolbar")
+    .edge(ToolbarEdge::Bottom)
+    .modes("mode", mode, &[(Mode::Model, "Model"), (Mode::Render, "Render")], on_mode)
+    .divider()
+    .tool(
+        ToolButton::new("select", Glyph::Pointer)
+            .label("Select")
+            .shortcut("V")
+            .selected(tool == Tool::Select)
+            .on_click(choose_select),
+    )
+    .readout("100%")
+    // a bar at the bottom: the layout keeps its panels clear of it
+    .on_bounds(move |bounds, cx| layout.update(cx, |l, _| l.set_dock(bounds)))
+```
+
+The bar shows a tool's shortcut in its tooltip; `toolbar::tool_for_key` looks a pressed key up, and the app decides when a bare key counts (not while a text box has the keyboard).
+
+## Examples
+
+| Example | What it shows |
+| --- | --- |
+| `minimal` | The least an app needs: one glass panel, placed by hand, with two rows. |
+| `gallery` | A whole small app: three movable panels over a picture, with sliders, a number field, a switch, segmented controls, a color swatch, help tooltips and a theme switch. |
+| `widgets` | Every row: sliders (log, stepped, strict, limits, `=expressions`), number chips, switches, segmented controls, dropdowns, buttons, text boxes, captions and help. |
+| `icons` | Every `Glyph`, and an icon set of the app's own declared with `stroke_icons!`. |
+| `settings` | `InterfaceSettingsPanel`, the scale keys, and the saved line read back (`GLASS_SETTINGS`). |
+| `toolbar` | The toolbar over a small 3D scene: modes, tools with shortcuts, orbit, pan, zoom and fit, toggles, at the top or the bottom. |
+| `frost` | Frosted glass following a moving picture, and hold-to-hide (`\` and Shift+`\`). |
+| `workspace` | The pieces together: movable panels, a toolbar docked at the bottom (`set_dock`), panes shown and hidden from the bar, and the interface settings. |
 
 ```bash
-cargo run -p gpui-glass --example gallery
+cargo run --example gallery
+```
+
+`examples/common` holds what they share: opening the window, the picture behind the glass, and (`panels.rs`) the wiring between a `PanelLayout` and the `GlassPanel`s that draw it, which an app writes once for its own pane type.
+
+With the `test-support` feature, `GLASS_SCREENSHOT=<file.png>` makes any example save a picture of its window and quit, without taking the keyboard from the window in front:
+
+```bash
+GLASS_SCREENSHOT=shot.png cargo run --features test-support --example toolbar
 ```
 
 ## What stays with your app
@@ -99,13 +164,14 @@ cargo run -p gpui-glass --example gallery
 - **The picture behind the panels.** Offer it to `frost::offer` from the view that draws it.
 - **Your user guide's address** (`help::set_docs_base`). Without one, help tooltips show their text and no `?` button.
 - **Expressions.** `SliderRow::expression` and `NumberField` take a parser callback; the crate has no expression language of its own.
-- **Saving.** `PanelLayout::to_pref` and `theme::UiColors` give you values to store; where they are stored is yours.
+- **Saving.** `PanelLayout::to_pref` and `InterfaceSettings::to_pref` each give you one line of text to store; where it is stored is yours.
+- **Shortcuts for tools.** The toolbar shows them; your root view decides when a bare key picks a tool.
 
 ## Tests
 
 ```bash
 cargo test -p gpui-glass                           # models, tokens, icons, layout
-cargo test -p gpui-glass --features test-support   # also the widgets, in gpui's headless windows
+cargo test -p gpui-glass --features test-support   # also the widgets, the toolbar and the settings, in gpui's headless windows
 ```
 
 `test-support` turns on gpui-kit's feature of the same name. An app that tests its own views in headless windows turns it on the same way.
