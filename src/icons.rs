@@ -162,6 +162,22 @@ stroke_icons! {
         Scale = "scale" =>
             r#"<rect x="4" y="10" width="10" height="10" rx="1"/><path d="M13 4H20V11M20 4L12.5 11.5"/>"#,
         Search = "search" => r#"<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15L20.5 20.5"/>"#,
+        ZoomIn = "zoom-in" =>
+            r#"<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15L20.5 20.5M10.5 8V13M8 10.5H13"/>"#,
+        Hand = "hand" =>
+            r#"<path d="M8 13V6.5A1.5 1.5 0 0 1 11 6.5V11M11 11V4.5A1.5 1.5 0 0 1 14 4.5V11M14 11V6A1.5 1.5 0 0 1 17 6V14A6 6 0 0 1 11 20H10.5A5 5 0 0 1 6.3 17.7L4.1 13.6A1.4 1.4 0 0 1 6.4 12L8 14"/>"#,
+        Orbit = "orbit" =>
+            r#"<circle cx="12" cy="12" r="3.5"/><ellipse cx="12" cy="12" rx="10" ry="4.2" transform="rotate(-25 12 12)"/>"#,
+        Frame = "frame" =>
+            r#"<path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4H18.5A1.5 1.5 0 0 1 20 5.5V9M20 15V18.5A1.5 1.5 0 0 1 18.5 20H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15"/>"#,
+        Pen = "pen" => r#"<path d="M4 20L5 15.5L16 4.5L19.5 8L8.5 19Z M13.5 7L17 10.5"/>"#,
+        Type = "type" => r#"<path d="M5 7V5H19V7M12 5V19M9 19H15"/>"#,
+        Comment = "comment" => r#"<path d="M4 5H20V16H11L7 20V16H4Z"/>"#,
+        Layers = "layers" => r#"<path d="M12 4L21 9L12 14L3 9Z M3 14L12 19L21 14"/>"#,
+        DockTop = "dock-top" =>
+            r#"<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M8 8.5H16"/>"#,
+        DockBottom = "dock-bottom" =>
+            r#"<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M8 15.5H16"/>"#,
         Help = "help" =>
             r#"<circle cx="12" cy="12" r="9"/><path d="M9.3 9.4A2.75 2.75 0 0 1 14.7 10.1C14.7 11.9 12 12.3 12 14.1M12 17.2V17.25"/>"#,
     }
