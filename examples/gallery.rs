@@ -23,6 +23,7 @@ mod common;
 
 use std::sync::Arc;
 
+use gpui_glass::bind::Bind;
 use gpui_glass::color_picker::color_swatch;
 use gpui_glass::glass::PanelLayout;
 use gpui_glass::help::Help;
@@ -142,136 +143,94 @@ impl Gallery {
 
     /// The body of `pane`.
     fn body(&self, pane: DemoPane, cx: &mut Context<Self>) -> Div {
-        let this = cx.entity();
-        // a handler that changes the example's state and redraws
-        let set = move |f: fn(&mut Gallery, f64)| {
-            let this = this.clone();
-            move |v: f64, cx: &mut App| {
-                this.update(cx, |g, cx| {
-                    f(g, v);
-                    cx.notify();
-                })
-            }
-        };
         let column = div().flex().flex_col().gap(px(6.0));
         match pane {
-            DemoPane::Controls => {
-                let (level, rate, offset) = (
-                    set(|g, v| g.level = v),
-                    set(|g, v| g.rate = v),
-                    set(|g, v| g.offset = v),
-                );
-                let (run, shape) = (cx.entity(), cx.entity());
-                column
-                    .child(widgets::eyebrow("Signal", cx))
-                    .child(
-                        SliderRow::new(
-                            "level",
-                            "Level",
-                            self.level,
-                            SliderSpec::new(0.0, 1.0, |v| format!("{:.0}%", v * 100.0))
-                                .with_default(0.6)
-                                .strict(),
-                        )
-                        .help(LEVEL_HELP)
-                        .on_change(move |e, _, cx| level(e.value, cx)),
+            DemoPane::Controls => column
+                .child(widgets::eyebrow("Signal", cx))
+                .child(
+                    SliderRow::new(
+                        "level",
+                        "Level",
+                        self.level,
+                        SliderSpec::new(0.0, 1.0, |v| format!("{:.0}%", v * 100.0))
+                            .with_default(0.6)
+                            .strict(),
                     )
-                    .child(
-                        SliderRow::new(
-                            "rate",
-                            "Rate",
-                            self.rate,
-                            SliderSpec::new(1.0, 10_000.0, |v| format!("{v:.0} Hz"))
-                                .log()
-                                .with_default(440.0),
-                        )
-                        .help(RATE_HELP)
-                        .on_change(move |e, _, cx| rate(e.value, cx)),
+                    .help(LEVEL_HELP)
+                    .on_change(cx.bind_value(|g, v| g.level = v)),
+                )
+                .child(
+                    SliderRow::new(
+                        "rate",
+                        "Rate",
+                        self.rate,
+                        SliderSpec::new(1.0, 10_000.0, |v| format!("{v:.0} Hz"))
+                            .log()
+                            .with_default(440.0),
                     )
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .justify_between()
-                            .h(px(30.0))
-                            .child(widgets::field_label("Offset", cx))
-                            .child(
-                                div().w(px(120.0)).child(
-                                    NumberField::new("offset", "Δ", self.offset, |v| {
-                                        format!("{v:.1} mm")
-                                    })
-                                    .step(0.5)
-                                    .on_change(move |e, _, cx| offset(e.value, cx)),
-                                ),
+                    .help(RATE_HELP)
+                    .on_change(cx.bind_value(|g, v| g.rate = v)),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .h(px(30.0))
+                        .child(widgets::field_label("Offset", cx))
+                        .child(
+                            div().w(px(120.0)).child(
+                                NumberField::new("offset", "Δ", self.offset, |v| {
+                                    format!("{v:.1} mm")
+                                })
+                                .step(0.5)
+                                .on_change(cx.bind_value(|g, v| g.offset = v)),
                             ),
-                    )
-                    .child(widgets::hairline(cx))
-                    .child(widgets::switch_row(
-                        "running",
-                        "Running",
-                        self.running,
-                        move |on, _, cx| {
-                            run.update(cx, |g, cx| {
-                                g.running = on;
-                                cx.notify();
-                            })
-                        },
-                        cx,
-                    ))
-                    .child(
-                        Segmented::new(
-                            "shape",
-                            self.shape,
-                            &[
-                                (Shape::Sine, "Sine"),
-                                (Shape::Pulse, "Pulse"),
-                                (Shape::Sweep, "Sweep"),
-                            ],
-                        )
-                        .on_change(move |v, _, cx| {
-                            shape.update(cx, |g, cx| {
-                                g.shape = v;
-                                cx.notify();
-                            })
-                        }),
-                    )
-                    .child(widgets::caption(
-                        format!(
-                            "{:?} at {:.0} Hz, {:.0}% level, {}",
-                            self.shape,
-                            self.rate,
-                            self.level * 100.0,
-                            if self.running { "running" } else { "paused" }
                         ),
-                        cx,
-                    ))
-            }
+                )
+                .child(widgets::hairline(cx))
+                .child(widgets::switch_row(
+                    "running",
+                    "Running",
+                    self.running,
+                    cx.bind(|g, on| g.running = on),
+                    cx,
+                ))
+                .child(
+                    Segmented::new(
+                        "shape",
+                        self.shape,
+                        &[
+                            (Shape::Sine, "Sine"),
+                            (Shape::Pulse, "Pulse"),
+                            (Shape::Sweep, "Sweep"),
+                        ],
+                    )
+                    .on_change(cx.bind(|g, v| g.shape = v)),
+                )
+                .child(widgets::caption(
+                    format!(
+                        "{:?} at {:.0} Hz, {:.0}% level, {}",
+                        self.shape,
+                        self.rate,
+                        self.level * 100.0,
+                        if self.running { "running" } else { "paused" }
+                    ),
+                    cx,
+                )),
             DemoPane::Look => {
                 let tokens = theme::tokens(cx);
                 let themes = ThemePreset::ALL.map(|t| (t, t.name()));
-                let (pick, accent) = (cx.entity(), cx.entity());
                 column
                     .child(widgets::eyebrow("Theme", cx))
                     .child(
-                        Segmented::new("theme", self.theme, &themes[..3]).on_change({
-                            let pick = pick.clone();
-                            move |v, _, cx| {
-                                pick.update(cx, |g, cx| {
-                                    g.set_theme(v, cx);
-                                    cx.notify();
-                                })
-                            }
-                        }),
+                        // `bind_with`: the change also needs the app
+                        Segmented::new("theme", self.theme, &themes[..3])
+                            .on_change(cx.bind_with(|g, v, _, cx| g.set_theme(v, cx))),
                     )
                     .child(
-                        Segmented::new("theme-more", self.theme, &themes[3..]).on_change(
-                            move |v, _, cx| {
-                                pick.update(cx, |g, cx| {
-                                    g.set_theme(v, cx);
-                                    cx.notify();
-                                })
-                            },
-                        ),
+                        Segmented::new("theme-more", self.theme, &themes[3..])
+                            .on_change(cx.bind_with(|g, v, _, cx| g.set_theme(v, cx))),
                     )
                     .child(
                         div()
@@ -280,15 +239,16 @@ impl Gallery {
                             .justify_between()
                             .h(px(34.0))
                             .child(widgets::field_label("Accent", cx))
-                            .child(color_swatch("accent", self.accent, move |rgb, _, cx| {
-                                accent.update(cx, |g, cx| {
+                            .child(color_swatch(
+                                "accent",
+                                self.accent,
+                                cx.bind_with(|g, rgb: [u8; 3], _, cx| {
                                     g.accent = rgb;
                                     theme::update(cx, |t| {
                                         t.accent = theme::rgb8(rgb[0], rgb[1], rgb[2])
                                     });
-                                    cx.notify();
-                                })
-                            })),
+                                }),
+                            )),
                     )
                     .child(widgets::hairline(cx))
                     .child(widgets::eyebrow("Glass", cx))
@@ -301,6 +261,7 @@ impl Gallery {
                                 .with_default(theme::DEFAULT_GLASS_OPACITY as f64)
                                 .strict(),
                         )
+                        // the value lives in the theme, which redraws the window
                         .on_change(|e, _, cx| {
                             theme::update(cx, |t| t.glass_opacity = e.value as f32)
                         }),

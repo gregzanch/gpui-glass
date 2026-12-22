@@ -14,6 +14,7 @@ mod common;
 
 use std::fmt::Debug;
 
+use gpui_glass::bind::Bind;
 use gpui_glass::glass::GlassPanel;
 use gpui_glass::icons::{self, Assets, Glyph, IconSet};
 use gpui_glass::theme::{self, pal, pt};
@@ -71,7 +72,6 @@ impl IconsDemo {
             .map(|&icon| {
                 let picked = Picked::of(icon);
                 let chosen = picked.path == self.picked.path;
-                let pick = cx.entity();
                 div()
                     .w(px(CELL))
                     .flex()
@@ -89,12 +89,7 @@ impl IconsDemo {
                         },
                         {
                             let picked = picked.clone();
-                            move |_, cx| {
-                                pick.update(cx, |demo, cx| {
-                                    demo.picked = picked.clone();
-                                    cx.notify();
-                                })
-                            }
+                            cx.press(move |demo| demo.picked = picked.clone())
                         },
                         cx,
                     ))
