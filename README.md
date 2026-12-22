@@ -11,6 +11,7 @@ It started as the `ui` module of beluga's app (`crates/fdtd-ui`), which now uses
 | `theme` | Design tokens (colors, radii, type sizes), the live palette (`pal()`), the accent, glass opacity and blur, interface scale, five color themes, and the bundled Geist fonts (`install`). |
 | `glass` | `glass()` and `frosted_glass()` containers, and `GlassPanel`: a floating panel with a header, tabs, pin, minimize and close, a scrolling body, a split lower section and resize grips. |
 | `layout` | `PanelLayout<P>`: where the panels sit and the gestures that change it: move, merge into tabs, split, tear a tab out, resize, pin in place, pin a pane to something. Saved to and read from one line of text. You describe your panes with the `Pane` trait. |
+| `panels` | `Panels`: draws a `PanelLayout`'s panels and connects every gesture on them to it, in one call. You say what each pane holds; a pane can add a caption, header buttons and a close button (`PaneContent`). The steps it takes (`arrange`, `Drawn`, `drags`) are there for an app that needs to do them itself. |
 | `frost` | The frosted backdrop. gpui cannot blur what is under an element, so the view behind the panels offers its picture each frame (`frost::offer`) and the panels paint a blurred copy, made on a worker thread. |
 | `widgets` | The rows panels are built from: `SliderRow` (drag, click to type a value or an `=expression`, linear or log), `NumberField` (scrubs), `switch_row`, `Segmented`, `text_row`, `text_area_row`, `dropdown`, `choice_row`, `icon_button`, `chip_button`, captions and notes. |
 | `bind` | `Bind`: the handler a row wants, from the one line that stores its value: `cx.bind(\|view, on\| view.enabled = on)`, `cx.bind_value(..)` for sliders and number chips, `cx.press(..)` for buttons. |
@@ -136,6 +137,31 @@ impl Pane for MyPane {
 let layout = PanelLayout::<MyPane>::default();
 let saved = layout.to_pref(); // one line, for your settings file
 ```
+
+Drawing them is one call in the root view's `render`. Name the panes (`Titled`), keep the layout in an entity, and say what each pane holds:
+
+```rust
+use gpui_glass::panels::{Panels, Titled};
+
+impl Titled for MyPane {
+    fn title(self) -> &'static str {
+        match self {
+            MyPane::Files => "Files",
+            MyPane::Details => "Details",
+        }
+    }
+}
+
+// in `render`, with `self.layout: Entity<PanelLayout<MyPane>>`
+app::root()
+    .child(scene)
+    .child(Panels::new(&self.layout).show(window, cx, |pane, cx| match pane {
+        MyPane::Files => self.files(cx),
+        MyPane::Details => self.details(cx),
+    }))
+```
+
+`show` asks only for the panes showing this frame. Return a `PaneContent` in place of a plain element to give a pane a caption, header buttons or a close button; `.visible(&panes)` is for panes that come and go, and `Panels::titled` for names that change.
 
 ### Binding values
 
@@ -307,7 +333,7 @@ The steps run on the app's thread between frames, at most `Clock::max_steps` a f
 cargo run --example gallery
 ```
 
-`examples/common` holds what they share: opening the window, the picture behind the glass, and (`panels.rs`) the wiring between a `PanelLayout` and the `GlassPanel`s that draw it, which an app writes once for its own pane type.
+`examples/common` holds what they share: opening the window and the picture behind the glass.
 
 With the `test-support` feature, `GLASS_SCREENSHOT=<file.png>` makes any example save a picture of its window and quit, without taking the keyboard from the window in front:
 
