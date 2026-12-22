@@ -25,3 +25,8 @@ required-features = ["test-support"]
 [[test]]
 name = "plot"
 required-features = ["test-support"]
+
+# the table, the tree and the small controls driven the same way
+[[test]]
+name = "data"
+required-features = ["test-support"]

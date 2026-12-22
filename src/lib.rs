@@ -61,6 +61,7 @@
 pub mod app;
 pub mod app_layout;
 pub mod color_picker;
+pub mod controls;
 pub mod frost;
 pub mod glass;
 pub mod help;
@@ -71,8 +72,10 @@ pub mod plot;
 pub mod pointer;
 pub mod rest;
 pub mod settings;
+pub mod table;
 pub mod theme;
 pub mod toolbar;
+pub mod tree;
 pub mod widgets;
 
 // gpui test windows need its test-support
