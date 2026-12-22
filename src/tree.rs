@@ -352,7 +352,7 @@ impl RenderOnce for Tree {
         let (icon_of, detail_of, trailing_of) = (self.icon, self.detail, self.trailing);
         let list = BaseTree::new(&state)
             .item(move |ix, entry, row, window, cx| {
-                let p = pal();
+                let p = pal(cx);
                 let item = entry.item();
                 let off = entry.is_disabled();
                 let lead = if entry.is_folder() {
@@ -377,9 +377,9 @@ impl RenderOnce for Tree {
                     .pl(px(6.0 + INDENT * entry.depth() as f32))
                     .pr(px(8.0))
                     .rounded(px(7.0))
-                    .text_size(pt(theme::TEXT_BODY))
+                    .text_size(pt(theme::TEXT_BODY, cx))
                     .text_color(if off { p.faint } else { p.ink })
-                    .when(row.is_selected(), |d| d.bg(fade(theme::accent(), 0.22)))
+                    .when(row.is_selected(), |d| d.bg(fade(theme::accent(cx), 0.22)))
                     .when(!row.is_selected() && !off, |d| {
                         d.cursor_pointer().hover(|s| s.bg(p.chip))
                     })
@@ -410,7 +410,7 @@ impl RenderOnce for Tree {
                         d.child(
                             div()
                                 .flex_none()
-                                .text_size(pt(theme::TEXT_SMALL))
+                                .text_size(pt(theme::TEXT_SMALL, cx))
                                 .font_family(theme::FONT_MONO)
                                 .text_color(p.muted)
                                 .child(text),

@@ -13,7 +13,7 @@
 //!         let controls = div()
 //!             .flex()
 //!             .flex_col()
-//!             .gap(pt(6.0))
+//!             .gap(pt(6.0, cx))
 //!             .child(
 //!                 SliderRow::new(
 //!                     "gain",
@@ -28,8 +28,9 @@
 //!                 "Muted",
 //!                 self.muted,
 //!                 cx.bind(|main, on| main.muted = on),
+//!                 cx,
 //!             ));
-//!         app::root().child(
+//!         app::root(cx).child(
 //!             Layout::row("app")
 //!                 .child(Section::new("controls").title("Controls").size(280.0).content(controls))
 //!                 .child(Section::new("scene").plain()),
@@ -58,11 +59,11 @@
 //!   types they take.
 //! - **The traits that add methods**: [`Bind`] (`cx.bind(..)`,
 //!   `cx.bind_value(..)`, `cx.press(..)`), [`Pressable`]
-//!   (`.key_stop()`, `.disabled(..)`) and [`HelpExt`] (`.help(..)`).
+//!   (`.key_stop(cx)`, `.disabled(..)`) and [`HelpExt`] (`.help(..)`).
 //! - **The live look**: [`pal`], [`accent`] and [`pt`]; and [`Unit`] for
 //!   values with units.
 //! - **Seven modules, as namespaces** for their plain functions:
-//!   [`app`] (`app::root()`), [`widgets`] (`widgets::switch_row(..)`,
+//!   [`app`] (`app::root(cx)`), [`widgets`] (`widgets::switch_row(..)`,
 //!   `widgets::caption(..)`), [`controls`] (`controls::checkbox_row(..)`),
 //!   [`theme`] (the tokens), [`settings`] (`settings::init(..)`),
 //!   [`frost`] (`frost::offer(..)`) and [`run`] (`run::drive(..)`,

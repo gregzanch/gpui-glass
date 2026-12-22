@@ -203,11 +203,11 @@ pub fn offer(
     picture: Option<Picture<'_>>,
     at: Bounds<Pixels>,
 ) -> bool {
+    let radius = theme::tokens(cx).blur_radius;
     let frost = cx.default_global::<Frost>();
     for old in std::mem::take(&mut frost.retired) {
         let _ = window.drop_image(old);
     }
-    let radius = theme::tokens().blur_radius;
     let wanted = frost
         .wanted
         .is_some_and(|t| t.elapsed() < Duration::from_millis(500));

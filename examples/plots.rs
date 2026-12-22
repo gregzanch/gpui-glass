@@ -174,12 +174,12 @@ impl Bench {
 
     fn inspector(&self, cx: &mut Context<Self>) -> Div {
         let [lo, hi] = corners(self.f0, self.q);
-        let p = pal();
+        let p = pal(cx);
         div()
             .flex()
             .flex_col()
             .gap(px(6.0))
-            .child(widgets::eyebrow("Band-pass"))
+            .child(widgets::eyebrow("Band-pass", cx))
             .child(
                 SliderRow::new(
                     "f0",
@@ -202,30 +202,37 @@ impl Bench {
                 )
                 .on_change(cx.bind_value(|bench, v| bench.q = v)),
             )
-            .child(widgets::note(format!(
-                "3 dB down at {lo:.0} Hz and {hi:.0} Hz, {:.0} Hz apart.",
-                hi - lo
-            )))
-            .child(widgets::hairline())
-            .child(widgets::eyebrow("Saved line"))
+            .child(widgets::note(
+                format!(
+                    "3 dB down at {lo:.0} Hz and {hi:.0} Hz, {:.0} Hz apart.",
+                    hi - lo
+                ),
+                cx,
+            ))
+            .child(widgets::hairline(cx))
+            .child(widgets::eyebrow("Saved line", cx))
             .child(
                 div()
                     .font_family(theme::FONT_MONO)
-                    .text_size(pt(theme::TEXT_CAPTION))
+                    .text_size(pt(theme::TEXT_CAPTION, cx))
                     .text_color(p.ink_2)
                     .child(self.response.read(cx).to_pref()),
             )
-            .child(widgets::hairline())
+            .child(widgets::hairline(cx))
             .child(widgets::note(
                 "Wheel to zoom, drag to pan, double click to fit. Over an axis the \
                  wheel zooms that axis and Shift + wheel pans it. Right click a \
                  trace, an axis or the plot for more.",
+                cx,
             ))
-            .child(widgets::note(format!(
-                "The recording is {:.2} million samples a channel; the click at \
+            .child(widgets::note(
+                format!(
+                    "The recording is {:.2} million samples a channel; the click at \
                  12.345 s is one sample.",
-                self.left.len() as f64 / 1e6
-            )))
+                    self.left.len() as f64 / 1e6
+                ),
+                cx,
+            ))
     }
 }
 
@@ -255,7 +262,7 @@ impl Render for Bench {
                     .size(280.0)
                     .content(self.inspector(cx)),
             );
-        app::root()
+        app::root(cx)
             .child(common::scene(self.picture.clone(), common::PICTURE))
             .child(layout)
     }

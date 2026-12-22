@@ -152,6 +152,7 @@ pub(crate) fn shape(
     color: Rgba,
     size: f32,
     window: &mut Window,
+    cx: &App,
 ) -> ShapedLine {
     let text: SharedString = text.into();
     let mut font = window.text_style().font();
@@ -166,16 +167,16 @@ pub(crate) fn shape(
     };
     window
         .text_system()
-        .shape_line(text, pt(size), &[run], None)
+        .shape_line(text, pt(size, cx), &[run], None)
 }
 
 /// The height of a line of text `size` points tall.
-pub(crate) fn line_height(size: f32) -> Pixels {
-    pt(size) * 1.3
+pub(crate) fn line_height(size: f32, cx: &App) -> Pixels {
+    pt(size, cx) * 1.3
 }
 
 fn draw(line: &ShapedLine, at: Point<Pixels>, size: f32, window: &mut Window, cx: &mut App) {
-    let _ = line.paint(at, line_height(size), TextAlign::Left, None, window, cx);
+    let _ = line.paint(at, line_height(size, cx), TextAlign::Left, None, window, cx);
 }
 
 /// A 1 px line from `a` to `b`, which share an x or a y.
@@ -290,20 +291,26 @@ impl Frame {
         bounds: Bounds<Pixels>,
         y_ticks: &[Tick],
         window: &mut Window,
+        cx: &App,
     ) -> (PlotMap, Vec<(f64, ShapedLine)>) {
         let size = self.style.text_size;
-        let inks = Inks::of(&self.style, &pal());
+        let inks = Inks::of(&self.style, &pal(cx));
         let y_labels: Vec<(f64, ShapedLine)> = y_ticks
             .iter()
             .filter(|t| t.major)
-            .map(|t| (t.at, shape(self.tick_label(1, t), inks.text, size, window)))
+            .map(|t| {
+                (
+                    t.at,
+                    shape(self.tick_label(1, t), inks.text, size, window, cx),
+                )
+            })
             .collect();
         let gutter = y_labels
             .iter()
             .map(|(_, line)| line.width())
             .fold(px(18.0), Pixels::max)
             + px(10.0);
-        let line_h = line_height(size);
+        let line_h = line_height(size, cx);
         let top = bounds.top() + line_h * 0.5;
         let well = Bounds::from_corners(
             point(bounds.left() + gutter, top),
@@ -329,15 +336,15 @@ impl Frame {
         window: &mut Window,
         cx: &mut App,
     ) -> (PlotMap, Grips) {
-        let p = pal();
+        let p = pal(cx);
         let style = self.style;
         let size = style.text_size;
         let inks = Inks::of(&style, &p);
         let x_ticks = ticks(self.scales[0], self.spans[0], style.x_ticks, style.steps);
         let y_ticks = ticks(self.scales[1], self.spans[1], style.y_ticks, style.steps);
-        let (map, y_labels) = self.layout(bounds, &y_ticks, window);
+        let (map, y_labels) = self.layout(bounds, &y_ticks, window, cx);
         let well = map.well;
-        let line_h = line_height(size);
+        let line_h = line_height(size, cx);
 
         window.paint_quad(fill(well, inks.background).corner_radii(px(6.0)));
 
@@ -383,7 +390,7 @@ impl Frame {
         }
         let mut free_from = bounds.left();
         for t in x_ticks.iter().filter(|t| t.major) {
-            let line = shape(self.tick_label(0, t), inks.text, size, window);
+            let line = shape(self.tick_label(0, t), inks.text, size, window, cx);
             let left = (map.x(t.at) - line.width() * 0.5)
                 .min(bounds.right() - line.width())
                 .max(bounds.left());
@@ -402,7 +409,7 @@ impl Frame {
             }
         });
         if self.traces.iter().all(|t| t.series.is_empty()) {
-            let line = shape("No data", p.faint, size, window);
+            let line = shape("No data", p.faint, size, window, cx);
             let at = point(
                 well.center().x - line.width() * 0.5,
                 well.center().y - line_h * 0.5,
@@ -656,7 +663,7 @@ impl Frame {
         window: &mut Window,
         cx: &mut App,
     ) -> Option<Bounds<Pixels>> {
-        let p = pal();
+        let p = pal(cx);
         let well = map.well;
         let size = self.style.text_size;
         let axis = if l.vertical { 0 } else { 1 };
@@ -666,8 +673,14 @@ impl Frame {
         }
         let LineStyle { color, width, line } = l.style;
         let color = color.map_or(p.target_line, color_of);
-        let label = shape(l.label.clone(), color.opacity_at_least(0.85), size, window);
-        let line_h = line_height(size);
+        let label = shape(
+            l.label.clone(),
+            color.opacity_at_least(0.85),
+            size,
+            window,
+            cx,
+        );
+        let line_h = line_height(size, cx);
         let reach = px(4.0f32.max(width * 0.5 + 2.0));
         if l.vertical {
             let x = map.x(at);
@@ -725,11 +738,11 @@ impl Frame {
 
     /// The color a callout draws in: its trace's, if it has one that
     /// shows.
-    pub(crate) fn callout_color(&self, c: &Callout) -> Rgba {
+    pub(crate) fn callout_color(&self, c: &Callout, cx: &App) -> Rgba {
         c.trace
             .as_ref()
             .and_then(|name| self.traces.iter().find(|t| t.series.name == *name))
-            .map_or(pal().ink_2, |t| t.color)
+            .map_or(pal(cx).ink_2, |t| t.color)
     }
 
     /// A callout: its box, and the arrow from the box to its point.
@@ -742,19 +755,19 @@ impl Frame {
         window: &mut Window,
         cx: &mut App,
     ) -> Option<(Bounds<Pixels>, Bounds<Pixels>)> {
-        let p = pal();
+        let p = pal(cx);
         let size = self.style.text_size;
         let tip = map.point(c.at)?;
         if !map.well.contains(&tip) {
             return None;
         }
-        let color = self.callout_color(c);
+        let color = self.callout_color(c, cx);
         let text = if c.text.is_empty() { " " } else { &c.text };
         let lines: Vec<ShapedLine> = text
             .lines()
-            .map(|line| shape(line.to_string(), p.ink, size, window))
+            .map(|line| shape(line.to_string(), p.ink, size, window, cx))
             .collect();
-        let line_h = line_height(size);
+        let line_h = line_height(size, cx);
         let inner = size_of(&lines, line_h);
         let frame = callout_frame(tip, c.offset, inner, map.bounds);
 
@@ -808,7 +821,7 @@ impl Frame {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let p = pal();
+        let p = pal(cx);
         let well = map.well;
         let size = self.style.text_size;
         rule(
@@ -855,18 +868,19 @@ impl Frame {
             p.ink,
             size,
             window,
+            cx,
         );
         let lines: Vec<(Rgba, ShapedLine, ShapedLine)> = rows
             .into_iter()
             .map(|(color, name, value)| {
                 (
                     color,
-                    shape(name, p.ink_2, size, window),
-                    shape(value, p.ink, size, window),
+                    shape(name, p.ink_2, size, window, cx),
+                    shape(value, p.ink, size, window, cx),
                 )
             })
             .collect();
-        let line_h = line_height(size);
+        let line_h = line_height(size, cx);
         let (pad, swatch, gap) = (px(8.0), px(12.0), px(14.0));
         let names = lines
             .iter()

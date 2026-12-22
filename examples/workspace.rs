@@ -170,7 +170,7 @@ impl Workspace {
         let column = div().flex().flex_col().gap(px(6.0));
         match pane {
             WorkPane::Scene => column
-                .child(widgets::eyebrow("View"))
+                .child(widgets::eyebrow("View", cx))
                 .child(
                     Segmented::new(
                         "shading",
@@ -195,27 +195,29 @@ impl Workspace {
                 .child(widgets::note(
                     "Drag this panel by its header, drop it on another to tab \
                      them together, or drag a tab out.",
+                    cx,
                 )),
             WorkPane::Layout => {
                 let layout = self.layout.clone();
                 let line = |text: String| {
                     div()
                         .font_family(theme::FONT_MONO)
-                        .text_size(pt(theme::TEXT_CAPTION))
-                        .text_color(pal().ink_2)
+                        .text_size(pt(theme::TEXT_CAPTION, cx))
+                        .text_color(pal(cx).ink_2)
                         .child(text)
                 };
                 column
-                    .child(widgets::eyebrow("Saved layout"))
+                    .child(widgets::eyebrow("Saved layout", cx))
                     .child(line(self.layout.read(cx).to_pref()))
-                    .child(widgets::eyebrow("Saved interface"))
+                    .child(widgets::eyebrow("Saved interface", cx))
                     .child(line(settings::get(cx).to_pref()))
-                    .child(widgets::hairline())
+                    .child(widgets::hairline(cx))
                     .child(div().flex().justify_end().child(widgets::chip_button(
                         "reset-layout",
                         "Reset the layout",
                         // a row can edit a model other than its view
                         layout.press(|l| *l = PanelLayout::default()),
+                        cx,
                     )))
             }
             // the short form: a theme choice in place of the seven colors
@@ -243,6 +245,7 @@ impl Workspace {
                             30.0,
                             ButtonLook::Chip,
                             cx.press(|w| w.frame = 0.0),
+                            cx,
                         ))
                         .child(widgets::icon_button(
                             "step",
@@ -250,9 +253,11 @@ impl Workspace {
                             30.0,
                             ButtonLook::Chip,
                             cx.press(|w| w.frame = (w.frame + 1.0).min(FRAMES)),
+                            cx,
                         ))
                         .child(widgets::caption(
                             "Docked at the bottom: it rides on top of the toolbar.",
+                            cx,
                         )),
                 ),
         }
@@ -298,7 +303,7 @@ impl Render for Workspace {
             Panels::new(&self.layout)
                 .visible(&self.visible)
                 .show(window, cx, |pane, cx| self.body(pane, cx));
-        common::root()
+        common::root(cx)
             .child(common::scene(self.picture.clone(), common::PICTURE))
             .child(panels)
             .child(self.toolbar(cx))

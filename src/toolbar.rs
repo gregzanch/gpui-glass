@@ -161,14 +161,14 @@ fn tool_tip(
 ) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
     move |window, cx| {
         let (label, shortcut) = (label.clone(), shortcut.clone());
-        Tooltip::element(move |_, _| {
-            let p = pal();
+        Tooltip::element(move |_, cx| {
+            let p = pal(cx);
             div()
                 .flex()
                 .items_center()
                 .gap(px(8.0))
                 .font_family(theme::FONT)
-                .text_size(pt(theme::TEXT_SMALL))
+                .text_size(pt(theme::TEXT_SMALL, cx))
                 .text_color(p.ink)
                 .child(label.clone())
                 .children(shortcut.clone().map(|keys| {
@@ -178,14 +178,14 @@ fn tool_tip(
                         .child(keys)
                 }))
         })
-        .bg(pal().glass_rgb)
+        .bg(pal(cx).glass_rgb)
         .build(window, cx)
     }
 }
 
 impl RenderOnce for ToolButton {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let p = pal();
+        let p = pal(cx);
         // 1 while this is the tool in use, eased: the accent fades across
         let chosen = motion::eased_flag(
             ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), "chosen".into()),
@@ -194,9 +194,9 @@ impl RenderOnce for ToolButton {
             cx,
         );
         let rest = if self.toggled { p.ink } else { p.icon };
-        let ink = motion::mix(rest, on_accent(), chosen);
+        let ink = motion::mix(rest, on_accent(cx), chosen);
         // on the accent fill the ring takes the icon's color to show
-        let ring = motion::mix(focus::ring_color(), on_accent(), chosen);
+        let ring = motion::mix(focus::ring_color(cx), on_accent(cx), chosen);
         let (disabled, on_click) = (self.disabled, self.on_click);
         let selector = self.label.as_ref().map(|l| ToolButton::selector(l));
         div()
@@ -213,9 +213,9 @@ impl RenderOnce for ToolButton {
                 let rest = if self.toggled {
                     p.chip_hover
                 } else {
-                    fade(accent(), 0.0)
+                    fade(accent(cx), 0.0)
                 };
-                d.bg(motion::mix(rest, accent(), chosen))
+                d.bg(motion::mix(rest, accent(cx), chosen))
             })
             .when(disabled, |d| d.opacity(DISABLED_OPACITY))
             .when(!disabled, |d| {
@@ -242,8 +242,16 @@ pub struct Toolbar {
     id: ElementId,
     edge: ToolbarEdge,
     placed: bool,
-    items: Vec<AnyElement>,
+    items: Vec<Item>,
     on_bounds: Option<BoundsHandler>,
+}
+
+/// Something on the bar. The rule and the readout take their colors from
+/// the theme, so they are built when the bar is drawn.
+enum Item {
+    Element(AnyElement),
+    Divider,
+    Readout(SharedString),
 }
 
 impl Toolbar {
@@ -295,32 +303,29 @@ impl Toolbar {
 
     /// Add several tool buttons.
     pub fn tools(mut self, buttons: impl IntoIterator<Item = ToolButton>) -> Self {
-        self.items
-            .extend(buttons.into_iter().map(IntoElement::into_any_element));
+        self.items.extend(
+            buttons
+                .into_iter()
+                .map(|button| Item::Element(button.into_any_element())),
+        );
         self
     }
 
     /// Add a thin rule, between groups of controls.
-    pub fn divider(self) -> Self {
-        self.child(div().px(px(4.0)).child(toolbar_divider()))
+    pub fn divider(mut self) -> Self {
+        self.items.push(Item::Divider);
+        self
     }
 
     /// Add a short value in the monospace face (a zoom, a frame number).
-    pub fn readout(self, text: impl Into<SharedString>) -> Self {
-        self.child(
-            div()
-                .px(px(8.0))
-                .flex_none()
-                .font_family(theme::FONT_MONO)
-                .text_size(pt(theme::TEXT_SMALL))
-                .text_color(pal().ink_2)
-                .child(text.into()),
-        )
+    pub fn readout(mut self, text: impl Into<SharedString>) -> Self {
+        self.items.push(Item::Readout(text.into()));
+        self
     }
 
     /// Add any element; it is centered on the row.
     pub fn child(mut self, element: impl IntoElement) -> Self {
-        self.items.push(element.into_any_element());
+        self.items.push(Item::Element(element.into_any_element()));
         self
     }
 
@@ -336,6 +341,23 @@ impl Toolbar {
 
 impl RenderOnce for Toolbar {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let p = pal(cx);
+        let items = self.items.into_iter().map(|item| match item {
+            Item::Element(element) => element,
+            Item::Divider => div()
+                .px(px(4.0))
+                .child(toolbar_divider(cx))
+                .into_any_element(),
+            Item::Readout(text) => div()
+                .px(px(8.0))
+                .flex_none()
+                .font_family(theme::FONT_MONO)
+                .text_size(pt(theme::TEXT_SMALL, cx))
+                .text_color(p.ink_2)
+                .child(text)
+                .into_any_element(),
+        });
+        let items: Vec<AnyElement> = items.collect();
         let bar = frosted_glass(TOOL_RADIUS + PAD, cx)
             .id(self.id)
             // presses on the bar do not reach the scene under it
@@ -347,8 +369,8 @@ impl RenderOnce for Toolbar {
             .items_center()
             .gap(px(2.0))
             .font_family(theme::FONT)
-            .text_color(pal().ink)
-            .children(self.items);
+            .text_color(p.ink)
+            .children(items);
         // measured around the bar, so its edge counts: a layer inside it
         // would stop at the border
         let bar = div()

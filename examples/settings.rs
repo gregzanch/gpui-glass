@@ -8,7 +8,8 @@
 //! changes redraws the whole window at once. Cmd (Ctrl off macOS) with
 //! `+`, `-` and `0` steps and resets the scale from anywhere.
 //!
-//! The settings live in a gpui global. This example observes it and shows
+//! The settings are part of the theme's tokens, one gpui global. This
+//! example observes it and shows
 //! the one line an app would write to its settings file; start it with
 //! such a line in `GLASS_SETTINGS` to see it read back:
 //!
@@ -40,7 +41,7 @@ enum Quality {
 
 struct SettingsDemo {
     picture: Arc<RenderImage>,
-    /// The line an app would save, kept current by observing the global.
+    /// The line an app would save, kept current by observing the look.
     saved: String,
     /// What the sample rows show, so there is something to look at.
     exposure: f64,
@@ -50,8 +51,9 @@ struct SettingsDemo {
 
 impl SettingsDemo {
     fn new(cx: &mut Context<Self>) -> Self {
-        // every change to the settings lands here: where an app saves them
-        cx.observe_global::<InterfaceSettings>(|demo, cx| {
+        // every change to the look lands here: where an app saves the
+        // settings (outside a view, `settings::observe` does the same)
+        cx.observe_global::<theme::Tokens>(|demo, cx| {
             demo.saved = settings::get(cx).to_pref();
             cx.notify();
         })
@@ -71,7 +73,7 @@ impl SettingsDemo {
             .flex()
             .flex_col()
             .gap(px(6.0))
-            .child(widgets::eyebrow("Sample rows"))
+            .child(widgets::eyebrow("Sample rows", cx))
             .child(
                 SliderRow::new(
                     "exposure",
@@ -93,18 +95,19 @@ impl SettingsDemo {
                 )
                 .on_change(cx.bind(|demo, v| demo.quality = v)),
             )
-            .child(widgets::hairline())
-            .child(widgets::eyebrow("Saved line"))
+            .child(widgets::hairline(cx))
+            .child(widgets::eyebrow("Saved line", cx))
             .child(
                 div()
                     .font_family(theme::FONT_MONO)
-                    .text_size(theme::pt(theme::TEXT_SMALL))
-                    .text_color(theme::pal().ink_2)
+                    .text_size(theme::pt(theme::TEXT_SMALL, cx))
+                    .text_color(theme::pal(cx).ink_2)
                     .child(self.saved.clone()),
             )
             .child(widgets::note(
                 "One line of text: write it to your settings file and hand it \
                  to InterfaceSettings::from_pref at the next start.",
+                cx,
             ))
     }
 }
@@ -114,11 +117,11 @@ impl Render for SettingsDemo {
         self.shot.frame(window, cx);
         // panels widen with the scale, as `layout::pane_width` does for a
         // `PanelLayout`'s panes
-        let width = PANEL_WIDTH * theme::tokens().text_scale;
+        let width = PANEL_WIDTH * theme::tokens(cx).text_scale;
         let viewport = window.viewport_size();
         let room = f32::from(viewport.height) - 2.0 * theme::EDGE;
         let right = f32::from(viewport.width) - theme::EDGE - width - 2.0 * theme::PANEL_PAD;
-        common::root()
+        common::root(cx)
             .child(common::scene(self.picture.clone(), common::PICTURE))
             .child(common::place(
                 theme::EDGE,

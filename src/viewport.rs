@@ -524,7 +524,7 @@ impl RenderOnce for Viewport {
         };
         let state = window.use_keyed_state(id, cx, |_, _| ViewState { camera, drag: None });
         // the palette's quiet line, for the ground grid
-        let ground: Hsla = pal().zero_line.into();
+        let ground: Hsla = pal(cx).zero_line.into();
         let scene = canvas(
             |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
             move |bounds, hitbox, window, cx| {

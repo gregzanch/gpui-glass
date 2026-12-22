@@ -357,8 +357,8 @@ impl Editor {
             .flex()
             .items_center()
             .font_family(theme::FONT_MONO)
-            .text_size(theme::pt(theme::TEXT_SMALL))
-            .text_color(pal().ink_2)
+            .text_size(theme::pt(theme::TEXT_SMALL, cx))
+            .text_color(pal(cx).ink_2)
             .child(text);
         let row = div().absolute().left_0().right_0().flex().justify_center();
         match self.edge {
@@ -371,13 +371,13 @@ impl Editor {
     /// The scene, filling the window: the viewport turns drags, the wheel
     /// and a double click into the camera it reports.
     fn viewport(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let p = pal();
+        let p = pal(cx);
         let look = SceneLook {
             grid: self.grid,
             axes: self.axes,
             cube: match self.mode {
                 Mode::Model => p.ink,
-                Mode::Animate => theme::accent(),
+                Mode::Animate => theme::accent(cx),
                 Mode::Render => p.blue,
             },
         };
@@ -399,7 +399,7 @@ impl Editor {
 impl Render for Editor {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.shot.frame(window, cx);
-        common::root()
+        common::root(cx)
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|editor, e: &KeyDownEvent, window, cx| {
                 // a bare letter is a shortcut only while no text box has

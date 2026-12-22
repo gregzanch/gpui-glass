@@ -240,8 +240,8 @@ impl Sim {
                 sim.camera = *camera;
                 cx.notify();
             }))
-            .paint(move |draw, _| {
-                let p = pal();
+            .paint(move |draw, cx| {
+                let p = pal(cx);
                 draw.ground(6, HALF / 3.0);
                 draw.axes(HALF + 0.4);
                 // the mesh: one stroke along each row and each column
@@ -252,7 +252,7 @@ impl Sim {
                 }
                 // the driven point
                 let [row, col] = SOURCE;
-                draw.dot(place(row, col, height(row, col)), 4.0, theme::accent());
+                draw.dot(place(row, col, height(row, col)), 4.0, theme::accent(cx));
             })
     }
 
@@ -263,8 +263,8 @@ impl Sim {
             .px(px(12.0))
             .flex()
             .items_center()
-            .text_size(theme::pt(theme::TEXT_SMALL))
-            .text_color(pal().ink_2)
+            .text_size(theme::pt(theme::TEXT_SMALL, cx))
+            .text_color(pal(cx).ink_2)
             .child(
                 "Drag to orbit  \u{b7}  Shift or the right button pans  \u{b7}  \
                  the wheel zooms  \u{b7}  double click goes back",
@@ -283,7 +283,7 @@ impl Sim {
 impl Render for Sim {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.shot.frame(window, cx);
-        common::root()
+        common::root(cx)
             .child(self.viewport(cx))
             .child(self.hint(cx))
             .child(self.toolbar(cx))

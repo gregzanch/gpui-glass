@@ -67,8 +67,8 @@ mod beside_gpui {
     fn elements(camera: Camera, cx: &mut App) -> Vec<AnyElement> {
         let look = settings::get(cx);
         vec![
-            app::root().into_any_element(),
-            glass(theme::R_CARD).into_any_element(),
+            app::root(cx).into_any_element(),
+            glass(theme::R_CARD, cx).into_any_element(),
             frosted_glass(theme::R_CARD, cx).into_any_element(),
             GlassPanel::<OwnPane>::new("panel", 280.0, "Panel").into_any_element(),
             Layout::row("row")
@@ -86,9 +86,9 @@ mod beside_gpui {
             .into_any_element(),
             NumberField::new("number", "x", 1.0, |v| format!("{v:.1}")).into_any_element(),
             Segmented::new("segmented", 0, &[(0, "Off"), (1, "On")]).into_any_element(),
-            widgets::icon_button("button", Glyph::Plus, 28.0, ButtonLook::Chip, |_, _| {})
+            widgets::icon_button("button", Glyph::Plus, 28.0, ButtonLook::Chip, |_, _| {}, cx)
                 .into_any_element(),
-            widgets::caption("caption").into_any_element(),
+            widgets::caption("caption", cx).into_any_element(),
             color_swatch("swatch", [255, 0, 0], |_, _, _| {}).into_any_element(),
             Toolbar::new("toolbar")
                 .edge(ToolbarEdge::Bottom)
@@ -98,15 +98,15 @@ mod beside_gpui {
             Viewport::new("viewport", camera).into_any_element(),
             div()
                 .id("pressable")
-                .key_stop()
+                .key_stop(cx)
                 .disabled(true)
                 .into_any_element(),
             div()
                 .id("help")
                 .help(HELP)
-                .bg(pal().ground)
-                .text_color(accent())
-                .w(pt(look.scale * 10.0))
+                .bg(pal(cx).ground)
+                .text_color(accent(cx))
+                .w(pt(look.scale * 10.0, cx))
                 .into_any_element(),
         ]
     }
@@ -114,7 +114,8 @@ mod beside_gpui {
     /// The handlers `Bind` makes from a view's context. Never called.
     #[allow(dead_code)]
     fn handlers(cx: &mut Context<OwnView>) -> AnyElement {
-        widgets::switch_row("on", "On", false, cx.bind(|view, on| view.on = on)).into_any_element()
+        widgets::switch_row("on", "On", false, cx.bind(|view, on| view.on = on), cx)
+            .into_any_element()
     }
 
     struct OwnView {
@@ -166,7 +167,7 @@ mod one_import {
             let controls = div()
                 .flex()
                 .flex_col()
-                .gap(pt(6.0))
+                .gap(pt(6.0, cx))
                 .child(
                     SliderRow::new(
                         "gain",
@@ -181,9 +182,12 @@ mod one_import {
                     "Muted",
                     self.muted,
                     cx.bind(|main, on| main.muted = on),
+                    cx,
                 ))
-                .when(self.muted, |rows| rows.child(widgets::caption("Silent.")));
-            app::root().child(
+                .when(self.muted, |rows| {
+                    rows.child(widgets::caption("Silent.", cx))
+                });
+            app::root(cx).child(
                 Layout::row("app")
                     .child(
                         Section::new("controls")

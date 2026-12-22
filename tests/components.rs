@@ -7,7 +7,6 @@
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use gpui_glass::icons::Glyph;
 use gpui_glass::settings::{self, InterfaceSettings, InterfaceSettingsPanel, SCALE_READOUT};
@@ -16,13 +15,6 @@ use gpui_glass::toolbar::{ToolButton, Toolbar, ToolbarEdge, TOOLBAR_HEIGHT};
 use gpui_kit::*;
 // the gpui glob brings its own `test` macro; the gpui tests name theirs in full
 use core::prelude::v1::test;
-
-/// The live tokens are one per process: tests that change them take turns.
-static TOKENS: Mutex<()> = Mutex::new(());
-
-fn tokens_lock() -> MutexGuard<'static, ()> {
-    TOKENS.lock().unwrap_or_else(PoisonError::into_inner)
-}
 
 /// Press one of the bound zoom keystrokes: `=`, `+`, `-` or `0` with the
 /// platform's key held.
@@ -59,14 +51,17 @@ impl Render for SettingsWindow {
 
 #[gpui_kit::test]
 fn the_zoom_keys_step_the_scale_and_observers_hear_it(cx: &mut TestAppContext) {
-    let _tokens = tokens_lock();
     start(cx);
     let heard = Rc::new(Cell::new(0));
+    let last = Rc::new(Cell::new(1.0));
     cx.update(|cx| {
         settings::init(cx, InterfaceSettings::default());
-        let heard = heard.clone();
-        cx.observe_global::<InterfaceSettings>(move |_| heard.set(heard.get() + 1))
-            .detach();
+        let (heard, last) = (heard.clone(), last.clone());
+        settings::observe(cx, move |s, _| {
+            heard.set(heard.get() + 1);
+            last.set(s.scale);
+        })
+        .detach();
     });
     let (_, cx) = cx.add_window_view(|_, _| SettingsWindow);
     cx.run_until_parked();
@@ -74,7 +69,9 @@ fn the_zoom_keys_step_the_scale_and_observers_hear_it(cx: &mut TestAppContext) {
 
     zoom_key(cx, '=');
     assert_eq!(scale(cx), 1.1);
-    assert_eq!(theme::tokens().text_scale, 1.1, "the windows draw with it");
+    let drawn = cx.update(|_, cx| theme::tokens(cx).text_scale);
+    assert_eq!(drawn, 1.1, "the windows draw with it");
+    assert_eq!(last.get(), 1.1, "the observer is handed the settings");
     zoom_key(cx, '+');
     assert_eq!(scale(cx), 1.25);
     for _ in 0..3 {
@@ -89,12 +86,13 @@ fn the_zoom_keys_step_the_scale_and_observers_hear_it(cx: &mut TestAppContext) {
     zoom_key(cx, '0');
     assert_eq!(heard.get(), 6);
     cx.update(|_, cx| settings::change(cx, |s| *s = InterfaceSettings::default()));
-    assert_eq!(theme::tokens(), theme::Tokens::default());
+    assert_eq!(heard.get(), 6, "the defaults again: still nothing to hear");
+    let tokens = cx.update(|_, cx| theme::tokens(cx));
+    assert_eq!(tokens, theme::Tokens::default());
 }
 
 #[gpui_kit::test]
 fn the_panel_steps_and_resets_the_scale(cx: &mut TestAppContext) {
-    let _tokens = tokens_lock();
     start(cx);
     cx.update(|cx| settings::init(cx, InterfaceSettings::default()));
     let (_, cx) = cx.add_window_view(|_, _| SettingsWindow);
@@ -114,12 +112,10 @@ fn the_panel_steps_and_resets_the_scale(cx: &mut TestAppContext) {
     let r = readout(cx);
     click(cx, r.center());
     assert_eq!(scale(cx), 1.0);
-    cx.update(|_, cx| settings::change(cx, |s| *s = InterfaceSettings::default()));
 }
 
 #[gpui_kit::test]
 fn changed_settings_reach_the_tokens_clamped(cx: &mut TestAppContext) {
-    let _tokens = tokens_lock();
     start(cx);
     cx.update(|cx| {
         // before `init` the settings are the defaults, and a change starts them
@@ -133,12 +129,71 @@ fn changed_settings_reach_the_tokens_clamped(cx: &mut TestAppContext) {
         assert_eq!((s.glass_opacity, s.blur_radius), (1.0, 0.0));
         assert_eq!(s.theme(), Some(ThemePreset::Ember));
     });
-    let t = theme::tokens();
+    let t = cx.update(|cx| theme::tokens(cx));
     assert_eq!((t.glass_opacity, t.blur_radius), (1.0, 0.0));
     let (palette, accent) = ThemePreset::Ember.colors().palette();
     assert_eq!((t.palette, t.accent), (palette, accent));
     cx.update(|cx| settings::change(cx, |s| *s = InterfaceSettings::default()));
-    assert_eq!(theme::tokens(), theme::Tokens::default());
+    assert_eq!(cx.update(|cx| theme::tokens(cx)), theme::Tokens::default());
+}
+
+#[gpui_kit::test]
+fn the_look_is_kept_per_app_in_one_global(cx: &mut TestAppContext) {
+    use gpui_kit::component::theme::ActiveTheme;
+    // before anything is set, a read gives the design's look
+    assert_eq!(cx.update(|cx| theme::tokens(cx)), theme::Tokens::default());
+    start(cx);
+    let heard = Rc::new(Cell::new(0));
+    cx.update(|cx| {
+        let heard = heard.clone();
+        cx.observe_global::<theme::Tokens>(move |_| heard.set(heard.get() + 1))
+            .detach();
+    });
+    // one call changes the tokens and gpui-component's theme with them
+    let red = theme::rgb8(255, 0, 0);
+    cx.update(|cx| theme::update(cx, |t| t.accent = red));
+    cx.run_until_parked();
+    cx.update(|cx| {
+        assert_eq!(theme::accent(cx), red);
+        assert_eq!(cx.theme().colors.caret, Hsla::from(red));
+        // the settings are read from the same tokens
+        assert_eq!(
+            settings::get(cx).colors.get(theme::UiRole::Accent),
+            [255, 0, 0]
+        );
+    });
+    assert_eq!(heard.get(), 1);
+    // out of range values are clamped on the way in
+    cx.update(|cx| theme::update(cx, |t| t.text_scale = 9.0));
+    cx.run_until_parked();
+    let scale = cx.update(|cx| theme::tokens(cx).text_scale);
+    assert_eq!(scale, theme::TEXT_SCALE_MAX);
+    assert_eq!(heard.get(), 2);
+    // a change that changes nothing tells nobody
+    cx.update(|cx| theme::update(cx, |t| t.accent = red));
+    cx.run_until_parked();
+    assert_eq!(heard.get(), 2);
+}
+
+#[gpui_kit::test]
+fn a_palette_the_app_set_outlives_a_change_of_scale(cx: &mut TestAppContext) {
+    start(cx);
+    // a token no setting reaches, as an app's own palette would set
+    let own = theme::rgb8(1, 2, 3);
+    cx.update(|cx| {
+        theme::update(cx, |t| t.palette.plot_bg = own);
+        settings::change(cx, |s| s.scale = 1.25);
+        let t = theme::tokens(cx);
+        assert_eq!((t.palette.plot_bg, t.text_scale), (own, 1.25));
+        // a theme is laid over the design's palette again
+        settings::change(cx, |s| s.colors = ThemePreset::Kelp.colors());
+        assert_eq!(
+            theme::pal(cx).plot_bg,
+            theme::Palette::DARK.plot_bg,
+            "choosing colors starts from the design"
+        );
+        assert_eq!(settings::get(cx).theme(), Some(ThemePreset::Kelp));
+    });
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -275,9 +330,9 @@ fn a_saved_line_survives_a_round_trip_through_the_public_api() {
 struct Tiled;
 
 impl Render for Tiled {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         use gpui_glass::app_layout::{Layout, Section};
-        gpui_glass::app::root().child(
+        gpui_glass::app::root(cx).child(
             Layout::row("app")
                 .child(Section::new("left").title("Left").size(200.0))
                 .child(
