@@ -2,6 +2,11 @@
 
 Version 0.1.0. Newest first.
 
+- [x] One-line value binding: `bind` module. `Bind` is on a view's `Context` and on any `Entity`: `bind` (a control that reports a value), `bind_value` (a slider or number chip, given the number out of its `SliderEdit`), `press` (a button) and `bind_with` (the closure also gets the window and the view's context). Each returns the handler the control takes; the closure is only the line that stores the value, and the redraw is asked for.
+  - Decisions: the handlers are boxed (`Handler<T>`, `PressHandler`), so they have a name and can be returned from a function or kept in a field; they hold the view weakly; no widget changed, so the old hand-written handlers still work.
+  - Not done: a row that takes the value and the binding in one argument (`SliderRow::bound(..)`), which would need the widgets to change.
+  - Verified: headless window tests in `src/bind.rs` (a pressed slider reaches the view, each handler stores and asks for one redraw, a dropped model is released), the doc example compiles, all nine examples moved to it and built; `widgets`, `gallery` and `workspace` clicked through under a virtual display on Linux.
+
 - [x] A panel layout that fits any app's window, not one app's: `layout` module, now `src/layout/` (`mod`, `insets`, `arrange`, `gesture`, `snap`, `edit`, `pref`, `tests`). Every name that was public still is, at the same path.
   - Insets: `Insets { top, right, bottom, left }` is the room the panels keep from the window's edges (`PanelLayout::with_insets`, `set_insets`, `insets`). The default is what was fixed before (`theme::PANEL_TOP` at the top, `theme::EDGE` elsewhere), so nothing moves until an app says so. `clear_dock` forgets the bottom dock.
   - Anchors: `Anchor::Corner(Corner, Flow, slot)` docks a group in any corner, side by side (`Flow::Row`) or stacked (`Flow::Column`). `Anchor::Left(n)` and `Anchor::Right(n)` are the top-left row and the top-right column (`Anchor::dock`). Saved as `TLc0`, `BRr1` and so on; older lines read as before.

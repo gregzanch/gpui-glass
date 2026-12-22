@@ -17,6 +17,7 @@ mod common;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use gpui_glass::bind::Bind;
 use gpui_glass::frost;
 use gpui_glass::glass::{frosted_glass, GlassPanel};
 use gpui_glass::hide::Chrome;
@@ -118,7 +119,6 @@ impl FrostDemo {
 
     fn controls(&self, cx: &mut Context<Self>) -> Div {
         let look = settings::get(cx);
-        let (run, speed) = (cx.entity(), cx.entity());
         div()
             .flex()
             .flex_col()
@@ -151,13 +151,10 @@ impl FrostDemo {
                 "running",
                 "Moving",
                 self.running,
-                move |on, _, cx| {
-                    run.update(cx, |demo, cx| {
-                        demo.running = on;
-                        demo.drawn = Instant::now();
-                        cx.notify();
-                    })
-                },
+                cx.bind(|demo, on| {
+                    demo.running = on;
+                    demo.drawn = Instant::now();
+                }),
             ))
             .child(
                 SliderRow::new(
@@ -168,12 +165,7 @@ impl FrostDemo {
                         .log()
                         .with_default(1.0),
                 )
-                .on_change(move |e, _, cx| {
-                    speed.update(cx, |demo, cx| {
-                        demo.speed = e.value;
-                        cx.notify();
-                    })
-                }),
+                .on_change(cx.bind_value(|demo, v| demo.speed = v)),
             )
             .child(widgets::note(
                 "At 0 pt the blur is off and the glass is a plain tint. \

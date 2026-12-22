@@ -20,6 +20,7 @@ mod common;
 
 use std::sync::Arc;
 
+use gpui_glass::bind::Bind;
 use gpui_glass::glass::GlassPanel;
 use gpui_glass::icons::Assets;
 use gpui_glass::settings::{self, InterfaceSettings, InterfaceSettingsPanel};
@@ -66,7 +67,6 @@ impl SettingsDemo {
 
     /// Rows that show what the settings do to ordinary controls.
     fn sample(&self, cx: &mut Context<Self>) -> Div {
-        let (exposure, quality) = (cx.entity(), cx.entity());
         div()
             .flex()
             .flex_col()
@@ -79,12 +79,7 @@ impl SettingsDemo {
                     self.exposure,
                     SliderSpec::new(-2.0, 2.0, |v| format!("{v:+.1} EV")).with_default(0.0),
                 )
-                .on_change(move |edit, _, cx| {
-                    exposure.update(cx, |demo, cx| {
-                        demo.exposure = edit.value;
-                        cx.notify();
-                    })
-                }),
+                .on_change(cx.bind_value(|demo, v| demo.exposure = v)),
             )
             .child(
                 Segmented::new(
@@ -96,12 +91,7 @@ impl SettingsDemo {
                         (Quality::Best, "Best"),
                     ],
                 )
-                .on_change(move |v, _, cx| {
-                    quality.update(cx, |demo, cx| {
-                        demo.quality = v;
-                        cx.notify();
-                    })
-                }),
+                .on_change(cx.bind(|demo, v| demo.quality = v)),
             )
             .child(widgets::hairline())
             .child(widgets::eyebrow("Saved line"))
