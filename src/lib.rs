@@ -133,3 +133,16 @@ mod keyboard_tests;
 pub fn init(cx: &mut gpui_kit::App) {
     theme::install(cx);
 }
+
+/// The version of gpui-glass an app was built with, as in the crate's
+/// `Cargo.toml`: three numbers, `"1.2.3"`. For an about box or a log line;
+/// `CHANGELOG.md` lists what each version changed.
+///
+/// ```
+/// let numbers: Vec<u32> = gpui_glass::VERSION
+///     .split('.')
+///     .map(|part| part.parse().unwrap())
+///     .collect();
+/// assert_eq!(numbers.len(), 3);
+/// ```
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");

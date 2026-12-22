@@ -1,0 +1,74 @@
+# Versions and releases. RELEASING.md has the steps for a person.
+#
+# On a pull request that touches the version files or this tooling: checks
+# that Cargo.toml, Cargo.lock and CHANGELOG.md agree, and tests
+# scripts/release.sh, on Linux and on macOS.
+#
+# On main: the same, and when the push changed the version in Cargo.toml,
+# tags that commit vX.Y.Z and makes the GitHub release from the version's
+# part of CHANGELOG.md. A push that leaves the version alone releases nothing.
+#
+# Nothing here builds the crate; CI does that.
+
+name: Release
+
+on:
+  pull_request:
+    paths:
+      - Cargo.toml
+      - Cargo.lock
+      - CHANGELOG.md
+      - scripts/**
+      - .github/workflows/release.yml
+  push:
+    branches: [main]
+    paths:
+      - Cargo.toml
+      - Cargo.lock
+      - CHANGELOG.md
+      - scripts/**
+      - .github/workflows/release.yml
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Version files (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest]
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Cargo.toml, Cargo.lock and CHANGELOG.md agree
+        run: scripts/release.sh check
+
+      - name: The release script's own tests
+        run: scripts/test-release.sh
+
+  release:
+    name: Tag and release a new version
+    needs: check
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    # one release at a time, and one that started is left to finish
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    permissions:
+      # to create the tag and the release
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # the commit before the push is read for its version
+          fetch-depth: 0
+
+      - name: Release the version if this push changed it
+        run: scripts/release.sh publish --since "$BEFORE"
+        env:
+          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}

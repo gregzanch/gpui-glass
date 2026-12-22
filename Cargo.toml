@@ -5,6 +5,7 @@ edition = "2021"
 license = "MIT OR Apache-2.0"
 description = "Dark glass panels, a floating panel layout and property rows for gpui apps (built on gpui-kit)."
 readme = "README.md"
+repository = "https://github.com/gregzanch/gpui-glass"
 
 [features]
 # gpui's headless test windows, for this crate's widget tests and for apps
