@@ -1802,6 +1802,8 @@ pub fn icon_button(
         .id(id)
         .size(theme::scaled(diameter, cx))
         .flex()
+        // round whatever the row's room: a squeezed row does not flatten it
+        .flex_none()
         .items_center()
         .justify_center()
         .rounded_full()

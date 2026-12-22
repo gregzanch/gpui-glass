@@ -10,6 +10,13 @@
 //! ```text
 //! GLASS_SCREENSHOT=shot.png cargo run --features test-support --example minimal
 //! ```
+//!
+//! `GLASS_SETTINGS=<saved line>` starts any example at that scale, density
+//! and those colors (the line `InterfaceSettings::to_pref` writes):
+//!
+//! ```text
+//! GLASS_SETTINGS="1|scale=1.25 density=compact" cargo run --example widgets
+//! ```
 
 // each example uses its own part of this module
 #![allow(dead_code)]
@@ -22,6 +29,7 @@ use std::time::Duration;
 use gpui_glass::app::GlassApp;
 use gpui_glass::frost::{self, Picture};
 use gpui_glass::icons::Assets;
+use gpui_glass::settings::InterfaceSettings;
 use gpui_kit::*;
 
 /// Size of the [`rings`] picture, in pixels.
@@ -176,6 +184,16 @@ pub fn run<V: Render + 'static>(
         .assets(assets)
         // a screenshot run leaves the keyboard where it is
         .focus(screenshot_path().is_none())
-        .setup(setup)
+        .setup(move |cx| {
+            setup(cx);
+            // any example starts at the scale, density and colors of a
+            // saved settings line, if `GLASS_SETTINGS` holds one
+            let saved = std::env::var("GLASS_SETTINGS")
+                .ok()
+                .and_then(|line| InterfaceSettings::from_pref(&line));
+            if let Some(saved) = saved {
+                saved.apply(cx);
+            }
+        })
         .run(build);
 }
