@@ -30,11 +30,12 @@
 //!
 //! # What it is built on
 //!
-//! The scrolling, the header, sorting clicks, column sizing and the keys
-//! are gpui-component's [`DataTable`]; this module gives it a ready
-//! delegate, the glass colors and a short way to say what is in it. An
-//! app that needs more than this offers (fixed columns, cell selection,
-//! loading more rows on demand) writes its own
+//! The scrolling, the header band, column sizing, row selection and
+//! the keys are gpui-component's [`DataTable`]; this module gives it a
+//! ready delegate that sorts, header cells that sort on a click
+//! anywhere in them, the glass colors and a short way to say what is in
+//! it. An app that needs more than this offers (fixed columns, cell
+//! selection, loading more rows on demand) writes its own
 //! [`gpui_kit::component::table::TableDelegate`] and still gets the
 //! colors from [`apply_theme`].
 //!

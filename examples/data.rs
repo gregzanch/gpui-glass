@@ -21,6 +21,7 @@ use std::sync::Arc;
 
 use gpui_glass::app;
 use gpui_glass::app_layout::{Layout, Section};
+use gpui_glass::bind::Bind;
 use gpui_glass::controls::{checkbox_row, progress_row, Collapsing};
 use gpui_glass::icons::Assets;
 use gpui_glass::table::{Cell, Column, Table};
@@ -94,20 +95,6 @@ impl Results {
         }
     }
 
-    /// A handler that stores a value in the view and redraws.
-    fn set<T: 'static>(
-        cx: &mut Context<Self>,
-        f: impl Fn(&mut Results, T) + 'static,
-    ) -> impl Fn(T, &mut Window, &mut App) + 'static {
-        let view = cx.entity();
-        move |value, _, cx| {
-            view.update(cx, |results, cx| {
-                f(results, value);
-                cx.notify();
-            })
-        }
-    }
-
     fn table(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let modes = self.modes.clone();
         let warn = pal().warn;
@@ -136,7 +123,7 @@ impl Results {
                 }
             })
             .selected(self.mode)
-            .on_select(Self::set(cx, |results, row| results.mode = row))
+            .on_select(cx.bind(|results, row| results.mode = row))
             .striped()
             .fill()
     }
@@ -167,7 +154,7 @@ impl Results {
         ];
         Tree::new("parts", items)
             .selected(self.part.clone())
-            .on_select(Self::set(cx, |results, id| results.part = Some(id)))
+            .on_select(cx.bind(|results, id| results.part = Some(id)))
             .detail(|entry| {
                 let count = entry.item().children.len();
                 (count > 0).then(|| format!("{count}").into())
@@ -186,19 +173,19 @@ impl Results {
                         "damping",
                         "Include damping",
                         self.damping,
-                        Self::set(cx, |results, on| results.damping = on),
+                        cx.bind(|results, on| results.damping = on),
                     ))
                     .child(checkbox_row(
                         "prestress",
                         "Prestress from gravity",
                         self.prestress,
-                        Self::set(cx, |results, on| results.prestress = on),
+                        cx.bind(|results, on| results.prestress = on),
                     ))
                     .child(checkbox_row(
                         "lumped",
                         "Lumped mass",
                         self.lumped,
-                        Self::set(cx, |results, on| results.lumped = on),
+                        cx.bind(|results, on| results.lumped = on),
                     )),
             )
             .child(widgets::hairline())

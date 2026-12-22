@@ -9,6 +9,7 @@
 //!
 //! ```no_run
 //! use gpui_glass::controls::{checkbox_row, progress_row, Collapsing};
+//! use gpui_kit::ParentElement;
 //! # let (damping, done) = (true, 0.4);
 //! Collapsing::new("solver", "Solver")
 //!     .child(checkbox_row("damping", "Damping", damping, |on, _, _| {

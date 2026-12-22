@@ -27,10 +27,11 @@ use std::sync::Arc;
 
 use gpui_glass::app;
 use gpui_glass::app_layout::{Layout, Section};
+use gpui_glass::bind::Bind;
 use gpui_glass::icons::Assets;
 use gpui_glass::plot::{Annotation, Plot, PlotState, Series, Signal, Waveform};
 use gpui_glass::theme::{self, pal, pt};
-use gpui_glass::widgets::{self, SliderEdit, SliderRow, SliderSpec};
+use gpui_glass::widgets::{self, SliderRow, SliderSpec};
 use gpui_kit::*;
 
 /// The sample rate of the make-believe recording.
@@ -133,20 +134,6 @@ impl Bench {
         }
     }
 
-    /// A handler that stores a value in the view and redraws.
-    fn set<T: 'static>(
-        cx: &mut Context<Self>,
-        f: impl Fn(&mut Bench, T) + 'static,
-    ) -> impl Fn(T, &mut Window, &mut App) + 'static {
-        let view = cx.entity();
-        move |value, _, cx| {
-            view.update(cx, |bench, cx| {
-                f(bench, value);
-                cx.notify();
-            })
-        }
-    }
-
     fn response(&self) -> impl IntoElement {
         // 400 frequencies, evenly spaced on the log axis
         let freq: Vec<f64> = (0..400)
@@ -202,7 +189,7 @@ impl Bench {
                         .log()
                         .with_default(1000.0),
                 )
-                .on_change(Self::set(cx, |bench, e: SliderEdit| bench.f0 = e.value)),
+                .on_change(cx.bind_value(|bench, v| bench.f0 = v)),
             )
             .child(
                 SliderRow::new(
@@ -213,7 +200,7 @@ impl Bench {
                         .log()
                         .with_default(2.0),
                 )
-                .on_change(Self::set(cx, |bench, e: SliderEdit| bench.q = e.value)),
+                .on_change(cx.bind_value(|bench, v| bench.q = v)),
             )
             .child(widgets::note(format!(
                 "3 dB down at {lo:.0} Hz and {hi:.0} Hz, {:.0} Hz apart.",

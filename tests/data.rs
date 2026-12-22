@@ -393,13 +393,10 @@ impl Render for Panel {
     }
 }
 
-fn panel(
-    cx: &mut TestAppContext,
-) -> (
-    &mut VisualTestContext,
-    Rc<RefCell<Vec<bool>>>,
-    Rc<RefCell<Vec<bool>>>,
-) {
+/// What a test heard: each value a control reported, in order.
+type Heard = Rc<RefCell<Vec<bool>>>;
+
+fn panel(cx: &mut TestAppContext) -> (&mut VisualTestContext, Heard, Heard) {
     start(cx);
     let changes = Rc::new(RefCell::new(Vec::new()));
     let folds = Rc::new(RefCell::new(Vec::new()));
