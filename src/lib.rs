@@ -1,0 +1,69 @@
+//! gpui-glass: the look and the building blocks of a desktop app whose
+//! controls float as dark glass panels over a full-window scene, for
+//! [gpui](https://www.gpui.rs) through
+//! [gpui-kit](https://crates.io/crates/gpui-kit).
+//!
+//! - [`theme`]: every color, radius and type size as design tokens, the
+//!   live palette ([`theme::pal`]), color themes, and the bundled Geist
+//!   fonts.
+//! - [`glass`]: the glass container and [`glass::GlassPanel`], a floating
+//!   panel with a header, tabs, a scrolling body, a split lower section
+//!   and resize grips.
+//! - [`layout`]: [`layout::PanelLayout`], where the panels sit and the
+//!   gestures that change it (move, merge into tabs, split, tear out,
+//!   resize, pin), saved as one line of text. Generic over the app's
+//!   [`layout::Pane`] type.
+//! - [`frost`]: the frosted backdrop. gpui cannot blur what lies under an
+//!   element, so the view behind the panels offers its picture and the
+//!   panels paint a blurred copy.
+//! - [`widgets`]: the rows panels are built from: sliders with typed
+//!   values and expressions, number fields that scrub, switches,
+//!   segmented controls, text rows, dropdowns, icon buttons.
+//! - [`color_picker`]: a color swatch with a picker in the same style.
+//! - [`help`]: tooltips that explain a property and link to its part of
+//!   the app's user guide.
+//! - [`icons`]: stroke icons, a macro to add an app's own, and the asset
+//!   source that serves them.
+//! - [`hide`], [`rest`], [`mod@pointer`]: hold-to-hide for the interface,
+//!   resting a window that shows a still picture, and hiding the pointer
+//!   during a scrub.
+//!
+//! # Starting an app
+//!
+//! ```no_run
+//! use gpui_kit::*;
+//!
+//! gpui_kit::application()
+//!     .with_assets(gpui_glass::icons::Assets::new())
+//!     .run(|cx| {
+//!         gpui_kit::init(cx);
+//!         gpui_glass::init(cx);
+//!         // open a window and build its views from `gpui_glass::glass`
+//!         // and `gpui_glass::widgets`
+//!     });
+//! ```
+//!
+//! `examples/gallery.rs` is a small app built this way.
+
+pub mod color_picker;
+pub mod frost;
+pub mod glass;
+pub mod help;
+pub mod hide;
+pub mod icons;
+pub mod layout;
+pub mod pointer;
+pub mod rest;
+pub mod theme;
+pub mod widgets;
+
+// gpui test windows need its test-support
+#[cfg(all(test, feature = "test-support"))]
+mod widget_tests;
+
+/// Load the bundled fonts and point gpui-component's theme at the tokens.
+/// Call once at startup, after `gpui_kit::init`. The same as
+/// [`theme::install`].
+pub fn init(cx: &mut gpui_kit::App) {
+    theme::install(cx);
+}

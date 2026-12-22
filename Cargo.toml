@@ -1,0 +1,17 @@
+[package]
+name = "gpui-glass"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-2.0-or-later"
+description = "Dark glass panels, a floating panel layout and property rows for gpui apps (built on gpui-kit)."
+readme = "README.md"
+
+[features]
+# gpui's headless test windows, for this crate's widget tests and for apps
+# that test their own views
+test-support = ["gpui-kit/test-support"]
+
+[dependencies]
+gpui-kit = "0.12"
+# the frosted backdrop is handed to gpui as an image frame
+image = { version = "0.25", default-features = false }
