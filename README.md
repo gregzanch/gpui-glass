@@ -20,21 +20,20 @@ It started as the `ui` module of beluga's app (`crates/fdtd-ui`), which now uses
 
 ## Using it from another project
 
-Until it has a repository of its own, depend on it from beluga's:
+Keep this repository next to your app's checkout and depend on it by path:
 
 ```toml
 [dependencies]
 gpui-kit = "0.12"
-gpui-glass = { git = "https://github.com/gregzanch/beluga", package = "gpui-glass" }
+gpui-glass = { path = "../gpui-glass" }
 ```
 
-or by path, with the two checkouts side by side:
+The path is relative to your app's `Cargo.toml`; adjust it for nested crates.
+Once you host this repository, a Git dependency can use its remote URL instead.
 
-```toml
-gpui-glass = { path = "../beluga/crates/gpui-glass" }
-```
-
-It needs the Rust toolchain gpui-kit 0.12 needs (beluga pins 1.100). It does not need beluga's patched `gpui-pre-apple`; that patch is only for the app's zero-copy scene picture on macOS.
+This repository pins Rust 1.100, as required by gpui-kit 0.12. It builds independently
+of beluga and does not need beluga's patched `gpui-pre-apple`; that patch is only
+for the app's zero-copy scene picture on macOS.
 
 Start the app with the crate's assets, then call `init` once:
 
