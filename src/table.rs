@@ -136,6 +136,10 @@ pub struct Cell {
     text: SharedString,
     key: Key,
     color: Option<Rgba>,
+    /// Drawn in the theme's caption color unless `color` is set. Kept as
+    /// a flag, since the cell is made where there is no app context to
+    /// read the theme with; the table looks the color up when it draws.
+    muted: bool,
     mono: bool,
     element: Option<AnyElement>,
 }
@@ -148,6 +152,7 @@ impl Cell {
             key: Key::Text(text.clone()),
             text,
             color: None,
+            muted: false,
             mono: false,
             element: None,
         }
@@ -160,6 +165,7 @@ impl Cell {
             text: text.into(),
             key: Key::Number(value),
             color: None,
+            muted: false,
             mono: true,
             element: None,
         }
@@ -178,6 +184,7 @@ impl Cell {
             text: SharedString::default(),
             key: Key::Text(SharedString::default()),
             color: None,
+            muted: false,
             mono: false,
             element: Some(element.into_any_element()),
         }
@@ -201,10 +208,11 @@ impl Cell {
         self
     }
 
-    /// The quiet color of captions.
-    pub fn muted(self) -> Self {
-        let color = pal().muted;
-        self.color(color)
+    /// The quiet color of captions, read from the theme when the table
+    /// draws. A [`color`](Self::color) set on the cell wins over it.
+    pub fn muted(mut self) -> Self {
+        self.muted = true;
+        self
     }
 }
 
@@ -415,7 +423,7 @@ impl TableDelegate for Rows {
         _: &mut Window,
         cx: &mut Context<TableState<Self>>,
     ) -> impl IntoElement {
-        let p = pal();
+        let p = pal(cx);
         let Some(column) = self.columns.get(col_ix) else {
             return div().into_any_element();
         };
@@ -443,7 +451,7 @@ impl TableDelegate for Rows {
                 Align::Center => d.justify_center(),
                 Align::Right => d.justify_end(),
             })
-            .text_size(pt(theme::TEXT_SMALL))
+            .text_size(pt(theme::TEXT_SMALL, cx))
             .text_color(if by_this.is_some() { p.ink } else { p.muted })
             .child(
                 div()
@@ -470,7 +478,7 @@ impl TableDelegate for Rows {
         row_ix: usize,
         col_ix: usize,
         _: &mut Window,
-        _: &mut Context<TableState<Self>>,
+        cx: &mut Context<TableState<Self>>,
     ) -> impl IntoElement {
         let source = self.source(row_ix);
         if source >= self.rows || col_ix >= self.columns.len() {
@@ -493,8 +501,15 @@ impl TableDelegate for Rows {
         }
         div()
             .w_full()
-            .text_size(pt(theme::TEXT_BODY))
-            .text_color(cell.color.unwrap_or(pal().ink))
+            .text_size(pt(theme::TEXT_BODY, cx))
+            .text_color(cell.color.unwrap_or_else(|| {
+                let p = pal(cx);
+                if cell.muted {
+                    p.muted
+                } else {
+                    p.ink
+                }
+            }))
             .when(cell.mono, |d| d.font_family(theme::FONT_MONO))
             .overflow_hidden()
             .whitespace_nowrap()
@@ -506,15 +521,15 @@ impl TableDelegate for Rows {
     fn render_empty(
         &mut self,
         _: &mut Window,
-        _: &mut Context<TableState<Self>>,
+        cx: &mut Context<TableState<Self>>,
     ) -> impl IntoElement {
         div()
             .size_full()
             .flex()
             .items_center()
             .justify_center()
-            .text_size(pt(theme::TEXT_SMALL))
-            .text_color(pal().faint)
+            .text_size(pt(theme::TEXT_SMALL, cx))
+            .text_color(pal(cx).faint)
             .child(self.empty.clone())
     }
 
@@ -780,7 +795,7 @@ impl RenderOnce for Table {
             }
         });
 
-        let p = pal();
+        let p = pal(cx);
         div()
             .id(self.id)
             .debug_selector(|| TABLE.into())
@@ -820,9 +835,9 @@ struct Look {
 }
 
 impl Look {
-    fn now() -> Self {
-        let p = pal();
-        let accent = theme::accent();
+    fn now(cx: &App) -> Self {
+        let p = pal(cx);
+        let accent = theme::accent(cx);
         Look {
             table: p.plot_bg.into(),
             head: p.chip.into(),
@@ -855,7 +870,7 @@ impl Look {
 /// with its own delegate calls it after the palette or the accent
 /// changes.
 pub fn apply_theme(cx: &mut App) {
-    let look = Look::now();
+    let look = Look::now(cx);
     Theme::update(cx, |th| {
         let c = &mut th.colors;
         c.table = look.table;
@@ -870,7 +885,7 @@ pub fn apply_theme(cx: &mut App) {
 }
 
 fn ensure_theme(cx: &mut App) {
-    if !Look::now().is_set(cx) {
+    if !Look::now(cx).is_set(cx) {
         apply_theme(cx);
     }
 }

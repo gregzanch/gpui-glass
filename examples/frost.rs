@@ -123,7 +123,7 @@ impl FrostDemo {
             .flex()
             .flex_col()
             .gap(px(6.0))
-            .child(widgets::eyebrow("Glass"))
+            .child(widgets::eyebrow("Glass", cx))
             .child(
                 SliderRow::new(
                     "blur",
@@ -145,8 +145,8 @@ impl FrostDemo {
                 )
                 .on_change(|e, _, cx| settings::change(cx, |s| s.glass_opacity = e.value as f32)),
             )
-            .child(widgets::hairline())
-            .child(widgets::eyebrow("Picture"))
+            .child(widgets::hairline(cx))
+            .child(widgets::eyebrow("Picture", cx))
             .child(widgets::switch_row(
                 "running",
                 "Moving",
@@ -155,6 +155,7 @@ impl FrostDemo {
                     demo.running = on;
                     demo.drawn = Instant::now();
                 }),
+                cx,
             ))
             .child(
                 SliderRow::new(
@@ -170,6 +171,7 @@ impl FrostDemo {
             .child(widgets::note(
                 "At 0 pt the blur is off and the glass is a plain tint. \
                  Double click a rail to put its default back.",
+                cx,
             ))
     }
 
@@ -193,8 +195,8 @@ impl FrostDemo {
                     .flex()
                     .items_center()
                     .font_family(theme::FONT_MONO)
-                    .text_size(pt(theme::TEXT_SMALL))
-                    .text_color(pal().ink_2)
+                    .text_size(pt(theme::TEXT_SMALL, cx))
+                    .text_color(pal(cx).ink_2)
                     .child(text),
             )
     }
@@ -206,7 +208,7 @@ impl Render for FrostDemo {
         self.advance(window);
         let panels = self.chrome.panels();
         let status = panels || self.chrome.status_only();
-        common::root()
+        common::root(cx)
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|demo, e: &KeyDownEvent, _, cx| {
                 if demo

@@ -410,7 +410,7 @@ impl Sim {
 
 impl Render for Sim {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        gpui_glass::app::root().child(Toolbar::new("bar").tools(run::transport(&self.run, cx)))
+        gpui_glass::app::root(cx).child(Toolbar::new("bar").tools(run::transport(&self.run, cx)))
     }
 }
 

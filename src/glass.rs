@@ -55,10 +55,10 @@ const GRIP: f32 = 8.0;
 const CORNER_GRIP: f32 = 16.0;
 
 /// The glass container: fill, 1 px edge, soft shadow, rounded corners.
-pub fn glass(radius: f32) -> Div {
-    let p = pal();
+pub fn glass(radius: f32, cx: &App) -> Div {
+    let p = pal(cx);
     div()
-        .bg(theme::glass_fill())
+        .bg(theme::glass_fill(cx))
         .border_1()
         .border_color(p.glass_stroke)
         .rounded(px(radius))
@@ -76,7 +76,7 @@ pub fn glass(radius: f32) -> Div {
 /// the backdrop.
 pub fn frosted_glass(radius: f32, cx: &mut App) -> Div {
     let backdrop = super::frost::backdrop(cx);
-    glass(radius)
+    glass(radius, cx)
         .relative()
         .when_some(backdrop, |d, b| d.child(frosted(b, radius)))
 }
@@ -87,11 +87,11 @@ pub fn frosted_glass(radius: f32, cx: &mut App) -> Div {
 fn frosted((image, at): (Arc<RenderImage>, Bounds<Pixels>), radius: f32) -> impl IntoElement {
     canvas(
         |_, _, _| {},
-        move |bounds, _, window, _| {
+        move |bounds, _, window, cx| {
             let corners = Corners::all(px((radius - 1.0).max(0.0)));
-            window.paint_quad(fill(bounds, pal().ground).corner_radii(corners));
+            window.paint_quad(fill(bounds, pal(cx).ground).corner_radii(corners));
             let _ = window.paint_image(bounds, at, corners, image, 0, false);
-            window.paint_quad(fill(bounds, theme::glass_fill()).corner_radii(corners));
+            window.paint_quad(fill(bounds, theme::glass_fill(cx)).corner_radii(corners));
         },
     )
     .absolute()
@@ -302,11 +302,13 @@ impl<P: TabId> GlassPanel<P> {
     /// The header: eyebrow, title and buttons; with `tabs` (two or more
     /// panes showing), the tab strip takes the title's place, since the
     /// chosen tab already names the pane.
-    fn header(&mut self, tabs: Option<Div>) -> Div {
-        let p = pal();
+    fn header(&mut self, tabs: Option<Div>, cx: &App) -> Div {
+        let p = pal(cx);
         let eyebrow = self.eyebrow.take().filter(|_| !self.minimized);
         let title = if self.compact {
-            div().text_size(pt(theme::TEXT_BODY)).text_color(p.ink_2)
+            div()
+                .text_size(pt(theme::TEXT_BODY, cx))
+                .text_color(p.ink_2)
         } else {
             // an object's name under its kind caption reads larger
             let size = if eyebrow.is_some() && tabs.is_none() {
@@ -315,7 +317,7 @@ impl<P: TabId> GlassPanel<P> {
                 theme::TEXT_TITLE
             };
             div()
-                .text_size(pt(size))
+                .text_size(pt(size, cx))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(p.ink)
         };
@@ -330,7 +332,7 @@ impl<P: TabId> GlassPanel<P> {
                 title_row = title_row.child(
                     div()
                         .font_family(theme::FONT_MONO)
-                        .text_size(pt(theme::TEXT_SMALL))
+                        .text_size(pt(theme::TEXT_SMALL, cx))
                         .text_color(p.muted)
                         .child(summary),
                 );
@@ -358,6 +360,7 @@ impl<P: TabId> GlassPanel<P> {
                 pinned,
                 tip,
                 f,
+                cx,
             ));
         }
         if let Some(f) = self.on_minimize.clone() {
@@ -369,6 +372,7 @@ impl<P: TabId> GlassPanel<P> {
                     IconName::Minus
                 },
                 f,
+                cx,
             ));
         }
         if let Some(f) = self.on_close.clone() {
@@ -376,6 +380,7 @@ impl<P: TabId> GlassPanel<P> {
                 ElementId::from(SharedString::from(format!("{:?}-close", self.id))),
                 IconName::Close,
                 f,
+                cx,
             ));
         }
 
@@ -384,7 +389,7 @@ impl<P: TabId> GlassPanel<P> {
         // full width below; tabs that fit share the buttons' row, else the
         // pane's title does and the tabs get a row of their own under it
         let header = match (tabs, eyebrow) {
-            (Some(tabs), _) if self.tabs_fit(button_count) => div()
+            (Some(tabs), _) if self.tabs_fit(button_count, cx) => div()
                 .flex()
                 .items_center()
                 .gap(px(8.0))
@@ -415,8 +420,8 @@ impl<P: TabId> GlassPanel<P> {
                         .gap(px(8.0))
                         // the object's kind, in the accent as on the A board
                         .child(
-                            super::widgets::eyebrow(eyebrow)
-                                .text_color(theme::fade(theme::accent(), 0.9))
+                            super::widgets::eyebrow(eyebrow, cx)
+                                .text_color(theme::fade(theme::accent(cx), 0.9))
                                 .min_w_0()
                                 .truncate(),
                         )
@@ -446,12 +451,13 @@ impl<P: TabId> GlassPanel<P> {
 
     /// Whether the tab strip fits beside `buttons` header buttons, judged
     /// from its labels' lengths.
-    fn tabs_fit(&self, buttons: f32) -> bool {
+    fn tabs_fit(&self, buttons: f32, cx: &App) -> bool {
         let labels: Vec<&str> = self.tabs.iter().map(|(_, l)| l.as_ref()).collect();
-        tab_strip_width(&labels) + buttons * 30.0 + 8.0 <= self.width
+        let scale = theme::tokens(cx).text_scale;
+        tab_strip_width(&labels, scale) + buttons * 30.0 + 8.0 <= self.width
     }
 
-    fn tab_strip(&self) -> Option<Div> {
+    fn tab_strip(&self, cx: &App) -> Option<Div> {
         if self.tabs.len() < 2 {
             return None;
         }
@@ -461,14 +467,15 @@ impl<P: TabId> GlassPanel<P> {
             self.active,
             self.on_tab.clone(),
             self.on_tab_press.clone(),
+            cx,
         ))
     }
 }
 
 /// Rough width of a tab strip of `labels`, in points: each tab's padding
-/// plus its text at the small size.
-fn tab_strip_width(labels: &[&str]) -> f32 {
-    let char_w = theme::TEXT_SMALL * theme::tokens().text_scale * 0.55;
+/// plus its text at the small size and the interface `scale`.
+fn tab_strip_width(labels: &[&str], scale: f32) -> f32 {
+    let char_w = theme::TEXT_SMALL * scale * 0.55;
     4.0 + labels
         .iter()
         .map(|l| l.chars().count() as f32 * char_w + 24.0 + 2.0)
@@ -484,8 +491,9 @@ fn tab_strip<P: TabId>(
     active: Option<P>,
     on_tab: Option<TabHandler<P>>,
     on_press: Option<TabPressHandler<P>>,
+    cx: &App,
 ) -> Div {
-    let p = pal();
+    let p = pal(cx);
     let mut strip = div()
         .flex()
         .min_w_0()
@@ -508,7 +516,7 @@ fn tab_strip<P: TabId>(
             .px(px(12.0))
             .py(px(5.0))
             .rounded(px(7.0))
-            .text_size(pt(theme::TEXT_SMALL))
+            .text_size(pt(theme::TEXT_SMALL, cx))
             .font_weight(FontWeight::MEDIUM)
             .cursor_pointer()
             .when(on, |d| d.bg(p.segment_on).text_color(p.ink))
@@ -565,8 +573,8 @@ pub struct LowerSection<P: TabId> {
 }
 
 impl<P: TabId> LowerSection<P> {
-    fn header(&mut self, owner: &str) -> Div {
-        let p = pal();
+    fn header(&mut self, owner: &str, cx: &App) -> Div {
+        let p = pal(cx);
         let mut buttons = div().flex().items_center().gap(px(4.0)).flex_none();
         if let Some(actions) = self.actions.take() {
             buttons = buttons.child(actions);
@@ -576,6 +584,7 @@ impl<P: TabId> LowerSection<P> {
                 ElementId::from(SharedString::from(format!("{owner}-unsplit"))),
                 IconName::ChevronUp,
                 self.on_unsplit.clone(),
+                cx,
             )
             .tooltip(|window, cx| {
                 gpui_kit::component::tooltip::Tooltip::new("Join the tabs above").build(window, cx)
@@ -586,6 +595,7 @@ impl<P: TabId> LowerSection<P> {
                 ElementId::from(SharedString::from(format!("{owner}-lower-close"))),
                 IconName::Close,
                 f,
+                cx,
             ));
         }
         let lead = if self.tabs.len() > 1 {
@@ -595,11 +605,12 @@ impl<P: TabId> LowerSection<P> {
                 Some(self.active),
                 Some(self.on_tab.clone()),
                 Some(self.on_press.clone()),
+                cx,
             )
         } else {
             div()
                 .truncate()
-                .text_size(pt(theme::TEXT_BODY))
+                .text_size(pt(theme::TEXT_BODY, cx))
                 .text_color(p.ink_2)
                 .child(self.title.clone())
         };
@@ -661,7 +672,7 @@ fn scroll_body(
         .inset_0()
     };
     let fade = |top: bool| {
-        let ground = theme::glass_fill();
+        let ground = theme::glass_fill(cx);
         let clear = theme::fade(ground, 0.0);
         let (from, to) = if top {
             (ground, clear)
@@ -715,8 +726,14 @@ fn scroll_body(
 }
 
 /// The header's pin button, pressed while pinned.
-fn pin_button(id: SharedString, pinned: bool, tip: SharedString, f: Handler) -> impl IntoElement {
-    let p = pal();
+fn pin_button(
+    id: SharedString,
+    pinned: bool,
+    tip: SharedString,
+    f: Handler,
+    cx: &App,
+) -> impl IntoElement {
+    let p = pal(cx);
     let name = id.to_string();
     div()
         .id(id)
@@ -818,7 +835,7 @@ fn resize_grips(f: ResizeHandler, reset: Option<ResetHandler>, radius: f32) -> V
 
 /// The outline over a panel a dragged panel would join on release: the
 /// whole panel for a merge, its lower part for a split.
-fn drop_outline(kind: DropKind, radius: f32) -> impl IntoElement {
+fn drop_outline(kind: DropKind, radius: f32, cx: &App) -> impl IntoElement {
     let outline = div()
         .absolute()
         .left(px(-4.0))
@@ -826,8 +843,8 @@ fn drop_outline(kind: DropKind, radius: f32) -> impl IntoElement {
         .bottom(px(-4.0))
         .rounded(px(radius + 4.0))
         .border_2()
-        .border_color(theme::accent())
-        .bg(theme::fade(theme::accent(), 0.08));
+        .border_color(theme::accent(cx))
+        .bg(theme::fade(theme::accent(cx), 0.08));
     match kind {
         DropKind::Merge => outline.top(px(-4.0)),
         DropKind::Split => outline.h(relative(0.5)),
@@ -835,8 +852,8 @@ fn drop_outline(kind: DropKind, radius: f32) -> impl IntoElement {
 }
 
 /// A 26 px round header button.
-fn chrome_button(id: ElementId, icon: IconName, f: Handler) -> Stateful<Div> {
-    let p = pal();
+fn chrome_button(id: ElementId, icon: IconName, f: Handler, cx: &App) -> Stateful<Div> {
+    let p = pal(cx);
     div()
         .id(id)
         .size(px(26.0))
@@ -854,8 +871,8 @@ fn chrome_button(id: ElementId, icon: IconName, f: Handler) -> Stateful<Div> {
 impl<P: TabId> RenderOnce for GlassPanel<P> {
     fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let backdrop = super::frost::backdrop(cx);
-        let tabs = self.tab_strip().filter(|_| !self.minimized);
-        let header = self.header(tabs);
+        let tabs = self.tab_strip(cx).filter(|_| !self.minimized);
+        let header = self.header(tabs, cx);
         let minimized = self.minimized;
         let body = self.body.take();
         let lower = self.lower.take().filter(|_| !minimized);
@@ -894,7 +911,7 @@ impl<P: TabId> RenderOnce for GlassPanel<P> {
                 cx,
             ),
         });
-        glass(radius)
+        glass(radius, cx)
             .id(self.id.clone())
             .occlude()
             .w(px(self.width + 2.0 * theme::PANEL_PAD))
@@ -902,9 +919,9 @@ impl<P: TabId> RenderOnce for GlassPanel<P> {
             .flex()
             .flex_col()
             .gap(px(12.0))
-            .text_color(pal().ink)
+            .text_color(pal(cx).ink)
             .font_family(theme::FONT)
-            .text_size(pt(theme::TEXT_BODY))
+            .text_size(pt(theme::TEXT_BODY, cx))
             .relative()
             .when_some(backdrop, |d, b| d.child(frosted(b, radius)))
             .child(header)
@@ -941,7 +958,7 @@ impl<P: TabId> RenderOnce for GlassPanel<P> {
             .when_some(on_resize, |d, f| {
                 d.children(resize_grips(f, on_reset, radius))
             })
-            .when_some(drop_hint, |d, kind| d.child(drop_outline(kind, radius)))
+            .when_some(drop_hint, |d, kind| d.child(drop_outline(kind, radius, cx)))
     }
 }
 
@@ -960,7 +977,7 @@ fn split_body<P: TabId>(
 ) -> Div {
     let owner = format!("{key:?}");
     let fraction = lower.fraction.clamp(0.05, 0.95);
-    let header = lower.header(&owner);
+    let header = lower.header(&owner, cx);
     let lower_body = scroll_body(
         key,
         "lower",
@@ -988,7 +1005,7 @@ fn split_body<P: TabId>(
     let span = Rc::new(Cell::new(0.0f32));
     let measured = span.clone();
     let (press, reset) = (lower.on_divider.clone(), lower.on_divider_reset.clone());
-    let p = pal();
+    let p = pal(cx);
     let divider = div()
         .id(SharedString::from(format!("{owner}-divider")))
         .flex_none()
@@ -1032,9 +1049,9 @@ fn split_body<P: TabId>(
 
 /// A dialog's backing: a near-solid ground under the glass, so the panels
 /// behind a centered dialog do not show through it.
-pub fn dialog_backing(panel: impl IntoElement) -> Div {
+pub fn dialog_backing(panel: impl IntoElement, cx: &App) -> Div {
     div()
         .rounded(px(theme::R_PANEL))
-        .bg(theme::fade(pal().ground, 0.92))
+        .bg(theme::fade(pal(cx).ground, 0.92))
         .child(panel)
 }

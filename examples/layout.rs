@@ -59,7 +59,7 @@ struct Editor {
 
 impl Editor {
     fn files(&self, cx: &mut Context<Self>) -> Div {
-        let p = pal();
+        let p = pal(cx);
         div()
             .flex()
             .flex_col()
@@ -75,7 +75,7 @@ impl Editor {
                     .items_center()
                     .rounded(px(8.0))
                     .cursor_pointer()
-                    .text_size(pt(theme::TEXT_BODY))
+                    .text_size(pt(theme::TEXT_BODY, cx))
                     .text_color(if chosen { p.ink } else { p.ink_2 })
                     .when(chosen, |d| d.bg(p.segment_on))
                     .when(!chosen, |d| d.hover(|s| s.bg(p.chip)))
@@ -95,15 +95,15 @@ impl Editor {
             .justify_end()
             .gap(px(6.0))
             .p(px(4.0))
-            .child(app_chip(format!(
-                "{}  \u{b7}  frame {:.0}",
-                FILES[self.file], self.frame
-            )))
+            .child(app_chip(
+                format!("{}  \u{b7}  frame {:.0}", FILES[self.file], self.frame),
+                cx,
+            ))
             .child(
-                app_chip(format!(
-                    "sizes to save  \u{b7}  {}",
-                    self.sizes.read(cx).to_pref()
-                ))
+                app_chip(
+                    format!("sizes to save  \u{b7}  {}", self.sizes.read(cx).to_pref()),
+                    cx,
+                )
                 // a long line stops at the viewport's edge
                 .max_w_full()
                 .overflow_hidden(),
@@ -129,12 +129,13 @@ impl Editor {
             .flex()
             .flex_col()
             .gap(px(6.0))
-            .child(widgets::eyebrow(FILES[self.file]))
+            .child(widgets::eyebrow(FILES[self.file], cx))
             .child(widgets::switch_row(
                 "visible",
                 "Visible",
                 self.visible,
                 cx.bind(|editor, on| editor.visible = on),
+                cx,
             ))
             .child(
                 SliderRow::new(
@@ -154,17 +155,18 @@ impl Editor {
                 )
                 .on_change(cx.bind_value(|editor, v| editor.roughness = v)),
             )
-            .child(widgets::hairline())
+            .child(widgets::hairline(cx))
             .child(widgets::note(
                 "Drag the gap beside or under a section to resize it. \
                  Double click a gap to put the sizes back.",
+                cx,
             ))
     }
 }
 
 /// A small dark chip for words over the scene.
-fn app_chip(text: String) -> Div {
-    let p = pal();
+fn app_chip(text: String, cx: &App) -> Div {
+    let p = pal(cx);
     div()
         .h(px(26.0))
         .px(px(10.0))
@@ -175,7 +177,7 @@ fn app_chip(text: String) -> Div {
         .border_1()
         .border_color(p.float_chip_stroke)
         .font_family(theme::FONT_MONO)
-        .text_size(pt(theme::TEXT_SMALL))
+        .text_size(pt(theme::TEXT_SMALL, cx))
         .text_color(p.ink_2)
         .child(text)
 }
@@ -183,7 +185,7 @@ fn app_chip(text: String) -> Div {
 impl Render for Editor {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.shot.frame(window, cx);
-        let add = widgets::icon_button("add", Glyph::Plus, 26.0, ButtonLook::Chip, |_, _| {});
+        let add = widgets::icon_button("add", Glyph::Plus, 26.0, ButtonLook::Chip, |_, _| {}, cx);
         // the whole window: left, a middle split in two, right
         let layout = Layout::row("app")
             // the dragged sizes live in the app's `LayoutSizes`
@@ -213,7 +215,7 @@ impl Render for Editor {
                     .max(420.0)
                     .content(self.inspector(cx)),
             );
-        app::root()
+        app::root(cx)
             .child(common::scene(self.picture.clone(), common::PICTURE))
             .child(layout)
     }

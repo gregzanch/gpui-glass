@@ -36,12 +36,14 @@
 //!                 "Muted",
 //!                 self.muted,
 //!                 cx.bind(|s, on| s.muted = on),
+//!                 cx,
 //!             ))
 //!             // a button: nothing to store but the press
 //!             .child(widgets::chip_button(
 //!                 "play",
 //!                 "Play",
 //!                 cx.press(|s| s.plays += 1),
+//!                 cx,
 //!             ))
 //!     }
 //! }
@@ -193,7 +195,7 @@ mod tests {
                     ),
                 )
                 .child(div().absolute().top(px(100.0)).left_0().w(px(ROW_W)).child(
-                    widgets::switch_row("on", "On", self.on, cx.bind(|b, on| b.on = on)),
+                    widgets::switch_row("on", "On", self.on, cx.bind(|b, on| b.on = on), cx),
                 ))
         }
     }

@@ -14,7 +14,7 @@
 //! let t = motion::eased("drawer", if open { 1.0 } else { 0.0 }, window, cx);
 //! div()
 //!     .h(px(120.0 * t))
-//!     .bg(motion::mix(pal().chip, pal().chip_hover, t))
+//!     .bg(motion::mix(pal(cx).chip, pal(cx).chip_hover, t))
 //! # }
 //! ```
 //!
