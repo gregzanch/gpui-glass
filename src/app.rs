@@ -131,13 +131,7 @@ impl GlassApp {
                 focus,
                 ..Default::default()
             };
-            let opened =
-                gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| build(window, cx)));
-            if let Err(e) = opened {
-                eprintln!("cannot open the window: {e}");
-                cx.quit();
-                return;
-            }
+            open_main_window(options, cx, build);
             cx.on_window_closed(|cx, _| {
                 if cx.windows().is_empty() {
                     cx.quit();
@@ -146,6 +140,28 @@ impl GlassApp {
             .detach();
         });
     }
+}
+
+/// Ask gpui for the app's window on the view `build` makes.
+///
+/// gpui opens a window on a later turn of its loop and hands back a task
+/// that is done when the window is open. gpui documents that dropping the
+/// task before then cancels the window, so it is awaited in a detached
+/// task of its own, which is also where a failure shows: the reason is
+/// written to standard error and the app quits.
+fn open_main_window<V: Render + 'static>(
+    options: WindowOptions,
+    cx: &mut App,
+    build: impl FnOnce(&mut Window, &mut Context<V>) -> V + 'static,
+) {
+    let opened = gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| build(window, cx)));
+    cx.spawn(async move |cx| {
+        if let Err(e) = opened.await {
+            eprintln!("cannot open the window: {e}");
+            cx.update(|cx| cx.quit());
+        }
+    })
+    .detach();
 }
 
 /// The root of a window drawn with this crate: it fills the window with
@@ -161,4 +177,38 @@ pub fn root(cx: &App) -> Div {
         .bg(p.ground)
         .font_family(theme::FONT)
         .text_color(p.ink)
+}
+
+// gpui test windows need its test-support
+#[cfg(all(test, feature = "test-support"))]
+mod tests {
+    use gpui_kit::*;
+    // the gpui glob brings its own `test` macro; the gpui test names its in full
+    use core::prelude::v1::test;
+
+    use super::{open_main_window, root};
+
+    /// The least root view.
+    struct Blank;
+
+    impl Render for Blank {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            root(cx)
+        }
+    }
+
+    /// gpui 0.3.0 opens windows on a later turn of its loop: nothing is
+    /// open when the call returns, and the window is there once the loop
+    /// has run.
+    #[gpui_kit::test]
+    fn the_window_opens_once_gpui_has_run(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            crate::init(cx);
+            open_main_window(WindowOptions::default(), cx, |_, _| Blank);
+            assert!(cx.windows().is_empty(), "gpui opens the window later");
+        });
+        cx.run_until_parked();
+        assert_eq!(cx.windows().len(), 1);
+    }
 }

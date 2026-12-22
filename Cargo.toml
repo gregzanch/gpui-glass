@@ -13,7 +13,7 @@ repository = "https://github.com/gregzanch/gpui-glass"
 test-support = ["gpui-kit/test-support"]
 
 [dependencies]
-gpui-kit = "0.12"
+gpui-kit = "1.1"
 # the frosted backdrop is handed to gpui as an image frame
 image = { version = "0.25", default-features = false }
 

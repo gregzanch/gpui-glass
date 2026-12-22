@@ -26,6 +26,8 @@ A change that an app can notice gets a line under Unreleased in the pull request
 
 ### Changed
 
+- **Breaking:** built on gpui-kit 1.1, which brings gpui 0.3.0, up from gpui-kit 0.12. An app moves to `gpui-kit = "1.1"` in the same step, because its gpui has to be the same crate as this one's. In gpui 0.3.0 a window opens on a later turn of the loop: `gpui_kit::open_window` hands back a task to detach or await where it returned a result. `GlassApp` does that for you.
+- With gpui-kit 1.1 an empty checkbox has a brighter border, and a `checkbox_row` sits one pixel lower.
 - The license is MIT OR Apache-2.0, in place of GPL-2.0-or-later.
 - **Breaking:** the theme lives in one gpui global, `theme::Tokens`. The readers (`pal`, `accent`, `pt`, `tokens`) and the helpers that draw with theme colors take `cx` as their last argument, as in `pal(cx)` and `widgets::eyebrow("Scene", cx)`. `theme::update` is the one way to change it.
 - **Breaking:** `InterfaceSettings` is no longer a global of its own. Read it with `settings::get`, change it with `settings::change` and observe it with `settings::observe`.
