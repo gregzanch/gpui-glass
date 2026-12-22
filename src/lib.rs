@@ -67,6 +67,7 @@ pub mod help;
 pub mod hide;
 pub mod icons;
 pub mod layout;
+pub mod plot;
 pub mod pointer;
 pub mod rest;
 pub mod settings;
