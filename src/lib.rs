@@ -24,15 +24,15 @@
 //! - [`widgets`]: the rows panels are built from: sliders with typed
 //!   values and expressions, number fields that scrub, switches,
 //!   segmented controls, text rows, dropdowns, icon buttons.
-//! - [`units`]: [`units::Unit`], what a field's number means: it writes
-//!   the value with its unit and reads typed units back ("12 cm" in a
-//!   millimeter field is 120), with SI prefixes.
 //! - [`toolbar`]: a slim one-row bar at the top or bottom of the window
 //!   for modes, tools and view controls.
 //! - [`settings`]: the interface's own settings (scale, colors, glass
 //!   opacity and blur), their Cmd/Ctrl `+`, `-`, `0` keys and the rows
 //!   that edit them.
 //! - [`color_picker`]: a color swatch with a picker in the same style.
+//! - [`units`]: [`units::Unit`], what a field's number means: it writes
+//!   the value with its unit and reads typed units back ("12 cm" in a
+//!   millimeter field is 120), with SI prefixes.
 //! - [`help`]: tooltips that explain a property and link to its part of
 //!   the app's user guide.
 //! - [`icons`]: stroke icons, a macro to add an app's own, and the asset

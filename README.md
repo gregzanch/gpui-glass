@@ -13,12 +13,12 @@ It started as the `ui` module of beluga's app (`crates/fdtd-ui`), which now uses
 | `layout` | `PanelLayout<P>`: where the panels sit and the gestures that change it: move, merge into tabs, split, tear a tab out, resize, pin in place, pin a pane to something. Saved to and read from one line of text. You describe your panes with the `Pane` trait. |
 | `frost` | The frosted backdrop. gpui cannot blur what is under an element, so the view behind the panels offers its picture each frame (`frost::offer`) and the panels paint a blurred copy, made on a worker thread. |
 | `widgets` | The rows panels are built from: `SliderRow` (drag, click to type a value or an `=expression`, linear or log), `NumberField` (scrubs), `switch_row`, `Segmented`, `text_row`, `text_area_row`, `dropdown`, `choice_row`, `icon_button`, `chip_button`, captions and notes. |
-| `units` | `Unit`: what a field's number means. It writes the value with its unit ("12.5 mm") and reads typed units back with SI prefixes, so "12 cm" in a millimeter field is 120 and "12 kg" is refused. |
 | `app` | `GlassApp`: start the app and open its window in one call. `root()`: the root element of that window. |
 | `app_layout` | `Layout`: the window tiled the way the app says, as rows and columns of glass `Section`s, nested as needed, each a fixed size or a share of what is left, with dividers the user drags. |
 | `toolbar` | `Toolbar`: a slim one-row frosted bar that floats at the top or bottom of the window, for the app's modes, tools (`ToolButton`, with a tooltip and shortcut) and view controls. |
 | `settings` | `InterfaceSettings`: the interface's scale, colors, glass opacity and blur as one value, kept live in a gpui global and saved as one line of text; Cmd/Ctrl `+`, `-`, `0` for the scale; `InterfaceSettingsPanel`, the rows that edit it. |
 | `color_picker` | `color_swatch`: a swatch that opens a picker (hex, hue, saturation, lightness, ready colors). |
+| `units` | `Unit`: what a field's number means. It writes the value with its unit ("12.5 mm") and reads typed units back with SI prefixes, so "12 cm" in a millimeter field is 120 and "12 kg" is refused. |
 | `help` | `Help` and `.help(..)`: a tooltip that explains a property and, once `set_docs_base` is called, ends in a `?` button that opens the property's page of your user guide. |
 | `icons` | `Glyph` (39 stroke icons), `stroke_icons!` to declare your own set, and `Assets`, the asset source that serves them. |
 | `hide`, `rest`, `pointer` | Hold-to-hide for the interface, resting a window that shows a still picture, and hiding the pointer while a number is scrubbed (macOS). |
@@ -122,6 +122,25 @@ let layout = PanelLayout::<MyPane>::default();
 let saved = layout.to_pref(); // one line, for your settings file
 ```
 
+### Interface settings
+
+`settings::init` makes the look the user's to change: it keeps an `InterfaceSettings` in a gpui global, draws every window with it and binds Cmd (Ctrl off macOS) with `+`, `-` and `0` to the interface scale. `InterfaceSettingsPanel` is the rows that edit it; put it in a panel's body.
+
+```rust
+use gpui_glass::settings::{self, InterfaceSettings, InterfaceSettingsPanel};
+
+// at startup, with the line saved last time (if any)
+let saved = InterfaceSettings::from_pref(&line).unwrap_or_default();
+settings::init(cx, saved);
+// every change lands here: write the line to your settings file
+cx.observe_global::<InterfaceSettings>(|cx| save(settings::get(cx).to_pref())).detach();
+
+// in a panel's body
+InterfaceSettingsPanel::new("interface")
+```
+
+`settings::change(cx, |s| ..)` changes them from your own code, and the `ZoomIn`, `ZoomOut` and `ZoomReset` actions can go in a View menu.
+
 ### Units
 
 Give a slider or a number chip a `Unit` and it writes the readout and reads what is typed:
@@ -142,25 +161,6 @@ const DEPTH: Unit = Unit::METER.show(Prefix::Kilo); // meters held, km shown
 ```
 
 A number typed without a unit is in the unit the field shows. `Unit::si("V")` takes every SI prefix, `.also(&[("in", 0.0254)])` adds other units to read, and `.scaled(..)` puts another unit behind the field (`Unit::RADIANS_AS_DEGREES`, `Unit::FRACTION_AS_PERCENT`). Ranges, steps and drag speeds stay in the model's unit. A field without a `Unit` works as before: its format is a closure and a typed unit is ignored.
-
-### Interface settings
-
-`settings::init` makes the look the user's to change: it keeps an `InterfaceSettings` in a gpui global, draws every window with it and binds Cmd (Ctrl off macOS) with `+`, `-` and `0` to the interface scale. `InterfaceSettingsPanel` is the rows that edit it; put it in a panel's body.
-
-```rust
-use gpui_glass::settings::{self, InterfaceSettings, InterfaceSettingsPanel};
-
-// at startup, with the line saved last time (if any)
-let saved = InterfaceSettings::from_pref(&line).unwrap_or_default();
-settings::init(cx, saved);
-// every change lands here: write the line to your settings file
-cx.observe_global::<InterfaceSettings>(|cx| save(settings::get(cx).to_pref())).detach();
-
-// in a panel's body
-InterfaceSettingsPanel::new("interface")
-```
-
-`settings::change(cx, |s| ..)` changes them from your own code, and the `ZoomIn`, `ZoomOut` and `ZoomReset` actions can go in a View menu.
 
 ### Toolbar
 
