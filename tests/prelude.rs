@@ -58,7 +58,7 @@ mod beside_gpui {
 
     /// The builders, as elements. Never called: it only has to compile.
     #[allow(dead_code)]
-    fn elements(cx: &mut App) -> Vec<AnyElement> {
+    fn elements(camera: Camera, cx: &mut App) -> Vec<AnyElement> {
         let look = settings::get(cx);
         vec![
             app::root().into_any_element(),
@@ -89,6 +89,7 @@ mod beside_gpui {
                 .tool(ToolButton::new("tool", Glyph::Plus))
                 .into_any_element(),
             InterfaceSettingsPanel::new("interface").into_any_element(),
+            Viewport::new("viewport", camera).into_any_element(),
             div()
                 .id("help")
                 .help(HELP)
@@ -109,6 +110,8 @@ mod beside_gpui {
         let _chrome: Chrome = Chrome::default();
         let _tool: Option<u8> = tool_for_key(keystroke, &[(1u8, "v")]);
         let _backdrop = frost::backdrop(cx);
+        let _run: RunLoop = RunLoop::new(60.0);
+        let _labels = run::TRANSPORT_LABELS;
     }
 
     #[test]

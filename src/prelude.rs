@@ -59,13 +59,14 @@
 //! - **The builders by name**: [`GlassApp`], [`Layout`], [`Section`],
 //!   [`GlassPanel`], [`PanelLayout`], [`Toolbar`], [`ToolButton`],
 //!   [`SliderRow`], [`NumberField`], [`Segmented`], [`color_swatch`],
-//!   [`InterfaceSettingsPanel`], [`Glyph`], [`Help`] and the types they
-//!   take.
+//!   [`Viewport`], [`Camera`], [`RunLoop`], [`InterfaceSettingsPanel`],
+//!   [`Glyph`], [`Help`] and the types they take.
 //! - **The live look**: [`pal`], [`accent`] and [`pt`].
-//! - **Five modules, as namespaces** for their plain functions:
+//! - **Six modules, as namespaces** for their plain functions:
 //!   [`app`] (`app::root()`), [`widgets`] (`widgets::switch_row(..)`,
 //!   `widgets::caption(..)`), [`theme`] (the tokens), [`settings`]
-//!   (`settings::init(..)`) and [`frost`] (`frost::offer(..)`). Their
+//!   (`settings::init(..)`), [`frost`] (`frost::offer(..)`) and [`run`]
+//!   (`run::drive(..)`, `run::transport(..)`). Their
 //!   names are short enough to meet an app's own; a module or item of the
 //!   app's with the same name wins over a glob import, and the crate's
 //!   stays reachable as `gpui_glass::theme` and so on.
@@ -101,7 +102,7 @@ pub use gpui_kit::*;
 pub use core::prelude::v1::test;
 
 // namespaces for the plain functions
-pub use crate::{app, frost, settings, theme, widgets};
+pub use crate::{app, frost, run, settings, theme, widgets};
 
 // starting an app and tiling its window
 pub use crate::app::GlassApp;
@@ -115,6 +116,10 @@ pub use crate::layout::{Anchor as PanelAnchor, Pane, PanelLayout};
 // the rows
 pub use crate::color_picker::color_swatch;
 pub use crate::widgets::{ButtonLook, NumberField, Segmented, SliderEdit, SliderRow, SliderSpec};
+
+// the scene and the simulation's clock
+pub use crate::run::RunLoop;
+pub use crate::viewport::{Camera, Viewport};
 
 // the toolbar
 pub use crate::toolbar::{tool_for_key, ToolButton, Toolbar, ToolbarEdge};
