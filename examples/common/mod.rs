@@ -19,9 +19,9 @@ pub mod panels;
 use std::sync::Arc;
 use std::time::Duration;
 
+use gpui_glass::app::GlassApp;
 use gpui_glass::frost::{self, Picture};
 use gpui_glass::icons::Assets;
-use gpui_glass::theme::{self, pal};
 use gpui_kit::*;
 
 /// Size of the [`rings`] picture, in pixels.
@@ -79,16 +79,9 @@ pub fn scene(picture: Arc<RenderImage>, size: [u32; 2]) -> impl IntoElement {
     .inset_0()
 }
 
-/// The root of an example's window: the ground color, the Geist face and
-/// the ink, filling the window, for children placed absolutely.
+/// The root of an example's window: `gpui_glass::app::root`.
 pub fn root() -> Div {
-    div()
-        .size_full()
-        .relative()
-        .overflow_hidden()
-        .bg(pal().ground)
-        .font_family(theme::FONT)
-        .text_color(pal().ink)
+    gpui_glass::app::root()
 }
 
 /// `element` with its top left corner at `x`, `y` in the window.
@@ -167,8 +160,9 @@ fn save(window: &Window, path: &std::ffi::OsStr) {
 }
 
 /// Start the app and open one window titled `title`, `size` points wide
-/// and tall, whose root view `build` makes. `setup` runs first, after
-/// gpui-kit and gpui-glass are initialized: the place for app-wide state.
+/// and tall, whose root view `build` makes: `GlassApp`, with the
+/// screenshot run's quiet window. `setup` runs first, after gpui-kit and
+/// gpui-glass are initialized: the place for app-wide state.
 pub fn run<V: Render + 'static>(
     title: &'static str,
     size: [f32; 2],
@@ -176,34 +170,12 @@ pub fn run<V: Render + 'static>(
     setup: impl FnOnce(&mut App) + 'static,
     build: impl FnOnce(&mut Window, &mut Context<V>) -> V + 'static,
 ) {
-    gpui_kit::application().with_assets(assets).run(move |cx| {
-        gpui_kit::init(cx);
-        gpui_glass::init(cx);
-        setup(cx);
-
-        let size = gpui_kit::size(px(size[0]), px(size[1]));
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size, cx))),
-            titlebar: Some(TitlebarOptions {
-                title: Some(title.into()),
-                ..Default::default()
-            }),
-            // a screenshot run leaves the keyboard where it is
-            focus: screenshot_path().is_none(),
-            ..Default::default()
-        };
-        let opened =
-            gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| build(window, cx)));
-        if let Err(e) = opened {
-            eprintln!("cannot open the window: {e}");
-            cx.quit();
-            return;
-        }
-        cx.on_window_closed(|cx, _| {
-            if cx.windows().is_empty() {
-                cx.quit();
-            }
-        })
-        .detach();
-    });
+    let [width, height] = size;
+    GlassApp::new(title)
+        .size(width, height)
+        .assets(assets)
+        // a screenshot run leaves the keyboard where it is
+        .focus(screenshot_path().is_none())
+        .setup(setup)
+        .run(build);
 }

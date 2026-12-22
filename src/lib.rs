@@ -13,6 +13,11 @@
 //!   gestures that change it (move, merge into tabs, split, tear out,
 //!   resize, pin), saved as one line of text. Generic over the app's
 //!   [`layout::Pane`] type.
+//! - [`app`]: [`app::GlassApp`], which starts an app and opens its window
+//!   in one call, and [`app::root`], the root element of that window.
+//! - [`app_layout`]: [`app_layout::Layout`], the window tiled the way the
+//!   app says: rows and columns of glass sections, nested as needed, with
+//!   dividers that drag.
 //! - [`frost`]: the frosted backdrop. gpui cannot blur what lies under an
 //!   element, so the view behind the panels offers its picture and the
 //!   panels paint a blurred copy.
@@ -35,6 +40,8 @@
 //!
 //! # Starting an app
 //!
+//! [`app::GlassApp`] does it in one call. By hand, it is these steps:
+//!
 //! ```no_run
 //! use gpui_kit::*;
 //!
@@ -51,6 +58,8 @@
 //! `examples/minimal.rs` is the least of it and `examples/gallery.rs` a
 //! small app built this way; the README lists the rest.
 
+pub mod app;
+pub mod app_layout;
 pub mod color_picker;
 pub mod frost;
 pub mod glass;
