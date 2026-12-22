@@ -17,8 +17,8 @@
 //! - Play runs the timeline on `run::RunLoop`: 24 frames a second
 //!   whatever the display's rate, and not one for every redraw.
 //!
-//! The wiring between the layout and its panels is in
-//! `examples/common/panels.rs`.
+//! `Panels` draws the layout's panels and connects them to it; this file
+//! only says what each pane holds.
 
 mod common;
 
@@ -28,14 +28,13 @@ use gpui_glass::bind::Bind;
 use gpui_glass::glass::PanelLayout;
 use gpui_glass::icons::{Assets, Glyph};
 use gpui_glass::layout::{Anchor, Pane};
+use gpui_glass::panels::{Panels, Titled};
 use gpui_glass::run::{self, RunLoop};
 use gpui_glass::settings::{self, InterfaceSettings, InterfaceSettingsPanel};
 use gpui_glass::theme::{self, pal, pt};
 use gpui_glass::toolbar::{ToolButton, Toolbar, ToolbarEdge};
 use gpui_glass::widgets::{self, ButtonLook, Segmented, SliderRow, SliderSpec};
 use gpui_kit::*;
-
-use common::panels::{self, Titled};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum WorkPane {
@@ -300,22 +299,14 @@ impl Workspace {
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.shot.frame(window, cx);
-        let vp = window.viewport_size();
-        let viewport = [f32::from(vp.width), f32::from(vp.height)];
-        let visible = self.visible.clone();
-        let panels: Vec<AnyElement> = panels::arrange(&self.layout, &visible, viewport, cx)
-            .into_iter()
-            .map(|drawn| {
-                let body = self.body(drawn.shown, cx);
-                let lower = drawn.below.map(|pane| self.body(pane, cx));
-                drawn.panel(&self.layout, &visible, body, lower, cx)
-            })
-            .collect();
+        let panels =
+            Panels::new(&self.layout)
+                .visible(&self.visible)
+                .show(window, cx, |pane, cx| self.body(pane, cx));
         common::root(cx)
             .child(common::scene(self.picture.clone(), common::PICTURE))
-            .children(panels)
+            .child(panels)
             .child(self.toolbar(cx))
-            .child(panels::drags(self.layout.clone()))
     }
 }
 

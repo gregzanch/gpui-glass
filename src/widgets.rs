@@ -394,8 +394,15 @@ struct Nudge {
     scrub: Scrub,
     /// Points of drag one plain press stands for.
     points: f64,
+    /// Writes a value as the field opens it for typing (with its unit,
+    /// if it has one), so the text a nudge leaves in the box reads back
+    /// as the same value.
+    text: EditText,
     on_change: Option<ChangeHandler<f64>>,
 }
+
+/// Writes a value as the text its field opens for typing.
+type EditText = Rc<dyn Fn(f64) -> String>;
 
 impl ValueEditor {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -525,10 +532,10 @@ impl ValueEditor {
         }
         // presses before the row is drawn again add up
         nudge.value = next;
-        let on_change = nudge.on_change.clone();
+        let (on_change, nudge) = (nudge.on_change.clone(), nudge.clone());
         self.error = None;
         if open {
-            let text = trim_number(next);
+            let text = (nudge.text)(next);
             self.opened_text.clone_from(&text);
             self.input.update(cx, |state, cx| {
                 state.set_value(text, window, cx);
@@ -895,6 +902,8 @@ struct ScrubTarget {
     on_scrub: Option<ChangeHandler<f64>>,
     /// A press released without a drag.
     on_click: Option<ClickHandler>,
+    /// How the field writes a value for typing, for a readout's nudge.
+    text: Option<EditText>,
 }
 
 /// An invisible layer over a number: a horizontal resize cursor on hover,
@@ -916,6 +925,7 @@ fn scrub_layer(
                 scrub,
                 on_scrub,
                 on_click,
+                ..
             } = target;
             {
                 let state = state.clone();
@@ -992,6 +1002,7 @@ fn value_readout(
         value: scrub.value,
         scrub: scrub.scrub,
         points: SCRUB_SPAN_PT / 100.0,
+        text: scrub.text.clone().unwrap_or_else(|| Rc::new(trim_number)),
         on_change: scrub.on_scrub.clone(),
     };
     set_nudge(&editor, nudge, window, cx);
@@ -1186,6 +1197,10 @@ impl RenderOnce for SliderRow {
                 scrub: Scrub::for_slider(&self.spec),
                 on_scrub: on_drag.clone(),
                 on_click: None,
+                text: Some({
+                    let spec = self.spec.clone();
+                    Rc::new(move |v| spec.edit_text(v))
+                }),
             },
             window,
             cx,
@@ -1799,6 +1814,10 @@ impl RenderOnce for NumberField {
             value: self.value,
             scrub,
             points: 1.0,
+            text: {
+                let spec = self.spec.clone();
+                Rc::new(move |v| spec.edit_text(v))
+            },
             on_change: on_scrub.clone(),
         };
         set_nudge(&editor, nudge, window, cx);
@@ -1832,6 +1851,7 @@ impl RenderOnce for NumberField {
                 scrub,
                 on_scrub,
                 on_click: Some(open),
+                text: None,
             },
             window,
             cx,

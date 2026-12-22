@@ -1,7 +1,7 @@
 //! A small app drawn with gpui-glass: three glass panels over a picture,
 //! laid out by a `PanelLayout` of the example's own panes, with the shared
-//! rows inside them. The wiring between the layout and its panels is in
-//! `examples/common/panels.rs`.
+//! rows inside them. `Panels` draws the layout's panels and connects them
+//! to it.
 //!
 //! ```text
 //! cargo run -p gpui-glass --example gallery
@@ -29,11 +29,10 @@ use gpui_glass::glass::PanelLayout;
 use gpui_glass::help::Help;
 use gpui_glass::icons::{Assets, Glyph};
 use gpui_glass::layout::{Anchor, Pane};
+use gpui_glass::panels::{Panels, Titled};
 use gpui_glass::theme::{self, pal, ThemePreset};
 use gpui_glass::widgets::{self, ButtonLook, NumberField, Segmented, SliderRow, SliderSpec};
 use gpui_kit::*;
-
-use common::panels::{self, Titled};
 
 /// The example's panes.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -323,18 +322,8 @@ impl Gallery {
 impl Render for Gallery {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.shot.frame(window, cx);
-        let vp = window.viewport_size();
-        let viewport = [f32::from(vp.width), f32::from(vp.height)];
-        // which groups to draw and where; then each one's panel, with the
-        // bodies of the panes it shows
-        let panels: Vec<AnyElement> = panels::arrange(&self.layout, DemoPane::FIXED, viewport, cx)
-            .into_iter()
-            .map(|drawn| {
-                let body = self.body(drawn.shown, cx).into_any_element();
-                let lower = drawn.below.map(|p| self.body(p, cx).into_any_element());
-                drawn.panel(&self.layout, DemoPane::FIXED, body, lower, cx)
-            })
-            .collect();
+        // the layout's panels, each with the body of the pane it shows
+        let panels = Panels::new(&self.layout).show(window, cx, |pane, cx| self.body(pane, cx));
         let picture = self.picture.clone();
         div()
             .size_full()
@@ -346,9 +335,7 @@ impl Render for Gallery {
             // the scene: a picture filling the window, offered to the
             // frosted glass every frame
             .child(common::scene(picture, common::PICTURE))
-            .children(panels)
-            // panel drags follow the pointer anywhere in the window
-            .child(panels::drags(self.layout.clone()))
+            .child(panels)
     }
 }
 
