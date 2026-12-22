@@ -1,4 +1,4 @@
-# gpui (gpui-kit 0.12) needs a recent std
+# gpui (gpui-kit 1.1) needs a recent std
 [toolchain]
 channel = "1.100.0"
 # what the checks use (the README lists them; CI runs them)

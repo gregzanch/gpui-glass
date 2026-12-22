@@ -80,7 +80,10 @@
 //!     .run(|cx| {
 //!         gpui_kit::init(cx);
 //!         gpui_glass::init(cx);
-//!         // open a window and build its views from `gpui_glass::glass`
+//!         // open a window with
+//!         // `gpui_kit::open_window(..).detach_and_log_err(cx)` (gpui opens
+//!         // it on a later turn of its loop and hands back a task to
+//!         // detach or await) and build its views from `gpui_glass::glass`
 //!         // and `gpui_glass::widgets`
 //!     });
 //! ```

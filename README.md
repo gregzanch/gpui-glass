@@ -1,6 +1,6 @@
 # gpui-glass
 
-The look and the building blocks of a desktop app whose controls float as dark glass panels over a full-window scene, for [gpui](https://www.gpui.rs) through [gpui-kit](https://crates.io/crates/gpui-kit) 0.12.
+The look and the building blocks of a desktop app whose controls float as dark glass panels over a full-window scene, for [gpui](https://www.gpui.rs) through [gpui-kit](https://crates.io/crates/gpui-kit) 1.1.
 
 It started as the `ui` module of beluga's app (`crates/fdtd-ui`), which now uses it as a dependency. Nothing in it knows about that app: no simulation types, no pane names, no environment variables, no addresses.
 
@@ -39,7 +39,7 @@ Keep this repository next to your app's checkout and depend on it by path:
 
 ```toml
 [dependencies]
-gpui-kit = "0.12"
+gpui-kit = "1.1"
 gpui-glass = { path = "../gpui-glass" }
 ```
 
@@ -50,7 +50,7 @@ Or depend on a release by its tag, so your app builds against a version you pick
 gpui-glass = { git = "https://github.com/gregzanch/gpui-glass", tag = "vX.Y.Z" }
 ```
 
-This repository pins Rust 1.100, as required by gpui-kit 0.12. It builds independently
+This repository pins Rust 1.100, which gpui-kit 1.1 builds on. It builds independently
 of beluga and does not need beluga's patched `gpui-pre-apple`; that patch is only
 for the app's zero-copy scene picture on macOS.
 
@@ -105,7 +105,9 @@ gpui_kit::application()
     .run(|cx| {
         gpui_kit::init(cx);
         gpui_glass::init(cx);
-        // open a window; build its views from gpui_glass::glass and ::widgets
+        // open a window with gpui_kit::open_window(..).detach_and_log_err(cx): gpui
+        // opens it on a later turn of its loop and hands back a task to
+        // detach or await. Build its views from gpui_glass::glass and ::widgets
     });
 ```
 
