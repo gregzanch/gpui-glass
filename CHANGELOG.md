@@ -23,11 +23,13 @@ A change that an app can notice gets a line under Unreleased in the pull request
 - `theme`: spacing and size tokens. `Metrics` is one table of gaps, paddings, control heights and radii, and `theme::sizes(cx)` hands a view that table at the interface scale, so a row built from it matches the crate's own. `theme::scaled(v, cx)` scales a one-off length.
 - `theme::Density`: `Comfortable` or `Compact`, which has shorter rows, smaller controls and tighter gaps. It is in `InterfaceSettings` (`density`), saved as `density=compact`, and `InterfaceSettingsPanel` has a switch for it.
 - `toolbar::height(cx)`: the bar's height at the live density.
+- `prelude`: `use gpui_glass::prelude::*;` is the one import an app's files need. It brings in gpui and the names an app uses most.
 - `VERSION`: the crate's version, for an app to show or log.
 - Examples: `simulation`, `plots` and `data`.
 
 ### Changed
 
+- The license is MIT OR Apache-2.0, in place of GPL-2.0-or-later.
 - **Breaking:** the theme lives in one gpui global, `theme::Tokens`. The readers (`pal`, `accent`, `pt`, `tokens`) and the helpers that draw with theme colors take `cx` as their last argument, as in `pal(cx)` and `widgets::eyebrow("Scene", cx)`. `theme::update` is the one way to change it.
 - **Breaking:** `InterfaceSettings` is no longer a global of its own. Read it with `settings::get`, change it with `settings::change` and observe it with `settings::observe`.
 - **Breaking:** `theme::Tokens` has a new field, `metrics`, and `InterfaceSettings` a new one, `density`. A struct literal of either needs it, or `..Default::default()`.
