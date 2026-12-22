@@ -23,6 +23,8 @@ It started as the `ui` module of beluga's app (`crates/fdtd-ui`), which now uses
 | `color_picker` | `color_swatch`: a swatch that opens a picker (hex, hue, saturation, lightness, ready colors). |
 | `units` | `Unit`: what a field's number means. It writes the value with its unit ("12.5 mm") and reads typed units back with SI prefixes, so "12 cm" in a millimeter field is 120 and "12 kg" is refused. |
 | `help` | `Help` and `.help(..)`: a tooltip that explains a property and, once `set_docs_base` is called, ends in a `?` button that opens the property's page of your user guide. |
+| `focus` | `Pressable`: `.key_stop()` makes any pressable element a Tab stop that Enter and Space press, with a focus ring; `.disabled(true)` switches it off. Every button of the crate is a key stop already. |
+| `motion` | `eased(id, target, ..)`: a number that eases to its target over `theme::EASE_S` (0.15 s), for state changes that fade or slide instead of jumping; `mix` blends two colors by it. |
 | `icons` | `Glyph` (39 stroke icons), `stroke_icons!` to declare your own set, and `Assets`, the asset source that serves them. |
 | `hide`, `rest`, `pointer` | Hold-to-hide for the interface, resting a window that shows a still picture, and hiding the pointer while a number is scrubbed (macOS). |
 
@@ -291,7 +293,7 @@ The steps run on the app's thread between frames, at most `Clock::max_steps` a f
 | `minimal` | The least an app needs: one glass panel, placed by hand, with two rows. |
 | `layout` | `GlassApp` and `Layout`: a left panel, a middle split into top and bottom, and a right panel, with dividers that drag and sizes that are kept in a `LayoutSizes` and read back (`GLASS_LAYOUT_SIZES`). |
 | `gallery` | A whole small app: three movable panels over a picture, with sliders, a number field, a switch, segmented controls, a color swatch, help tooltips and a theme switch. |
-| `widgets` | Every row: sliders (log, stepped, strict, limits, `=expressions`), number chips, switches, segmented controls, dropdowns, buttons, text boxes, captions and help. |
+| `widgets` | Every row: sliders (log, stepped, strict, limits, `=expressions`), number chips, switches, segmented controls, dropdowns, buttons, text boxes, captions and help. Tab through it; the Enabled switch turns the small segments and the round buttons off. |
 | `icons` | Every `Glyph`, and an icon set of the app's own declared with `stroke_icons!`. |
 | `settings` | `InterfaceSettingsPanel`, the scale keys, and the saved line read back (`GLASS_SETTINGS`). |
 | `app` | `GlassApp`: start the app and open its window in one call. `root()`: the root element of that window. |
@@ -312,6 +314,31 @@ With the `test-support` feature, `GLASS_SCREENSHOT=<file.png>` makes any example
 ```bash
 GLASS_SCREENSHOT=shot.png cargo run --features test-support --example toolbar
 ```
+
+## Keyboard, disabled controls and motion
+
+Every control can be reached and used without the mouse. Tab is bound by gpui-kit's window root; the order is the order the controls are drawn in.
+
+| Control | From the keyboard |
+| --- | --- |
+| `SliderRow`, `NumberField` | Tab opens the value for typing. Up and Down nudge it: a hundredth of a slider's range, a chip's step or drag speed; Shift a tenth of that, Cmd/Ctrl ten times (and a chip's `snap`). Enter commits and Escape leaves; either way the keyboard stays on the closed field, where Tab goes on, Enter opens it again and the arrows still nudge. |
+| `Segmented` | One Tab stop. Left and Right (or Up and Down) move the choice, Home and End jump to its ends. |
+| `chip_button`, `icon_button`, `tool_button`, `ToolButton` | A Tab stop each. Enter or Space press it. |
+
+A ring in the accent color marks the control the keyboard is on. It shows only while the keyboard put the focus there, and a press with the mouse never moves the focus to a button or a segmented control, so a root view that takes bare keys while it has the focus (the toolbar's shortcuts) keeps them after a click. While Tab has the focus on a control, such a root does not have it; a click on the scene gives it back.
+
+`.disabled(true)` dims a control, makes it ignore the mouse and the keyboard and takes it out of the tab order: on `SliderRow`, `NumberField`, `Segmented` and `ToolButton`, and through `focus::Pressable` on the buttons and on any pressable element of your own.
+
+```rust
+use gpui_glass::focus::Pressable;
+
+SliderRow::new("gain", "Gain", gain, spec).disabled(!linked);
+chip_button("apply", "Apply", apply).disabled(!dirty);
+// an element of the app's own joins the tab order the same way
+div().id("own").on_click(on_click).key_stop();
+```
+
+State changes ease over `theme::EASE_S`: the chosen fill of a `Segmented` and of the toolbar's tool in use fade across, and a slider's halo grows under the pointer. `motion::eased` gives an app the same for its own states, and everything lands at once when gpui is told to reduce motion (`App::set_reduce_motion`).
 
 ## What stays with your app
 
