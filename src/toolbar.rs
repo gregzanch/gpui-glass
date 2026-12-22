@@ -39,6 +39,10 @@
 //! at the bottom, hand its bounds ([`Toolbar::on_bounds`]) to
 //! [`PanelLayout::set_dock`](crate::layout::PanelLayout::set_dock) so the
 //! panels stop above it.
+//!
+//! The bar follows the density ([`height`] is 44 points comfortable, 34
+//! compact) but not the interface scale, which only enlarges its text:
+//! the room above the panels is fixed, and a taller bar would cover them.
 
 use std::rc::Rc;
 
@@ -48,20 +52,28 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::glass::frosted_glass;
-use super::theme::{self, accent, on_accent, pal, pt};
-use super::widgets::{toolbar_divider, Segmented};
+use super::theme::{self, accent, on_accent, pal, pt, Metrics, Sizes};
+use super::widgets::Segmented;
 
-/// Outer height of the bar, in points.
-pub const TOOLBAR_HEIGHT: f32 = 44.0;
-/// Side of a tool button.
-const TOOL: f32 = 34.0;
-/// Corner radius of a tool button, and of the bar around its padding.
-const TOOL_RADIUS: f32 = 9.0;
-/// Padding between the bar's edge and its buttons.
-const PAD: f32 = (TOOLBAR_HEIGHT - TOOL) / 2.0;
+/// Outer height of the bar in points at the comfortable density, the
+/// tallest it gets; [`height`] is the live one.
+pub const TOOLBAR_HEIGHT: f32 = Metrics::COMFORTABLE.toolbar_h;
 
-// a bar at the top ends where the panels begin
-const _: () = assert!(theme::EDGE + TOOLBAR_HEIGHT <= theme::PANEL_TOP);
+// a bar at the top ends where the panels begin, at either density
+const _: () = assert!(theme::EDGE + Metrics::COMFORTABLE.toolbar_h <= theme::PANEL_TOP);
+const _: () = assert!(Metrics::COMPACT.toolbar_h <= Metrics::COMFORTABLE.toolbar_h);
+
+/// Outer height of the bar in points, at the live density.
+pub fn height(cx: &App) -> f32 {
+    theme::tokens(cx).metrics.toolbar_h
+}
+
+/// The bar's sizes: the live metrics at 100%, whatever the interface
+/// scale. A tool button is `control_h` square with `r_group` corners, and
+/// the bar pads it to `toolbar_h`.
+fn bar_sizes(cx: &App) -> Sizes {
+    theme::tokens(cx).metrics.at(1.0)
+}
 
 /// The window edge a [`Toolbar`] floats along.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -162,7 +174,7 @@ fn tool_tip(
             div()
                 .flex()
                 .items_center()
-                .gap(px(8.0))
+                .gap(theme::sizes(cx).space_m)
                 .font_family(theme::FONT)
                 .text_size(pt(theme::TEXT_SMALL, cx))
                 .text_color(p.ink)
@@ -191,15 +203,16 @@ impl RenderOnce for ToolButton {
         };
         let (disabled, on_click) = (self.disabled, self.on_click);
         let selector = self.label.as_ref().map(|l| ToolButton::selector(l));
+        let sizes = bar_sizes(cx);
         div()
             .id(self.id)
             .when_some(selector, |d, s| d.debug_selector(move || s))
-            .size(px(TOOL))
+            .size(sizes.control_h)
             .flex()
             .flex_none()
             .items_center()
             .justify_center()
-            .rounded(px(TOOL_RADIUS))
+            .rounded(sizes.r_group)
             .when(self.selected, |d| d.bg(accent(cx)))
             .when(self.toggled && !self.selected, |d| d.bg(p.chip_hover))
             .when(disabled, |d| d.opacity(0.35))
@@ -275,7 +288,7 @@ impl Toolbar {
         self.child(
             Segmented::new(id, value, options)
                 .compact()
-                .height(TOOL - 6.0)
+                .in_toolbar()
                 .on_change(on_change),
         )
     }
@@ -326,14 +339,22 @@ impl Toolbar {
 impl RenderOnce for Toolbar {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let p = pal(cx);
+        let s = bar_sizes(cx);
+        let pad = (s.toolbar_h - s.control_h) * 0.5;
         let items = self.items.into_iter().map(|item| match item {
             Item::Element(element) => element,
             Item::Divider => div()
-                .px(px(4.0))
-                .child(toolbar_divider(cx))
+                .px(s.space_xs)
+                .child(
+                    div()
+                        .w(px(1.0))
+                        .h((s.control_h * 0.65).round())
+                        .flex_none()
+                        .bg(p.bar_track),
+                )
                 .into_any_element(),
             Item::Readout(text) => div()
-                .px(px(8.0))
+                .px(s.space_m)
                 .flex_none()
                 .font_family(theme::FONT_MONO)
                 .text_size(pt(theme::TEXT_SMALL, cx))
@@ -342,16 +363,16 @@ impl RenderOnce for Toolbar {
                 .into_any_element(),
         });
         let items: Vec<AnyElement> = items.collect();
-        let bar = frosted_glass(TOOL_RADIUS + PAD, cx)
+        let bar = frosted_glass(f32::from(s.r_group + pad), cx)
             .id(self.id)
             // presses on the bar do not reach the scene under it
             .occlude()
-            .h(px(TOOLBAR_HEIGHT))
-            .px(px(PAD))
+            .h(s.toolbar_h)
+            .px(pad)
             .flex()
             .flex_none()
             .items_center()
-            .gap(px(2.0))
+            .gap(s.space_xxs)
             .font_family(theme::FONT)
             .text_color(p.ink)
             .children(items);

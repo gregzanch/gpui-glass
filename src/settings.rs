@@ -1,5 +1,5 @@
-//! The interface's own settings: its scale, its colors, and how opaque and
-//! how blurred the glass is.
+//! The interface's own settings: its scale, its density, its colors, and
+//! how opaque and how blurred the glass is.
 //!
 //! [`InterfaceSettings`] is the value: plain data that clamps itself, steps
 //! the scale through [`SCALE_STOPS`] and is saved as one line of text
@@ -37,8 +37,8 @@ use gpui_kit::*;
 
 use super::color_picker::{color_swatch, hex_text, parse_hex};
 use super::icons::Glyph;
-use super::theme::{self, pal, pt, ThemePreset, Tokens, UiColors, UiRole};
-use super::widgets::{self, ButtonLook, SliderRow, SliderSpec};
+use super::theme::{self, pal, pt, Density, ThemePreset, Tokens, UiColors, UiRole};
+use super::widgets::{self, ButtonLook, Segmented, SliderRow, SliderSpec};
 
 actions!(
     glass,
@@ -53,9 +53,9 @@ actions!(
 );
 
 /// The scales Cmd/Ctrl `+` and `-` step through, smallest first. The ends
-/// are the range gpui can honor ([`theme::TEXT_SCALE_MIN`] and
+/// are the ends of the scale's range ([`theme::TEXT_SCALE_MIN`] and
 /// [`theme::TEXT_SCALE_MAX`]).
-pub const SCALE_STOPS: [f32; 7] = [0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5];
+pub const SCALE_STOPS: [f32; 9] = [0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0];
 
 /// The keystrokes [`init`] binds: scale up (`=`, and `+` for layouts
 /// where it needs no Shift), down, and reset. gpui resolves `secondary-`
@@ -87,8 +87,11 @@ pub struct InterfaceSettings {
     /// [`theme::MAX_BLUR_RADIUS`].
     pub blur_radius: f32,
     /// Interface scale, 1 for 100%, [`theme::TEXT_SCALE_MIN`] to
-    /// [`theme::TEXT_SCALE_MAX`].
+    /// [`theme::TEXT_SCALE_MAX`]. Text, controls and the gaps between
+    /// them all grow with it.
     pub scale: f32,
+    /// How tightly rows and controls are packed.
+    pub density: Density,
 }
 
 impl Default for InterfaceSettings {
@@ -99,6 +102,7 @@ impl Default for InterfaceSettings {
             glass_opacity: theme::DEFAULT_GLASS_OPACITY,
             blur_radius: theme::DEFAULT_BLUR_RADIUS,
             scale: 1.0,
+            density: Density::Comfortable,
         }
     }
 }
@@ -143,14 +147,18 @@ impl InterfaceSettings {
 
     /// The settings as one line for the app's settings file: a version tag
     /// (`1|`), then `name=value` pairs separated by spaces. `scale`,
-    /// `opacity` and `blur` are always written; a color is written, under
-    /// its [`UiRole::key`] as `rrggbb`, only when it is not the design's.
+    /// `opacity` and `blur` are always written; `density` (a
+    /// [`Density::key`]) and each color (under its [`UiRole::key`] as
+    /// `rrggbb`) are written only when they are not the design's.
     pub fn to_pref(&self) -> String {
         let s = self.normalized();
         let mut line = format!(
             "{PREF_VERSION}scale={} opacity={} blur={}",
             s.scale, s.glass_opacity, s.blur_radius
         );
+        if s.density != Density::default() {
+            line.push_str(&format!(" density={}", s.density.key()));
+        }
         for (role, rgb) in s.colors.changed() {
             let hex = hex_text(rgb);
             line.push_str(&format!(" {}={}", role.key(), hex.trim_start_matches('#')));
@@ -171,6 +179,11 @@ impl InterfaceSettings {
                 ("scale", Some(v)) => s.scale = v,
                 ("opacity", Some(v)) => s.glass_opacity = v,
                 ("blur", Some(v)) => s.blur_radius = v,
+                ("density", _) => {
+                    if let Some(density) = Density::from_key(value) {
+                        s.density = density;
+                    }
+                }
                 _ => {
                     // six digits exactly: `to_pref` never writes the short form
                     let color = Some(value).filter(|v| v.len() == 6).and_then(parse_hex);
@@ -190,17 +203,22 @@ impl InterfaceSettings {
             glass_opacity: tokens.glass_opacity,
             blur_radius: tokens.blur_radius,
             scale: tokens.text_scale,
+            density: tokens.density(),
         }
     }
 
     /// Write these settings into `tokens`. The palette is laid over the
     /// design's again only when a color differs from the one `tokens`
     /// draw with, so a palette the app set itself outlives a change of
-    /// scale or glass.
+    /// scale or glass. The metrics likewise: they become the density's
+    /// table only when the density differs from the one `tokens` have.
     pub fn write(&self, tokens: &mut Tokens) {
         let s = self.normalized();
         if s.colors != UiColors::of(tokens) {
             (tokens.palette, tokens.accent) = s.colors.palette();
+        }
+        if s.density != tokens.density() {
+            tokens.metrics = s.density.metrics();
         }
         tokens.glass_opacity = s.glass_opacity;
         tokens.blur_radius = s.blur_radius;
@@ -276,8 +294,11 @@ pub fn scale_text(scale: f32) -> String {
 /// The debug selector of the panel's scale readout, for tests.
 pub const SCALE_READOUT: &str = "interface-scale";
 
-/// The rows that edit the live [`InterfaceSettings`]: a theme, the seven
-/// colors, the scale, and the glass opacity and blur. Put it in the body
+/// The debug selector of the panel's density switch, for tests.
+pub const DENSITY_SWITCH: &str = "interface-density";
+
+/// The rows that edit the live [`InterfaceSettings`]: the scale and the
+/// density, a theme, the seven colors, and the glass opacity and blur. Put it in the body
 /// of a [`GlassPanel`](crate::glass::GlassPanel); it reads the settings
 /// each frame and changes them through [`change`], so it keeps no state of
 /// its own.
@@ -307,12 +328,13 @@ impl InterfaceSettingsPanel {
 
 /// A row with its label on the left and a control on the right.
 fn labeled(label: &'static str, control: impl IntoElement, cx: &App) -> Div {
+    let s = theme::sizes(cx);
     div()
         .flex()
         .items_center()
         .justify_between()
-        .gap(px(10.0))
-        .h(px(34.0))
+        .gap(s.space_l)
+        .h(s.control_h)
         .child(widgets::field_label(label, cx))
         .child(control)
 }
@@ -320,18 +342,21 @@ fn labeled(label: &'static str, control: impl IntoElement, cx: &App) -> Div {
 /// The scale row: step down, the percentage (a click resets it), step up.
 fn scale_row(id: &ElementId, scale: f32, cx: &App) -> Div {
     let p = pal(cx);
+    let s = theme::sizes(cx);
+    // the round buttons follow the density as well as the scale
+    let button = theme::tokens(cx).metrics.button_h;
     let child =
         |name: &'static str| ElementId::NamedChild(std::sync::Arc::new(id.clone()), name.into());
     let at_default = (scale - 1.0).abs() < SCALE_EPSILON;
     let readout = div()
         .id(child("scale-reset"))
         .debug_selector(|| SCALE_READOUT.to_string())
-        .w(px(58.0))
-        .h(px(26.0))
+        .w(theme::scaled(58.0, cx))
+        .h(s.field_h)
         .flex()
         .items_center()
         .justify_center()
-        .rounded(px(7.0))
+        .rounded(s.r_control)
         .font_family(theme::FONT_MONO)
         .text_size(pt(theme::TEXT_BODY, cx))
         .text_color(if at_default { p.ink_2 } else { p.ink })
@@ -342,11 +367,11 @@ fn scale_row(id: &ElementId, scale: f32, cx: &App) -> Div {
     let stepper = div()
         .flex()
         .items_center()
-        .gap(px(4.0))
+        .gap(s.space_xs)
         .child(widgets::icon_button(
             child("scale-down"),
             Glyph::Minus,
-            28.0,
+            button,
             ButtonLook::Chip,
             |_, cx| change(cx, |s| *s = s.zoomed_out()),
             cx,
@@ -355,7 +380,7 @@ fn scale_row(id: &ElementId, scale: f32, cx: &App) -> Div {
         .child(widgets::icon_button(
             child("scale-up"),
             Glyph::Plus,
-            28.0,
+            button,
             ButtonLook::Chip,
             |_, cx| change(cx, |s| *s = s.zoomed_in()),
             cx,
@@ -429,17 +454,34 @@ impl RenderOnce for InterfaceSettingsPanel {
         )
         .on_change(|e, _, cx| change(cx, |s| s.blur_radius = e.value as f32));
 
+        let density = labeled(
+            "Density",
+            div().debug_selector(|| DENSITY_SWITCH.to_string()).child(
+                Segmented::new(
+                    child("density"),
+                    s.density,
+                    &Density::ALL.map(|d| (d, d.label())),
+                )
+                .compact()
+                // a little under the row, like a number chip
+                .height(theme::tokens(cx).metrics.field_h)
+                .on_change(|density, _, cx| change(cx, |s| s.density = density)),
+            ),
+            cx,
+        );
+
         let is_default = s == InterfaceSettings::default();
         div()
             .flex()
             .flex_col()
-            .gap(px(6.0))
+            .gap(theme::sizes(cx).space_s)
             .child(widgets::eyebrow("Scale", cx))
             .child(scale_row(&id, s.scale, cx))
             .child(widgets::caption(
                 format!("{0} + and {0} - step it, {0} 0 resets it.", zoom_modifier()),
                 cx,
             ))
+            .child(density)
             .child(widgets::hairline(cx))
             .child(widgets::eyebrow("Colors", cx))
             .child(theme_row)
@@ -477,7 +519,8 @@ mod tests {
             s = s.zoomed_in();
             seen.push(s.scale);
         }
-        assert_eq!(seen, [1.0, 1.1, 1.25, 1.5, 1.5, 1.5]);
+        assert_eq!(seen, [1.0, 1.1, 1.25, 1.5, 1.75, 2.0]);
+        assert_eq!(s.zoomed_in().scale, 2.0, "it stops at the top");
         for stop in SCALE_STOPS.into_iter().rev().skip(1) {
             s = s.zoomed_out();
             assert_eq!(s.scale, stop);
@@ -500,7 +543,7 @@ mod tests {
             scale: 9.0,
             ..Default::default()
         };
-        assert_eq!(wild.zoomed_out().scale, 1.25);
+        assert_eq!(wild.zoomed_out().scale, 1.75);
         let nan = InterfaceSettings {
             scale: f32::NAN,
             ..Default::default()
@@ -544,11 +587,13 @@ mod tests {
             glass_opacity: 0.35,
             blur_radius: 27.5,
             scale: 1.25,
+            density: Density::Compact,
         };
         s.colors.set(UiRole::Danger, [0x12, 0xAB, 0xEF]);
         let line = s.to_pref();
         assert!(line.contains(" danger=12ABEF"), "{line}");
         assert!(line.contains(" accent=FF9D5C"), "{line}");
+        assert!(line.contains(" density=compact"), "{line}");
         assert_eq!(InterfaceSettings::from_pref(&line), Some(s));
         assert_eq!(s.theme(), None, "one color off a theme is custom");
         let kelp = InterfaceSettings {
@@ -559,6 +604,55 @@ mod tests {
             InterfaceSettings::from_pref(&kelp.to_pref()).and_then(|s| s.theme()),
             Some(ThemePreset::Kelp)
         );
+    }
+
+    #[test]
+    fn the_density_is_saved_only_when_it_is_not_the_design() {
+        let compact = InterfaceSettings {
+            density: Density::Compact,
+            ..Default::default()
+        };
+        assert_eq!(
+            compact.to_pref(),
+            "1|scale=1 opacity=0.8 blur=12 density=compact"
+        );
+        assert_eq!(
+            InterfaceSettings::from_pref(&compact.to_pref()),
+            Some(compact)
+        );
+        // a line from before the density reads as comfortable, and a
+        // density this version does not know is skipped
+        for line in ["1|scale=1.1", "1|scale=1.1 density=airy", "1|density=7"] {
+            let s = InterfaceSettings::from_pref(line).expect("the tag is there");
+            assert_eq!(s.density, Density::Comfortable, "{line}");
+        }
+        let s = InterfaceSettings::from_pref("1|density=comfortable").expect("tagged");
+        assert_eq!(s, InterfaceSettings::default());
+    }
+
+    #[test]
+    fn settings_write_the_density_and_keep_metrics_of_the_apps_own() {
+        let mut tokens = Tokens::default();
+        let mut s = InterfaceSettings::of(&tokens);
+        assert_eq!(s, InterfaceSettings::default());
+        s.density = Density::Compact;
+        s.scale = 1.5;
+        s.write(&mut tokens);
+        assert_eq!(tokens.metrics, theme::Metrics::COMPACT);
+        assert_eq!(tokens.text_scale, 1.5);
+        assert_eq!(InterfaceSettings::of(&tokens), s);
+        // metrics the app set itself outlive a change of scale...
+        tokens.metrics.row_h = 20.0;
+        let own = tokens.metrics;
+        let mut s = InterfaceSettings::of(&tokens);
+        assert_eq!(s.density, Density::Compact);
+        s.scale = 1.0;
+        s.write(&mut tokens);
+        assert_eq!(tokens.metrics, own);
+        // ...and give way when the user picks the other density
+        s.density = Density::Comfortable;
+        s.write(&mut tokens);
+        assert_eq!(tokens.metrics, theme::Metrics::COMFORTABLE);
     }
 
     #[test]

@@ -763,8 +763,8 @@ fn section_card(section: Section, rect: Rect, cx: &mut App) -> AnyElement {
         Look::Glass => frosted_glass(theme::R_PANEL, cx)
             // presses on the card do not reach the scene under it
             .occlude()
-            .p(px(theme::PANEL_PAD))
-            .gap(px(12.0)),
+            .p(theme::sizes(cx).panel_pad)
+            .gap(theme::sizes(cx).space_xl),
     };
     let header = (section.title.is_some() || section.actions.is_some()).then(|| {
         div()
@@ -772,7 +772,7 @@ fn section_card(section: Section, rect: Rect, cx: &mut App) -> AnyElement {
             .flex_none()
             .items_center()
             .justify_between()
-            .gap(px(8.0))
+            .gap(theme::sizes(cx).space_m)
             .child(
                 div()
                     .truncate()

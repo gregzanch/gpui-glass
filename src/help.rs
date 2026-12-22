@@ -88,11 +88,11 @@ pub fn help_tooltip(help: Help) -> impl Fn(&mut Window, &mut App) -> AnyView + '
         Tooltip::element(move |_, cx| {
             let p = pal(cx);
             div()
-                .w(px(TIP_WIDTH))
-                .py(px(5.0))
+                .w(theme::scaled(TIP_WIDTH, cx))
+                .py(theme::scaled(5.0, cx))
                 .flex()
                 .flex_col()
-                .gap(px(3.0))
+                .gap(theme::scaled(3.0, cx))
                 .font_family(theme::FONT)
                 .child(
                     div()
@@ -127,7 +127,7 @@ fn docs_button(url: String, cx: &App) -> impl IntoElement {
     div()
         .id(DOCS_BUTTON)
         .debug_selector(|| DOCS_BUTTON.to_string())
-        .size(px(22.0))
+        .size(theme::scaled(22.0, cx))
         .flex()
         .flex_none()
         .items_center()
@@ -138,7 +138,7 @@ fn docs_button(url: String, cx: &App) -> impl IntoElement {
         .cursor_pointer()
         .child(
             Icon::from(Glyph::Help)
-                .with_size(px(14.0))
+                .with_size(theme::scaled(14.0, cx))
                 .text_color(p.ink),
         )
         // on the press, not the click: the tooltip may be taken down between

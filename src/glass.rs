@@ -54,6 +54,14 @@ const GRIP: f32 = 8.0;
 /// Size of the bottom corner grips.
 const CORNER_GRIP: f32 = 16.0;
 
+/// A floating panel's inner padding, in points. The panel layout sizes a
+/// panel as its content plus [`theme::PANEL_PAD`] on each side at every
+/// interface scale, so the padding is the density's and is not scaled:
+/// what a compact panel saves goes to its content.
+fn panel_pad(cx: &App) -> f32 {
+    theme::tokens(cx).metrics.panel_pad.min(theme::PANEL_PAD)
+}
+
 /// The glass container: fill, 1 px edge, soft shadow, rounded corners.
 pub fn glass(radius: f32, cx: &App) -> Div {
     let p = pal(cx);
@@ -304,6 +312,7 @@ impl<P: TabId> GlassPanel<P> {
     /// chosen tab already names the pane.
     fn header(&mut self, tabs: Option<Div>, cx: &App) -> Div {
         let p = pal(cx);
+        let s = theme::sizes(cx);
         let eyebrow = self.eyebrow.take().filter(|_| !self.minimized);
         let title = if self.compact {
             div()
@@ -324,8 +333,8 @@ impl<P: TabId> GlassPanel<P> {
         let mut title_row = div()
             .flex()
             .items_center()
-            .gap(px(8.0))
-            .min_h(px(28.0))
+            .gap(s.space_m)
+            .min_h(s.button_h)
             .child(title.truncate().child(self.title.clone()));
         if self.minimized {
             if let Some(summary) = self.summary.take() {
@@ -338,9 +347,9 @@ impl<P: TabId> GlassPanel<P> {
                 );
             }
         }
-        let mut buttons = div().flex().items_center().gap(px(4.0)).flex_none();
-        // header buttons are 26 pt; a pane with tabs has at most one or
-        // two actions of its own, so they are counted as one and a half
+        let mut buttons = div().flex().items_center().gap(s.space_xs).flex_none();
+        // header buttons are `field_h` wide; a pane with tabs has at most
+        // one or two actions of its own, so they are counted as one and a half
         let mut button_count = 0.0;
         if let Some(actions) = self.actions.take().filter(|_| !self.minimized) {
             buttons = buttons.child(actions);
@@ -392,18 +401,18 @@ impl<P: TabId> GlassPanel<P> {
             (Some(tabs), _) if self.tabs_fit(button_count, cx) => div()
                 .flex()
                 .items_center()
-                .gap(px(8.0))
+                .gap(s.space_m)
                 .child(div().flex_1().min_w_0().child(tabs))
                 .child(buttons),
             (Some(tabs), _) => div()
                 .flex()
                 .flex_col()
-                .gap(px(8.0))
+                .gap(s.space_m)
                 .child(
                     div()
                         .flex()
                         .items_center()
-                        .gap(px(8.0))
+                        .gap(s.space_m)
                         .child(title_row.flex_1().min_w_0())
                         .child(buttons),
                 )
@@ -411,13 +420,13 @@ impl<P: TabId> GlassPanel<P> {
             (None, Some(eyebrow)) => div()
                 .flex()
                 .flex_col()
-                .gap(px(2.0))
+                .gap(s.space_xxs)
                 .child(
                     div()
                         .flex()
                         .items_center()
                         .justify_between()
-                        .gap(px(8.0))
+                        .gap(s.space_m)
                         // the object's kind, in the accent as on the A board
                         .child(
                             super::widgets::eyebrow(eyebrow, cx)
@@ -431,7 +440,7 @@ impl<P: TabId> GlassPanel<P> {
             (None, None) => div()
                 .flex()
                 .items_start()
-                .gap(px(8.0))
+                .gap(s.space_m)
                 .child(title_row.flex_1().min_w_0())
                 .child(buttons),
         };
@@ -453,8 +462,13 @@ impl<P: TabId> GlassPanel<P> {
     /// from its labels' lengths.
     fn tabs_fit(&self, buttons: f32, cx: &App) -> bool {
         let labels: Vec<&str> = self.tabs.iter().map(|(_, l)| l.as_ref()).collect();
-        let scale = theme::tokens(cx).text_scale;
-        tab_strip_width(&labels, scale) + buttons * 30.0 + 8.0 <= self.width
+        let t = theme::tokens(cx);
+        let (m, scale) = (t.metrics, t.text_scale);
+        // each button and the gap before it, then the gap to the tabs
+        let beside = buttons * (m.field_h + m.space_xs) + m.space_m;
+        // a padding under the layout's leaves the content that much wider
+        let room = self.width + 2.0 * (theme::PANEL_PAD - panel_pad(cx));
+        tab_strip_width(&labels, &m, scale) + beside * scale <= room
     }
 
     fn tab_strip(&self, cx: &App) -> Option<Div> {
@@ -473,13 +487,12 @@ impl<P: TabId> GlassPanel<P> {
 }
 
 /// Rough width of a tab strip of `labels`, in points: each tab's padding
-/// plus its text at the small size and the interface `scale`.
-fn tab_strip_width(labels: &[&str], scale: f32) -> f32 {
-    let char_w = theme::TEXT_SMALL * scale * 0.55;
-    4.0 + labels
-        .iter()
-        .map(|l| l.chars().count() as f32 * char_w + 24.0 + 2.0)
-        .sum::<f32>()
+/// (from the metrics `m`) plus its text at the small size, all at the
+/// interface `scale`.
+fn tab_strip_width(labels: &[&str], m: &theme::Metrics, scale: f32) -> f32 {
+    let char_w = theme::TEXT_SMALL * 0.55;
+    let tab = |l: &&str| l.chars().count() as f32 * char_w + 2.0 * m.button_pad + m.space_xxs;
+    scale * (2.0 * m.space_xxs + labels.iter().map(tab).sum::<f32>())
 }
 
 /// One row of tabs, never wrapped: past the row's width each tab gives up
@@ -494,13 +507,14 @@ fn tab_strip<P: TabId>(
     cx: &App,
 ) -> Div {
     let p = pal(cx);
+    let s = theme::sizes(cx);
     let mut strip = div()
         .flex()
         .min_w_0()
         .overflow_hidden()
-        .gap(px(2.0))
-        .p(px(2.0))
-        .rounded(px(9.0))
+        .gap(s.space_xxs)
+        .p(s.space_xxs)
+        .rounded(s.r_group)
         .bg(p.track);
     for (pane, label) in tabs {
         let on = Some(*pane) == active;
@@ -512,10 +526,10 @@ fn tab_strip<P: TabId>(
         let mut tab = div()
             .id(SharedString::from(format!("tab-{pane:?}")))
             .debug_selector(move || name)
-            .min_w(px(28.0))
-            .px(px(12.0))
-            .py(px(5.0))
-            .rounded(px(7.0))
+            .min_w(s.button_h)
+            .px(s.button_pad)
+            .py(s.tab_pad_y)
+            .rounded(s.r_control)
             .text_size(pt(theme::TEXT_SMALL, cx))
             .font_weight(FontWeight::MEDIUM)
             .cursor_pointer()
@@ -575,7 +589,8 @@ pub struct LowerSection<P: TabId> {
 impl<P: TabId> LowerSection<P> {
     fn header(&mut self, owner: &str, cx: &App) -> Div {
         let p = pal(cx);
-        let mut buttons = div().flex().items_center().gap(px(4.0)).flex_none();
+        let s = theme::sizes(cx);
+        let mut buttons = div().flex().items_center().gap(s.space_xs).flex_none();
         if let Some(actions) = self.actions.take() {
             buttons = buttons.child(actions);
         }
@@ -619,8 +634,8 @@ impl<P: TabId> LowerSection<P> {
         div()
             .flex()
             .items_center()
-            .gap(px(8.0))
-            .min_h(px(28.0))
+            .gap(s.space_m)
+            .min_h(s.button_h)
             .cursor(CursorStyle::OpenHand)
             .child(div().flex_1().min_w_0().child(lead))
             .child(buttons)
@@ -739,11 +754,11 @@ fn pin_button(
         .id(id)
         // tests find it by name (debug builds only)
         .debug_selector(move || name)
-        .size(px(26.0))
+        .size(theme::sizes(cx).field_h)
         .flex()
         .items_center()
         .justify_center()
-        .rounded(px(7.0))
+        .rounded(theme::sizes(cx).r_control)
         .when(pinned, |d| d.bg(p.segment_on))
         .hover(|s| s.bg(p.chip_hover))
         .cursor_pointer()
@@ -851,16 +866,16 @@ fn drop_outline(kind: DropKind, radius: f32, cx: &App) -> impl IntoElement {
     }
 }
 
-/// A 26 px round header button.
+/// A header button, the metrics' `field_h` square.
 fn chrome_button(id: ElementId, icon: IconName, f: Handler, cx: &App) -> Stateful<Div> {
     let p = pal(cx);
     div()
         .id(id)
-        .size(px(26.0))
+        .size(theme::sizes(cx).field_h)
         .flex()
         .items_center()
         .justify_center()
-        .rounded(px(7.0))
+        .rounded(theme::sizes(cx).r_control)
         .hover(|s| s.bg(p.chip_hover))
         .cursor_pointer()
         .child(Icon::new(icon).small().text_color(p.icon))
@@ -889,6 +904,7 @@ impl<P: TabId> RenderOnce for GlassPanel<P> {
         let content_h = Rc::new(Cell::new(0.0f32));
         let viewport_h = Rc::new(Cell::new(0.0f32));
         let radius = if minimized { 20.0 } else { theme::R_PANEL };
+        let pad = panel_pad(cx);
         let key = self.id.clone();
         let body = (!minimized).then_some(body).flatten().map(|b| match lower {
             None => scroll_body(
@@ -915,10 +931,10 @@ impl<P: TabId> RenderOnce for GlassPanel<P> {
             .id(self.id.clone())
             .occlude()
             .w(px(self.width + 2.0 * theme::PANEL_PAD))
-            .p(px(if minimized { 12.0 } else { theme::PANEL_PAD }))
+            .p(px(if minimized { pad.min(12.0) } else { pad }))
             .flex()
             .flex_col()
-            .gap(px(12.0))
+            .gap(theme::sizes(cx).space_xl)
             .text_color(pal(cx).ink)
             .font_family(theme::FONT)
             .text_size(pt(theme::TEXT_BODY, cx))
@@ -995,7 +1011,7 @@ fn split_body<P: TabId>(
         .min_h_0()
         .flex()
         .flex_col()
-        .gap(px(8.0))
+        .gap(theme::sizes(cx).space_m)
         .child(header)
         .child(lower_body);
     bottom.style().flex_grow = Some(1.0 - fraction);
@@ -1010,7 +1026,7 @@ fn split_body<P: TabId>(
         .id(SharedString::from(format!("{owner}-divider")))
         .flex_none()
         .h(px(DIVIDER))
-        .mx(px(-theme::PANEL_PAD))
+        .mx(px(-panel_pad(cx)))
         .flex()
         .items_center()
         .cursor(CursorStyle::ResizeUpDown)

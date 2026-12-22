@@ -1,12 +1,20 @@
-//! Design tokens: every color, radius and type size the views use, as gpui
-//! colors.
+//! Design tokens: every color, radius, type size and spacing the views
+//! use, as gpui colors and lengths.
 //!
 //! The live look has one home: [`Tokens`], kept as a gpui global. Views
 //! read it through the app context ([`pal`], [`accent`], [`pt`],
-//! [`tokens`]) and never hard-code a color; [`update`] is the one way to
-//! change it, and it points gpui-component's theme at the same tokens and
-//! redraws, so stock components match. [`install`] loads the Geist fonts
-//! and starts the tokens at the design's look.
+//! [`sizes`], [`tokens`]) and never hard-code a color or a size;
+//! [`update`] is the one way to change it, and it points gpui-component's
+//! theme at the same tokens and redraws, so stock components match.
+//! [`install`] loads the Geist fonts and starts the tokens at the
+//! design's look.
+//!
+//! Sizes come in two steps. [`Metrics`] is the table of spacing steps and
+//! control sizes in design points, one table per [`Density`]
+//! (comfortable, the design's own, or compact for panels with many
+//! rows). [`sizes`] hands a view that table at the interface scale as
+//! gpui lengths ([`Sizes`]), so a row built from it grows with the scale
+//! and tightens with the density like the crate's own rows do:
 //!
 //! ```no_run
 //! use gpui_glass::theme::{self, pal, pt};
@@ -17,6 +25,23 @@
 //!         .text_size(pt(theme::TEXT_TITLE, cx))
 //!         .text_color(pal(cx).ink)
 //!         .child(text)
+//! }
+//!
+//! /// A label and a value on one line, as tall as the crate's rows.
+//! fn readout(label: &'static str, value: String, cx: &App) -> Div {
+//!     let s = theme::sizes(cx);
+//!     div()
+//!         .h(s.row_h)
+//!         .flex()
+//!         .items_center()
+//!         .justify_between()
+//!         .gap(s.space_m)
+//!         .child(label)
+//!         .child(value)
+//! }
+//!
+//! fn pack_it_tight(cx: &mut App) {
+//!     theme::update(cx, |t| t.metrics = theme::Density::Compact.metrics());
 //! }
 //!
 //! fn dim_the_glass(cx: &mut App) {
@@ -446,6 +471,192 @@ impl ThemePreset {
     }
 }
 
+/// How tightly the interface is packed. Text keeps its size; the rows,
+/// the controls and the gaps between them change.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Density {
+    /// The design's own spacing.
+    #[default]
+    Comfortable,
+    /// Shorter rows, smaller controls and tighter gaps, for panels with
+    /// many rows.
+    Compact,
+}
+
+impl Density {
+    pub const ALL: [Density; 2] = [Density::Comfortable, Density::Compact];
+
+    /// The density's name in a saved settings line.
+    pub const fn key(self) -> &'static str {
+        match self {
+            Density::Comfortable => "comfortable",
+            Density::Compact => "compact",
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Density::Comfortable => "Comfortable",
+            Density::Compact => "Compact",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Density> {
+        Self::ALL.into_iter().find(|d| d.key() == key)
+    }
+
+    /// The density's spacing and control sizes.
+    pub const fn metrics(self) -> Metrics {
+        match self {
+            Density::Comfortable => Metrics::COMFORTABLE,
+            Density::Compact => Metrics::COMPACT,
+        }
+    }
+
+    /// The density `metrics` are. Metrics an app set itself are neither
+    /// table exactly; they count as the one whose rows are nearer in
+    /// height.
+    pub fn of(metrics: &Metrics) -> Density {
+        let middle = (Metrics::COMFORTABLE.row_h + Metrics::COMPACT.row_h) / 2.0;
+        if *metrics != Metrics::COMFORTABLE && metrics.row_h <= middle {
+            Density::Compact
+        } else {
+            Density::Comfortable
+        }
+    }
+}
+
+/// Declares [`Metrics`] (design points) and [`Sizes`] (the same tokens as
+/// gpui lengths) from one table: a token's name, then its comfortable and
+/// its compact value.
+macro_rules! metrics {
+    ($( $(#[$doc:meta])* $name:ident: $comfortable:expr, $compact:expr; )*) => {
+        /// Spacing steps and control sizes in design points: what they
+        /// measure at an interface scale of 100%. [`Density::metrics`] is
+        /// the table of each density; the live one is
+        /// [`Tokens::metrics`], and an app may change any value there
+        /// with [`update`]. Views draw with [`sizes`], which is this
+        /// table at the interface scale.
+        #[derive(Clone, Copy, Debug, PartialEq)]
+        pub struct Metrics {
+            $( $(#[$doc])* pub $name: f32, )*
+        }
+
+        impl Metrics {
+            /// The design's own spacing.
+            pub const COMFORTABLE: Metrics = Metrics { $( $name: $comfortable, )* };
+            /// Shorter rows, smaller controls and tighter gaps.
+            pub const COMPACT: Metrics = Metrics { $( $name: $compact, )* };
+
+            /// Every token's name, in the order declared.
+            pub const NAMES: &'static [&'static str] = &[ $( stringify!($name), )* ];
+
+            /// Every token's value, in the order of [`NAMES`](Self::NAMES).
+            pub fn values(&self) -> Vec<f32> {
+                vec![ $( self.$name, )* ]
+            }
+
+            /// These metrics with every value finite and not negative: a
+            /// value that is not takes the comfortable one.
+            pub fn clamped(self) -> Self {
+                let ok = |v: f32, design: f32| if v.is_finite() && v >= 0.0 { v } else { design };
+                Metrics { $( $name: ok(self.$name, $comfortable), )* }
+            }
+
+            /// The lengths to draw with at interface `scale`: each token
+            /// times the scale, rounded to a whole point so edges stay
+            /// sharp (and never under one point unless the token is 0).
+            pub fn at(&self, scale: f32) -> Sizes {
+                let len = |v: f32| {
+                    let scaled = (v * scale).round();
+                    px(if v > 0.0 { scaled.max(1.0) } else { 0.0 })
+                };
+                Sizes { $( $name: len(self.$name), )* }
+            }
+        }
+
+        /// The [`Metrics`] at the interface scale, as gpui lengths: what a
+        /// view draws with. Read them with [`sizes`].
+        #[derive(Clone, Copy, Debug, PartialEq)]
+        pub struct Sizes {
+            $( $(#[$doc])* pub $name: Pixels, )*
+        }
+    };
+}
+
+metrics! {
+    // Spacing steps, smallest first: gaps and paddings come from these.
+    /// The smallest step: between the items of one grouped control (a
+    /// segmented control, a tab strip) and around them.
+    space_xxs: 2.0, 1.0;
+    /// Between small buttons that sit together, and between a label and
+    /// the box under it.
+    space_xs: 4.0, 3.0;
+    /// Between the rows of a form.
+    space_s: 6.0, 4.0;
+    /// Between the parts of one row: a label and its value, a title and
+    /// its buttons.
+    space_m: 8.0, 6.0;
+    /// Between a label and the control beside it, and between the groups
+    /// of a row.
+    space_l: 10.0, 8.0;
+    /// Between the sections of a panel: its header and its body.
+    space_xl: 12.0, 8.0;
+
+    // Padding inside containers and controls.
+    /// Inside a glass panel or a section of the window, on every side.
+    /// In the floating panel layout a panel's outer size is the
+    /// layout's, so a smaller padding leaves more room for the content.
+    panel_pad: 14.0, 10.0;
+    /// Sideways inside a segmented control's items and a dropdown box.
+    control_pad: 14.0, 10.0;
+    /// Sideways inside a text button and a tab.
+    button_pad: 12.0, 9.0;
+    /// Sideways inside a number chip.
+    field_pad: 8.0, 6.0;
+    /// Above and below a tab's label.
+    tab_pad_y: 5.0, 3.0;
+
+    // Heights.
+    /// A one-line row: a label and a switch.
+    row_h: 30.0, 24.0;
+    /// A full-size control: a dropdown box, a square tool button, and a
+    /// row that holds one.
+    control_h: 34.0, 26.0;
+    /// An item of a segmented control.
+    segment_h: 32.0, 24.0;
+    /// A text button, a small round button, and a panel's title line.
+    button_h: 28.0, 22.0;
+    /// A number chip, and the square buttons in a panel's header.
+    field_h: 26.0, 22.0;
+    /// The line of a slider's label and value over its rail, and a line
+    /// of a multi-line text box.
+    label_h: 18.0, 16.0;
+    /// The strip a slider's rail is drawn and pressed in.
+    rail_h: 20.0, 16.0;
+    /// Radius of a slider's handle.
+    handle_r: 7.0, 6.0;
+    /// The toolbar.
+    toolbar_h: 44.0, 34.0;
+    /// A color swatch.
+    swatch: 28.0, 22.0;
+
+    // Corner radii.
+    /// Of a control: a number chip, a segmented item, a tab, a header
+    /// button.
+    r_control: 7.0, 6.0;
+    /// Of what holds controls: a segmented control's track, a tool
+    /// button.
+    r_group: 9.0, 7.0;
+}
+
+impl Default for Metrics {
+    /// The comfortable metrics, the design's own.
+    fn default() -> Self {
+        Metrics::COMFORTABLE
+    }
+}
+
 /// The live look: the palette plus what the Settings panel changes. It is
 /// a gpui global, the one place the look is kept; read it with [`tokens`]
 /// and change it with [`update`].
@@ -457,17 +668,22 @@ pub struct Tokens {
     pub glass_opacity: f32,
     /// Backdrop blur radius in points (0 disables it).
     pub blur_radius: f32,
-    /// Interface text scale, `TEXT_SCALE_MIN..=TEXT_SCALE_MAX`.
+    /// Interface scale, `TEXT_SCALE_MIN..=TEXT_SCALE_MAX`: text
+    /// ([`pt`]) and every size in [`sizes`] are multiplied by it.
     pub text_scale: f32,
+    /// Spacing steps and control sizes in design points (at a scale of
+    /// 100%): a [`Density`]'s table, or values of the app's own.
+    pub metrics: Metrics,
 }
 
 impl Global for Tokens {}
 
-/// The interface scale range gpui can honor. gpui has no window zoom
-/// outside tests, so the scale enlarges text and pane widths while
-/// control heights stay put; past these bounds text clips or blurs.
+/// The interface scale range. gpui has no window zoom outside tests, so
+/// the scale is applied token by token: text, pane widths and every size
+/// in [`sizes`] grow with it. Under the low end text is too small to
+/// read; past the high end the panel layout's own fixed gaps look thin.
 pub const TEXT_SCALE_MIN: f32 = 0.75;
-pub const TEXT_SCALE_MAX: f32 = 1.5;
+pub const TEXT_SCALE_MAX: f32 = 2.0;
 
 /// `v` clamped to the interface scale range (1 for NaN).
 pub fn clamp_text_scale(v: f32) -> f32 {
@@ -505,17 +721,36 @@ impl Default for Tokens {
             glass_opacity: DEFAULT_GLASS_OPACITY,
             blur_radius: DEFAULT_BLUR_RADIUS,
             text_scale: 1.0,
+            metrics: Metrics::COMFORTABLE,
         }
     }
 }
 
 impl Tokens {
-    /// These tokens with the opacity, blur and scale in range.
+    /// These tokens with the opacity, blur, scale and metrics in range.
     pub fn clamped(mut self) -> Self {
         self.glass_opacity = clamp_glass_opacity(self.glass_opacity);
         self.blur_radius = clamp_blur_radius(self.blur_radius);
         self.text_scale = clamp_text_scale(self.text_scale);
+        self.metrics = self.metrics.clamped();
         self
+    }
+
+    /// The density the metrics are ([`Density::of`]).
+    pub fn density(&self) -> Density {
+        Density::of(&self.metrics)
+    }
+
+    /// The metrics at the interface scale, as gpui lengths.
+    pub fn sizes(&self) -> Sizes {
+        self.metrics.at(self.text_scale)
+    }
+
+    /// A length of `v` design points at the interface scale, rounded to
+    /// a whole point: for the one-off size no metric names (a fixed box
+    /// width, an icon).
+    pub fn scaled(&self, v: f32) -> Pixels {
+        px((v * self.text_scale).round())
     }
 
     /// The outline of a focused text box, also kept on free-standing
@@ -554,7 +789,7 @@ pub fn tokens(cx: &App) -> Tokens {
     cx.try_global::<Tokens>().copied().unwrap_or_default()
 }
 
-/// Change the live tokens. The opacity, blur and scale are clamped, then
+/// Change the live tokens. The opacity, blur, scale and metrics are clamped, then
 /// gpui-component's theme is pointed at the result and every window is
 /// redrawn. A change that leaves the tokens as they were does nothing, so
 /// `cx.observe_global::<Tokens>(..)` hears only real changes.
@@ -621,6 +856,24 @@ pub fn glass_fill(cx: &App) -> Rgba {
 /// Text points, for gpui, at the interface scale.
 pub fn pt(v: f32, cx: &App) -> Pixels {
     tokens(cx).pt(v)
+}
+
+/// The live spacing steps and control sizes at the interface scale, as
+/// gpui lengths: `div().h(sizes(cx).row_h)`. They follow the density and
+/// the scale, so nothing built from them needs either.
+pub fn sizes(cx: &App) -> Sizes {
+    tokens(cx).sizes()
+}
+
+/// The live density.
+pub fn density(cx: &App) -> Density {
+    tokens(cx).density()
+}
+
+/// A length of `v` design points at the interface scale, rounded to a
+/// whole point: for the one-off size no metric names.
+pub fn scaled(v: f32, cx: &App) -> Pixels {
+    tokens(cx).scaled(v)
 }
 
 /// Load the bundled fonts, start the tokens at the design's look (tokens
@@ -732,10 +985,120 @@ mod tests {
         assert_eq!(wild.glass_opacity, 1.0);
         assert_eq!(wild.blur_radius, 0.0);
         assert_eq!(wild.text_scale, TEXT_SCALE_MAX);
+        assert_eq!(wild.metrics, Metrics::COMFORTABLE);
         assert_eq!(clamp_text_scale(0.1), TEXT_SCALE_MIN);
         assert_eq!(clamp_text_scale(f32::NAN), 1.0);
         assert_eq!(Tokens::default().clamped(), Tokens::default());
         assert_eq!(Tokens::default().glass_fill().a, DEFAULT_GLASS_OPACITY);
+    }
+
+    #[test]
+    fn the_comfortable_metrics_are_the_design_and_compact_is_never_larger() {
+        assert_eq!(Metrics::default(), Metrics::COMFORTABLE);
+        assert_eq!(Tokens::default().metrics, Metrics::COMFORTABLE);
+        let (roomy, tight) = (Metrics::COMFORTABLE.values(), Metrics::COMPACT.values());
+        assert_eq!(roomy.len(), Metrics::NAMES.len());
+        for ((name, roomy), tight) in Metrics::NAMES.iter().zip(roomy).zip(tight) {
+            assert!(tight > 0.0, "{name} is a real size when compact");
+            assert!(tight <= roomy, "{name}: compact {tight} over {roomy}");
+        }
+        assert_ne!(Metrics::COMPACT, Metrics::COMFORTABLE);
+        // the sizes other modules were written to
+        let m = Metrics::COMFORTABLE;
+        assert_eq!((m.panel_pad, m.space_l), (PANEL_PAD, GAP));
+        assert!(
+            EDGE + m.toolbar_h <= PANEL_TOP,
+            "the bar fits above the panels"
+        );
+    }
+
+    #[test]
+    fn body_text_fits_every_control_at_either_density() {
+        // a line of text is about 1.3 times its size
+        let line = TEXT_BODY * 1.3;
+        for density in Density::ALL {
+            let m = density.metrics();
+            for (name, h) in [
+                ("row_h", m.row_h),
+                ("control_h", m.control_h),
+                ("segment_h", m.segment_h),
+                ("button_h", m.button_h),
+                ("field_h", m.field_h),
+            ] {
+                assert!(h >= line, "{}: {name} {h} under a line", density.label());
+            }
+            // a slider's handle stays inside its strip, a tool inside the bar
+            assert!(2.0 * m.handle_r <= m.rail_h, "{}", density.label());
+            assert!(m.control_h <= m.toolbar_h, "{}", density.label());
+            // a row that holds a control is no shorter than a plain one
+            assert!(m.control_h >= m.row_h, "{}", density.label());
+        }
+    }
+
+    #[test]
+    fn sizes_are_the_metrics_at_the_scale_in_whole_points() {
+        let m = Metrics::COMFORTABLE;
+        let at = |scale: f32| m.at(scale);
+        assert_eq!(at(1.0).row_h, px(m.row_h));
+        assert_eq!(at(1.0).space_xxs, px(m.space_xxs));
+        assert_eq!(at(2.0).control_h, px(2.0 * m.control_h));
+        assert_eq!(at(1.5).field_h, px(39.0));
+        // 30 at 110% is 33; 26 at 110% is 28.6, drawn as 29
+        assert_eq!(at(1.1).row_h, px(33.0));
+        assert_eq!(at(1.1).field_h, px(29.0));
+        // the smallest step never vanishes
+        assert_eq!(Metrics::COMPACT.at(0.3).space_xxs, px(1.0));
+        // the tokens hand out the same sizes, and one-off lengths alike
+        let tokens = Tokens {
+            text_scale: 1.5,
+            metrics: Metrics::COMPACT,
+            ..Tokens::default()
+        };
+        assert_eq!(tokens.sizes(), Metrics::COMPACT.at(1.5));
+        assert_eq!(tokens.sizes().row_h, px(36.0));
+        assert_eq!(tokens.scaled(110.0), px(165.0));
+        assert_eq!(tokens.scaled(5.0), px(8.0), "7.5 rounds to a whole point");
+        assert_eq!(Tokens::default().scaled(5.0), px(5.0));
+    }
+
+    #[test]
+    fn a_density_names_its_metrics_and_reads_back_from_them() {
+        for density in Density::ALL {
+            assert_eq!(Density::of(&density.metrics()), density);
+            assert_eq!(Density::from_key(density.key()), Some(density));
+        }
+        assert_eq!(Density::default(), Density::Comfortable);
+        assert_eq!(Density::from_key("cosy"), None);
+        assert_eq!(Tokens::default().density(), Density::Comfortable);
+        // metrics of the app's own count as the density they are nearer
+        let mut own = Metrics::COMFORTABLE;
+        own.row_h = 25.0;
+        assert_eq!(Density::of(&own), Density::Compact);
+        own.row_h = 29.0;
+        assert_eq!(Density::of(&own), Density::Comfortable);
+    }
+
+    #[test]
+    fn metrics_that_are_not_sizes_take_the_design_value() {
+        let mut wild = Metrics::COMPACT;
+        wild.row_h = f32::NAN;
+        wild.space_m = -4.0;
+        wild.field_h = f32::INFINITY;
+        let fixed = wild.clamped();
+        assert_eq!(fixed.row_h, Metrics::COMFORTABLE.row_h);
+        assert_eq!(fixed.space_m, Metrics::COMFORTABLE.space_m);
+        assert_eq!(fixed.field_h, Metrics::COMFORTABLE.field_h);
+        assert_eq!(
+            fixed.control_h,
+            Metrics::COMPACT.control_h,
+            "the rest stays"
+        );
+        assert_eq!(Metrics::COMPACT.clamped(), Metrics::COMPACT);
+        // zero is a size: an app may close a gap
+        let mut flush = Metrics::COMPACT;
+        flush.space_xxs = 0.0;
+        assert_eq!(flush.clamped().space_xxs, 0.0);
+        assert_eq!(flush.at(2.0).space_xxs, px(0.0));
     }
 
     #[test]
