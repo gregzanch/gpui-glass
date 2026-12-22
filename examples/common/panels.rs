@@ -47,8 +47,9 @@ pub fn arrange<P: Pane>(
             .filter_map(|&g| layout.shown_pane(g, visible).map(|p| (g, p)))
             .collect()
     };
+    let scale = gpui_glass::theme::tokens(cx).text_scale;
     layout.update(cx, |l, _| {
-        l.set_drawn(shown.iter().map(|&(g, _)| g).collect(), viewport)
+        l.set_drawn(shown.iter().map(|&(g, _)| g).collect(), viewport, scale)
     });
     let layout = layout.read(cx);
     let placements = layout.arrange(&shown, viewport);

@@ -4,8 +4,9 @@
 //! [gpui-kit](https://crates.io/crates/gpui-kit).
 //!
 //! - [`theme`]: every color, radius and type size as design tokens, the
-//!   live palette ([`theme::pal`]), color themes, and the bundled Geist
-//!   fonts.
+//!   live look ([`theme::Tokens`], one gpui global, read with
+//!   [`theme::pal`] and changed with [`theme::update`]), color themes,
+//!   and the bundled Geist fonts.
 //! - [`glass`]: the glass container and [`glass::GlassPanel`], a floating
 //!   panel with a header, tabs, a scrolling body, a split lower section
 //!   and resize grips.
@@ -78,9 +79,9 @@ pub mod widgets;
 #[cfg(all(test, feature = "test-support"))]
 mod widget_tests;
 
-/// Load the bundled fonts and point gpui-component's theme at the tokens.
-/// Call once at startup, after `gpui_kit::init`. The same as
-/// [`theme::install`].
+/// Load the bundled fonts, start the theme's tokens at the design's look
+/// and point gpui-component's theme at them. Call once at startup, after
+/// `gpui_kit::init`. The same as [`theme::install`].
 pub fn init(cx: &mut gpui_kit::App) {
     theme::install(cx);
 }

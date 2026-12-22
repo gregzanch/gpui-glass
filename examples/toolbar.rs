@@ -225,8 +225,8 @@ struct SceneLook {
     cube: Rgba,
 }
 
-fn paint_scene(look: SceneLook, bounds: Bounds<Pixels>, window: &mut Window) {
-    let p = pal();
+fn paint_scene(look: SceneLook, bounds: Bounds<Pixels>, window: &mut Window, cx: &App) {
+    let p = pal(cx);
     let center = bounds.center();
     let at = |v: [f32; 3]| look.camera.project(v, center);
     if look.grid {
@@ -473,8 +473,8 @@ impl Editor {
             .flex()
             .items_center()
             .font_family(theme::FONT_MONO)
-            .text_size(theme::pt(theme::TEXT_SMALL))
-            .text_color(pal().ink_2)
+            .text_size(theme::pt(theme::TEXT_SMALL, cx))
+            .text_color(pal(cx).ink_2)
             .child(text);
         let row = div().absolute().left_0().right_0().flex().justify_center();
         match self.edge {
@@ -486,14 +486,14 @@ impl Editor {
 
     /// The scene, filling the window, with the view gestures on it.
     fn viewport(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let p = pal();
+        let p = pal(cx);
         let look = SceneLook {
             camera: self.camera,
             grid: self.grid,
             axes: self.axes,
             cube: match self.mode {
                 Mode::Model => p.ink,
-                Mode::Animate => theme::accent(),
+                Mode::Animate => theme::accent(cx),
                 Mode::Render => p.blue,
             },
         };
@@ -531,7 +531,7 @@ impl Editor {
             .child(
                 canvas(
                     |_, _, _| {},
-                    move |bounds, _, window, _| paint_scene(look, bounds, window),
+                    move |bounds, _, window, cx| paint_scene(look, bounds, window, cx),
                 )
                 .size_full(),
             )
@@ -545,7 +545,7 @@ impl Render for Editor {
             self.camera.orbit(0.8, 0.0);
             window.request_animation_frame();
         }
-        common::root()
+        common::root(cx)
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|editor, e: &KeyDownEvent, window, cx| {
                 // a bare letter is a shortcut only while no text box has

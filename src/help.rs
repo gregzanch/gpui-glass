@@ -85,8 +85,8 @@ pub fn docs_url(page: &str) -> Option<String> {
 /// the user guide at that property.
 pub fn help_tooltip(help: Help) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
     move |window, cx| {
-        Tooltip::element(move |_, _| {
-            let p = pal();
+        Tooltip::element(move |_, cx| {
+            let p = pal(cx);
             div()
                 .w(px(TIP_WIDTH))
                 .py(px(5.0))
@@ -96,34 +96,34 @@ pub fn help_tooltip(help: Help) -> impl Fn(&mut Window, &mut App) -> AnyView + '
                 .font_family(theme::FONT)
                 .child(
                     div()
-                        .text_size(pt(theme::TEXT_SMALL))
+                        .text_size(pt(theme::TEXT_SMALL, cx))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(p.ink)
                         .child(help.label),
                 )
                 .child(
                     div()
-                        .text_size(pt(theme::TEXT_SMALL))
-                        .line_height(pt(17.0))
+                        .text_size(pt(theme::TEXT_SMALL, cx))
+                        .line_height(pt(17.0, cx))
                         .text_color(p.ink_2)
                         .child(help.text),
                 )
                 // the way to the guide, when the app has one
                 .children(
                     help.url()
-                        .map(|url| div().flex().justify_end().child(docs_button(url))),
+                        .map(|url| div().flex().justify_end().child(docs_button(url, cx))),
                 )
         })
         // a few lines of text read badly over what shows through glass
-        .bg(pal().glass_rgb)
+        .bg(pal(cx).glass_rgb)
         .build(window, cx)
     }
 }
 
 /// The round `?` at the end of a help tooltip. A press opens the guide in
 /// the browser.
-fn docs_button(url: String) -> impl IntoElement {
-    let p = pal();
+fn docs_button(url: String, cx: &App) -> impl IntoElement {
+    let p = pal(cx);
     div()
         .id(DOCS_BUTTON)
         .debug_selector(|| DOCS_BUTTON.to_string())

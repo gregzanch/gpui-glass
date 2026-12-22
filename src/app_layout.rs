@@ -573,6 +573,7 @@ impl Layout {
                     active: dragged == Some(i),
                 },
                 state.clone(),
+                cx,
             ));
         }
         out.push(drag_layer(axis, tracks, keys, state));
@@ -609,7 +610,7 @@ impl RenderOnce for Layout {
             .h(px(height))
             .overflow_hidden()
             .font_family(theme::FONT)
-            .text_color(pal().ink)
+            .text_color(pal(cx).ink)
             .children(tiles)
     }
 }
@@ -648,8 +649,8 @@ struct Divider {
 
 /// The grip in a gap: a resize cursor, a line while the pointer is on it,
 /// a press starts a drag and a double click forgets the dragged sizes.
-fn divider(d: Divider, state: Entity<Kept>) -> AnyElement {
-    let p = pal();
+fn divider(d: Divider, state: Entity<Kept>, cx: &App) -> AnyElement {
+    let p = pal(cx);
     let line = div().rounded_full().bg(p.tick);
     let (axis, index, lengths) = (d.axis, d.index, d.lengths);
     placed(d.rect, div())
@@ -740,7 +741,7 @@ fn drag_layer(
 
 /// A section's card at `rect`.
 fn section_card(section: Section, rect: Rect, cx: &mut App) -> AnyElement {
-    let p = pal();
+    let p = pal(cx);
     let key = section.key.clone();
     let selector = Section::selector(&key);
     let id = ElementId::Name(format!("section:{key}").into());
@@ -775,7 +776,7 @@ fn section_card(section: Section, rect: Rect, cx: &mut App) -> AnyElement {
             .child(
                 div()
                     .truncate()
-                    .text_size(pt(theme::TEXT_TITLE))
+                    .text_size(pt(theme::TEXT_TITLE, cx))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(p.ink)
                     .children(section.title),

@@ -8,15 +8,15 @@ It started as the `ui` module of beluga's app (`crates/fdtd-ui`), which now uses
 
 | Module | What it gives you |
 | --- | --- |
-| `theme` | Design tokens (colors, radii, type sizes), the live palette (`pal()`), the accent, glass opacity and blur, interface scale, five color themes, and the bundled Geist fonts (`install`). |
-| `glass` | `glass()` and `frosted_glass()` containers, and `GlassPanel`: a floating panel with a header, tabs, pin, minimize and close, a scrolling body, a split lower section and resize grips. |
+| `theme` | Design tokens (colors, radii, type sizes) and the live look, `Tokens`: the palette, the accent, glass opacity and blur and the interface scale, kept in one gpui global (`pal(cx)`, `tokens(cx)`, `update(cx, ..)`). Five color themes, and the bundled Geist fonts (`install`). |
+| `glass` | `glass(radius, cx)` and `frosted_glass(radius, cx)` containers, and `GlassPanel`: a floating panel with a header, tabs, pin, minimize and close, a scrolling body, a split lower section and resize grips. |
 | `layout` | `PanelLayout<P>`: where the panels sit and the gestures that change it: move, merge into tabs, split, tear a tab out, resize, pin in place, pin a pane to something. Saved to and read from one line of text. You describe your panes with the `Pane` trait. |
 | `frost` | The frosted backdrop. gpui cannot blur what is under an element, so the view behind the panels offers its picture each frame (`frost::offer`) and the panels paint a blurred copy, made on a worker thread. |
 | `widgets` | The rows panels are built from: `SliderRow` (drag, click to type a value or an `=expression`, linear or log), `NumberField` (scrubs), `switch_row`, `Segmented`, `text_row`, `text_area_row`, `dropdown`, `choice_row`, `icon_button`, `chip_button`, captions and notes. |
-| `app` | `GlassApp`: start the app and open its window in one call. `root()`: the root element of that window. |
+| `app` | `GlassApp`: start the app and open its window in one call. `root(cx)`: the root element of that window. |
 | `app_layout` | `Layout`: the window tiled the way the app says, as rows and columns of glass `Section`s, nested as needed, each a fixed size or a share of what is left, with dividers the user drags. |
 | `toolbar` | `Toolbar`: a slim one-row frosted bar that floats at the top or bottom of the window, for the app's modes, tools (`ToolButton`, with a tooltip and shortcut) and view controls. |
-| `settings` | `InterfaceSettings`: the interface's scale, colors, glass opacity and blur as one value, kept live in a gpui global and saved as one line of text; Cmd/Ctrl `+`, `-`, `0` for the scale; `InterfaceSettingsPanel`, the rows that edit it. |
+| `settings` | `InterfaceSettings`: the part of the look the user changes (scale, colors, glass opacity and blur) as one value, read from and written to the theme's tokens and saved as one line of text; Cmd/Ctrl `+`, `-`, `0` for the scale; `InterfaceSettingsPanel`, the rows that edit it. |
 | `color_picker` | `color_swatch`: a swatch that opens a picker (hex, hue, saturation, lightness, ready colors). |
 | `help` | `Help` and `.help(..)`: a tooltip that explains a property and, once `set_docs_base` is called, ends in a `?` button that opens the property's page of your user guide. |
 | `icons` | `Glyph` (39 stroke icons), `stroke_icons!` to declare your own set, and `Assets`, the asset source that serves them. |
@@ -49,8 +49,8 @@ use gpui_kit::*;
 struct Main;
 
 impl Render for Main {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        app::root().child(
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        app::root(cx).child(
             Layout::row("app")
                 .child(Section::new("files").title("Files").size(260.0).content(files()))
                 .child(
@@ -121,9 +121,32 @@ let layout = PanelLayout::<MyPane>::default();
 let saved = layout.to_pref(); // one line, for your settings file
 ```
 
+### The theme
+
+The look is kept in one place: `theme::Tokens`, a gpui global. Everything that draws reads it through the app context, so a view, a widget and a stock gpui-component control always agree, and two apps in one process (two tests, say) each have their own.
+
+```rust
+use gpui_glass::theme::{self, pal, pt};
+
+// reading: any function with the app context
+let p = pal(cx);
+div().text_size(pt(theme::TEXT_BODY, cx)).text_color(p.ink).bg(p.chip);
+
+// changing: one call clamps the values, points gpui-component's theme
+// at them and redraws every window
+theme::update(cx, |t| t.glass_opacity = 0.5);
+
+// hearing about changes
+cx.observe_global::<theme::Tokens>(|cx| { /* .. */ }).detach();
+```
+
+The helpers that take their colors from the theme take the app context as their last argument: `widgets::eyebrow("Scale", cx)`, `widgets::hairline(cx)`, `widgets::chip_button(id, "Apply", on_click, cx)`, `glass(radius, cx)`, `app::root(cx)`. The palette is any `Palette` value, so an app can set one of its own with `theme::update`.
+
+A `PanelLayout` widens its panes with the interface scale, which it is told each frame with what was drawn: `layout.set_drawn(drawn, viewport, theme::tokens(cx).text_scale)`.
+
 ### Interface settings
 
-`settings::init` makes the look the user's to change: it keeps an `InterfaceSettings` in a gpui global, draws every window with it and binds Cmd (Ctrl off macOS) with `+`, `-` and `0` to the interface scale. `InterfaceSettingsPanel` is the rows that edit it; put it in a panel's body.
+`settings::init` makes the look the user's to change: it draws every window with the saved `InterfaceSettings` and binds Cmd (Ctrl off macOS) with `+`, `-` and `0` to the interface scale. The settings are the part of the tokens the user changes, read from them and written to them, so there is nothing to keep in step. `InterfaceSettingsPanel` is the rows that edit them; put it in a panel's body.
 
 ```rust
 use gpui_glass::settings::{self, InterfaceSettings, InterfaceSettingsPanel};
@@ -132,7 +155,7 @@ use gpui_glass::settings::{self, InterfaceSettings, InterfaceSettingsPanel};
 let saved = InterfaceSettings::from_pref(&line).unwrap_or_default();
 settings::init(cx, saved);
 // every change lands here: write the line to your settings file
-cx.observe_global::<InterfaceSettings>(|cx| save(settings::get(cx).to_pref())).detach();
+settings::observe(cx, |settings, _| save(settings.to_pref())).detach();
 
 // in a panel's body
 InterfaceSettingsPanel::new("interface")
@@ -175,7 +198,7 @@ The bar shows a tool's shortcut in its tooltip; `toolbar::tool_for_key` looks a 
 | `widgets` | Every row: sliders (log, stepped, strict, limits, `=expressions`), number chips, switches, segmented controls, dropdowns, buttons, text boxes, captions and help. |
 | `icons` | Every `Glyph`, and an icon set of the app's own declared with `stroke_icons!`. |
 | `settings` | `InterfaceSettingsPanel`, the scale keys, and the saved line read back (`GLASS_SETTINGS`). |
-| `app` | `GlassApp`: start the app and open its window in one call. `root()`: the root element of that window. |
+| `app` | `GlassApp`: start the app and open its window in one call. `root(cx)`: the root element of that window. |
 | `app_layout` | `Layout`: the window tiled the way the app says, as rows and columns of glass `Section`s, nested as needed, each a fixed size or a share of what is left, with dividers the user drags. |
 | `toolbar` | The toolbar over a small 3D scene: modes, tools with shortcuts, orbit, pan, zoom and fit, toggles, at the top or the bottom. |
 | `frost` | Frosted glass following a moving picture, and hold-to-hide (`\` and Shift+`\`). |

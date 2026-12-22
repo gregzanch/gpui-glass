@@ -90,10 +90,10 @@ pub trait Pane: Copy + PartialEq + Debug + 'static {
     }
 }
 
-/// Content width of a pane, in points, widened
-/// with the interface scale so its text still fits.
-pub fn pane_width<P: Pane>(pane: P) -> f32 {
-    theme::tokens().text_scale * pane.width()
+/// Content width of a pane, in points, widened with the interface
+/// `scale` (`theme::tokens(cx).text_scale`) so its text still fits.
+pub fn pane_width<P: Pane>(pane: P, scale: f32) -> f32 {
+    scale * pane.width()
 }
 
 /// Stable identity of a panel group.
@@ -318,6 +318,8 @@ pub struct PanelLayout<P: Pane> {
     drawn: Vec<GroupId>,
     /// The window's size last frame, in points.
     viewport: [f32; 2],
+    /// The interface scale last frame, which panes are widened with.
+    scale: f32,
     /// Gap kept to the bottom edge while the dock is unmeasured.
     pub bottom_edge: f32,
     /// The bottom dock's last drawn bounds `[x, y, w, h]`: panels keep
@@ -388,6 +390,7 @@ impl<P: Pane> PanelLayout<P> {
             order,
             drawn: Vec::new(),
             viewport: [1440.0, 900.0],
+            scale: 1.0,
             bottom_edge: DOCK_GUESS,
             dock: None,
             revision: 0,
@@ -520,7 +523,7 @@ impl<P: Pane> PanelLayout<P> {
     pub fn content_width(&self, g: GroupId, pane: P) -> f32 {
         self.group(g)
             .and_then(|group| group.width)
-            .unwrap_or_else(|| pane_width(pane))
+            .unwrap_or_else(|| pane_width(pane, self.scale))
     }
 
     /// Outer width of group `g` showing `pane`: content plus padding.
@@ -704,10 +707,13 @@ impl<P: Pane> PanelLayout<P> {
     }
 
     /// Record the groups drawn this frame (back to front) and the window
-    /// size, for hit tests between frames.
-    pub fn set_drawn(&mut self, drawn: Vec<GroupId>, viewport: [f32; 2]) {
+    /// size, for hit tests between frames, and the interface `scale`
+    /// (`theme::tokens(cx).text_scale`): panes never resized are that
+    /// much wider, so their text still fits.
+    pub fn set_drawn(&mut self, drawn: Vec<GroupId>, viewport: [f32; 2], scale: f32) {
         self.drawn = drawn;
         self.viewport = viewport;
+        self.scale = theme::clamp_text_scale(scale);
     }
 
     /// Record how tall group `g` would be with its whole body showing.
@@ -1175,7 +1181,7 @@ impl<P: Pane> PanelLayout<P> {
     /// `shown`): to its right where that fits the window, else to its left,
     /// else cascaded over it.
     fn beside(&self, g: GroupId, shown: P, new: P) -> [f32; 2] {
-        let w = pane_width(new) + 2.0 * theme::PANEL_PAD;
+        let w = pane_width(new, self.scale) + 2.0 * theme::PANEL_PAD;
         // where group g is, or will be drawn if it has not been yet
         let [x, y, bw] = match self.bounds.get(&g) {
             Some(&[x, y, bw, _]) => [x, y, bw],
@@ -1614,8 +1620,29 @@ mod tests {
         l.set_bounds(G1, [328.0, 96.0, 344.0, 400.0]);
         l.set_bounds(G2, [1084.0, 96.0, 324.0, 500.0]);
         l.set_bounds(G3, [508.0, 600.0, 424.0, 260.0]);
-        l.set_drawn(vec![G0, G1, G2, G3], VP);
+        l.set_drawn(vec![G0, G1, G2, G3], VP, 1.0);
         l
+    }
+
+    #[test]
+    fn panes_widen_with_the_scale_the_layout_is_told() {
+        let mut l = classic();
+        assert_eq!(l.content_width(G0, PaneId::Hierarchy), 264.0, "100%");
+        l.set_drawn(Vec::new(), VP, 1.25);
+        assert_eq!(l.content_width(G0, PaneId::Hierarchy), 330.0);
+        assert_eq!(
+            l.outer_width(G0, PaneId::Hierarchy),
+            330.0 + 2.0 * theme::PANEL_PAD
+        );
+        assert_eq!(pane_width(PaneId::Settings, 1.25), 400.0);
+        // a scale gpui cannot honor is clamped like the theme's own
+        l.set_drawn(Vec::new(), VP, 9.0);
+        assert_eq!(
+            l.content_width(G0, PaneId::Hierarchy),
+            264.0 * theme::TEXT_SCALE_MAX
+        );
+        // a second layout is not told, and stays at 100%
+        assert_eq!(classic().content_width(G0, PaneId::Hierarchy), 264.0);
     }
 
     #[test]
@@ -1721,7 +1748,7 @@ mod tests {
         );
         // readouts drawn 300 tall: the inspector sits under them
         l.set_bounds(READOUTS, [right_x, theme::PANEL_TOP, 316.0, 300.0]);
-        l.set_drawn(vec![OUTLINER, READOUTS, INSPECTOR], VP);
+        l.set_drawn(vec![OUTLINER, READOUTS, INSPECTOR], VP, 1.0);
         assert_eq!(
             l.position(INSPECTOR, PaneId::Inspector, VP),
             Position::Top {
@@ -2019,7 +2046,7 @@ mod tests {
         let w = l.outer_width(INSPECTOR, PaneId::Inspector);
         let x = VP[0] - theme::EDGE - w;
         l.set_bounds(INSPECTOR, [x, 400.0, w, 300.0]);
-        l.set_drawn(vec![OUTLINER, INSPECTOR], VP);
+        l.set_drawn(vec![OUTLINER, INSPECTOR], VP, 1.0);
         l.sync_pins(&[7]);
         let g = l.group_of(PaneId::Inspector).expect("new inspector group");
         assert_eq!(
@@ -2251,7 +2278,7 @@ mod tests {
     #[test]
     fn opening_an_objects_properties_adds_a_panel_beside_the_inspector() {
         let mut l = PanelLayout::default();
-        l.set_drawn(Vec::new(), VP);
+        l.set_drawn(Vec::new(), VP, 1.0);
         let inspector = l.group_of(PaneId::Inspector).unwrap();
         l.open_inspector(7);
         l.open_inspector(9);

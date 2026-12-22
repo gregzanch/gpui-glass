@@ -134,11 +134,10 @@ impl Gallery {
         let colors = preset.colors();
         self.accent = colors.get(theme::UiRole::Accent);
         let (palette, accent) = colors.palette();
-        theme::update(|t| {
+        theme::update(cx, |t| {
             t.palette = palette;
             t.accent = accent;
         });
-        theme::apply_component_theme(cx);
     }
 
     /// The body of `pane`.
@@ -164,7 +163,7 @@ impl Gallery {
                 );
                 let (run, shape) = (cx.entity(), cx.entity());
                 column
-                    .child(widgets::eyebrow("Signal"))
+                    .child(widgets::eyebrow("Signal", cx))
                     .child(
                         SliderRow::new(
                             "level",
@@ -195,7 +194,7 @@ impl Gallery {
                             .items_center()
                             .justify_between()
                             .h(px(30.0))
-                            .child(widgets::field_label("Offset"))
+                            .child(widgets::field_label("Offset", cx))
                             .child(
                                 div().w(px(120.0)).child(
                                     NumberField::new("offset", "Δ", self.offset, |v| {
@@ -206,7 +205,7 @@ impl Gallery {
                                 ),
                             ),
                     )
-                    .child(widgets::hairline())
+                    .child(widgets::hairline(cx))
                     .child(widgets::switch_row(
                         "running",
                         "Running",
@@ -217,6 +216,7 @@ impl Gallery {
                                 cx.notify();
                             })
                         },
+                        cx,
                     ))
                     .child(
                         Segmented::new(
@@ -235,21 +235,23 @@ impl Gallery {
                             })
                         }),
                     )
-                    .child(widgets::caption(format!(
-                        "{:?} at {:.0} Hz, {:.0}% level, {}",
-                        self.shape,
-                        self.rate,
-                        self.level * 100.0,
-                        if self.running { "running" } else { "paused" }
-                    )))
+                    .child(widgets::caption(
+                        format!(
+                            "{:?} at {:.0} Hz, {:.0}% level, {}",
+                            self.shape,
+                            self.rate,
+                            self.level * 100.0,
+                            if self.running { "running" } else { "paused" }
+                        ),
+                        cx,
+                    ))
             }
             DemoPane::Look => {
-                let tokens = theme::tokens();
+                let tokens = theme::tokens(cx);
                 let themes = ThemePreset::ALL.map(|t| (t, t.name()));
-                let (pick, accent, redraw) = (cx.entity(), cx.entity(), cx.entity());
-                let redraw_blur = redraw.clone();
+                let (pick, accent) = (cx.entity(), cx.entity());
                 column
-                    .child(widgets::eyebrow("Theme"))
+                    .child(widgets::eyebrow("Theme", cx))
                     .child(
                         Segmented::new("theme", self.theme, &themes[..3]).on_change({
                             let pick = pick.clone();
@@ -277,20 +279,19 @@ impl Gallery {
                             .items_center()
                             .justify_between()
                             .h(px(34.0))
-                            .child(widgets::field_label("Accent"))
+                            .child(widgets::field_label("Accent", cx))
                             .child(color_swatch("accent", self.accent, move |rgb, _, cx| {
                                 accent.update(cx, |g, cx| {
                                     g.accent = rgb;
-                                    theme::update(|t| {
+                                    theme::update(cx, |t| {
                                         t.accent = theme::rgb8(rgb[0], rgb[1], rgb[2])
                                     });
-                                    theme::apply_component_theme(cx);
                                     cx.notify();
                                 })
                             })),
                     )
-                    .child(widgets::hairline())
-                    .child(widgets::eyebrow("Glass"))
+                    .child(widgets::hairline(cx))
+                    .child(widgets::eyebrow("Glass", cx))
                     .child(
                         SliderRow::new(
                             "opacity",
@@ -300,10 +301,8 @@ impl Gallery {
                                 .with_default(theme::DEFAULT_GLASS_OPACITY as f64)
                                 .strict(),
                         )
-                        .on_change(move |e, _, cx| {
-                            theme::update(|t| t.glass_opacity = e.value as f32);
-                            theme::apply_component_theme(cx);
-                            redraw.update(cx, |_, cx| cx.notify());
+                        .on_change(|e, _, cx| {
+                            theme::update(cx, |t| t.glass_opacity = e.value as f32)
                         }),
                     )
                     .child(
@@ -314,9 +313,8 @@ impl Gallery {
                             SliderSpec::new(0.0, 40.0, |v| format!("{v:.0} pt"))
                                 .with_default(theme::DEFAULT_BLUR_RADIUS as f64),
                         )
-                        .on_change(move |e, _, cx| {
-                            theme::update(|t| t.blur_radius = e.value as f32);
-                            redraw_blur.update(cx, |_, cx| cx.notify());
+                        .on_change(|e, _, cx| {
+                            theme::update(cx, |t| t.blur_radius = e.value as f32)
                         }),
                     )
             }
@@ -325,9 +323,10 @@ impl Gallery {
                     "Every panel here is a GlassPanel placed by a PanelLayout. \
                      Drag a header to move one, drop it on another to tab them \
                      together, or drag this tab out.",
+                    cx,
                 ))
-                .child(widgets::hairline())
-                .child(widgets::eyebrow("Icons"))
+                .child(widgets::hairline(cx))
+                .child(widgets::eyebrow("Icons", cx))
                 .child(
                     div().flex().flex_wrap().gap(px(6.0)).children(
                         [
@@ -351,6 +350,7 @@ impl Gallery {
                                 30.0,
                                 ButtonLook::Chip,
                                 |_, _| {},
+                                cx,
                             )
                         }),
                     ),
@@ -379,9 +379,9 @@ impl Render for Gallery {
             .size_full()
             .relative()
             .overflow_hidden()
-            .bg(pal().ground)
+            .bg(pal(cx).ground)
             .font_family(theme::FONT)
-            .text_color(pal().ink)
+            .text_color(pal(cx).ink)
             // the scene: a picture filling the window, offered to the
             // frosted glass every frame
             .child(common::scene(picture, common::PICTURE))

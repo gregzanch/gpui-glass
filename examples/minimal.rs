@@ -55,13 +55,17 @@ impl Render for Minimal {
                         cx.notify();
                     })
                 },
+                cx,
             ))
-            .child(widgets::caption(if self.muted {
-                "Silent.".to_string()
-            } else {
-                format!("Playing at {:.0}%.", self.volume * 100.0)
-            }));
-        common::root()
+            .child(widgets::caption(
+                if self.muted {
+                    "Silent.".to_string()
+                } else {
+                    format!("Playing at {:.0}%.", self.volume * 100.0)
+                },
+                cx,
+            ));
+        common::root(cx)
             .child(common::scene(self.picture.clone(), common::PICTURE))
             .child(common::place(
                 40.0,
