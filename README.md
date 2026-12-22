@@ -228,4 +228,4 @@ RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
 
 ## License
 
-GPL-2.0-or-later, like beluga. The Geist fonts in `assets/fonts` are under the SIL Open Font License (`assets/fonts/OFL.txt`).
+Licensed under either of the Apache License, Version 2.0 (`LICENSE-APACHE`) or the MIT license (`LICENSE-MIT`), at your option. The Geist fonts in `assets/fonts` are under the SIL Open Font License (`assets/fonts/OFL.txt`).
