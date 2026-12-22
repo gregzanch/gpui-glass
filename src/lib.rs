@@ -35,6 +35,10 @@
 //! - [`settings`]: the interface's own settings (scale, colors, glass
 //!   opacity and blur), their Cmd/Ctrl `+`, `-`, `0` keys and the rows
 //!   that edit them.
+//! - [`focus`]: keyboard reach for pressable elements: Tab stops, the
+//!   focus ring, and a disabled state ([`focus::Pressable`]).
+//! - [`motion`]: state changes that ease instead of jumping
+//!   ([`motion::eased`]).
 //! - [`color_picker`]: a color swatch with a picker in the same style.
 //! - [`help`]: tooltips that explain a property and link to its part of
 //!   the app's user guide.
@@ -82,9 +86,16 @@ pub mod toolbar;
 pub mod viewport;
 pub mod widgets;
 
+// what the controls share: keyboard focus, and motion between states
+pub mod focus;
+pub mod motion;
+
 // gpui test windows need its test-support
 #[cfg(all(test, feature = "test-support"))]
 mod widget_tests;
+// the keyboard, the disabled controls and the eased motion, the same way
+#[cfg(all(test, feature = "test-support"))]
+mod keyboard_tests;
 
 /// Load the bundled fonts and point gpui-component's theme at the tokens.
 /// Call once at startup, after `gpui_kit::init`. The same as

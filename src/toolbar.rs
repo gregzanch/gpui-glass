@@ -47,8 +47,10 @@ use gpui_kit::component::{Icon, Sizable};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
+use super::focus::{self, Pressable, DISABLED_OPACITY};
 use super::glass::frosted_glass;
-use super::theme::{self, accent, on_accent, pal, pt};
+use super::motion;
+use super::theme::{self, accent, fade, on_accent, pal, pt};
 use super::widgets::{toolbar_divider, Segmented};
 
 /// Outer height of the bar, in points.
@@ -77,7 +79,8 @@ type ClickHandler = Rc<dyn Fn(&mut Window, &mut App)>;
 type BoundsHandler = Rc<dyn Fn([f32; 4], &mut App)>;
 
 /// A square icon button of a [`Toolbar`]: a tool, a toggle or a one-shot
-/// action.
+/// action. Tab stops at it (unless it is disabled) and Enter or Space
+/// press it; the accent fill of the tool in use fades in and out.
 #[derive(IntoElement)]
 pub struct ToolButton {
     id: ElementId,
@@ -132,7 +135,8 @@ impl ToolButton {
         self
     }
 
-    /// Dim the button and ignore presses: an action with nothing to act on.
+    /// Dim the button, ignore presses and skip it in the tab order: an
+    /// action with nothing to act on.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
@@ -180,15 +184,19 @@ fn tool_tip(
 }
 
 impl RenderOnce for ToolButton {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let p = pal();
-        let ink = if self.selected {
-            on_accent()
-        } else if self.toggled {
-            p.ink
-        } else {
-            p.icon
-        };
+        // 1 while this is the tool in use, eased: the accent fades across
+        let chosen = motion::eased_flag(
+            ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), "chosen".into()),
+            self.selected,
+            window,
+            cx,
+        );
+        let rest = if self.toggled { p.ink } else { p.icon };
+        let ink = motion::mix(rest, on_accent(), chosen);
+        // on the accent fill the ring takes the icon's color to show
+        let ring = motion::mix(focus::ring_color(), on_accent(), chosen);
         let (disabled, on_click) = (self.disabled, self.on_click);
         let selector = self.label.as_ref().map(|l| ToolButton::selector(l));
         div()
@@ -200,12 +208,20 @@ impl RenderOnce for ToolButton {
             .items_center()
             .justify_center()
             .rounded(px(TOOL_RADIUS))
-            .when(self.selected, |d| d.bg(accent()))
-            .when(self.toggled && !self.selected, |d| d.bg(p.chip_hover))
-            .when(disabled, |d| d.opacity(0.35))
+            .when(self.toggled || chosen > 0.0, |d| {
+                // from the quiet fill of a toggle that is on, or from nothing
+                let rest = if self.toggled {
+                    p.chip_hover
+                } else {
+                    fade(accent(), 0.0)
+                };
+                d.bg(motion::mix(rest, accent(), chosen))
+            })
+            .when(disabled, |d| d.opacity(DISABLED_OPACITY))
             .when(!disabled, |d| {
                 d.cursor_pointer()
                     .when(!self.selected, |d| d.hover(|s| s.bg(p.chip_hover)))
+                    .key_stop_ring(ring)
             })
             .child(self.icon.with_size(px(16.0)).text_color(ink))
             .when_some(self.label, |d, label| {
