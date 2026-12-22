@@ -16,9 +16,10 @@ use std::sync::Arc;
 
 use gpui_glass::app;
 use gpui_glass::app_layout::{Layout, Section};
+use gpui_glass::bind::Bind;
 use gpui_glass::icons::{Assets, Glyph};
 use gpui_glass::theme::{self, pal, pt};
-use gpui_glass::widgets::{self, ButtonLook, SliderEdit, SliderRow, SliderSpec};
+use gpui_glass::widgets::{self, ButtonLook, SliderRow, SliderSpec};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
@@ -44,20 +45,6 @@ struct Editor {
 }
 
 impl Editor {
-    /// A handler that stores a value in the view and redraws.
-    fn set<T: 'static>(
-        cx: &mut Context<Self>,
-        f: impl Fn(&mut Editor, T) + 'static,
-    ) -> impl Fn(T, &mut Window, &mut App) + 'static {
-        let view = cx.entity();
-        move |value, _, cx| {
-            view.update(cx, |editor, cx| {
-                f(editor, value);
-                cx.notify();
-            })
-        }
-    }
-
     fn files(&self, cx: &mut Context<Self>) -> Div {
         let p = pal();
         div()
@@ -66,7 +53,7 @@ impl Editor {
             .gap(px(2.0))
             .children(FILES.iter().enumerate().map(|(i, name)| {
                 let chosen = i == self.file;
-                let choose = Self::set(cx, move |editor, ()| editor.file = i);
+                let choose = cx.press(move |editor| editor.file = i);
                 div()
                     .id(("file", i))
                     .h(px(30.0))
@@ -80,7 +67,7 @@ impl Editor {
                     .when(chosen, |d| d.bg(p.segment_on))
                     .when(!chosen, |d| d.hover(|s| s.bg(p.chip)))
                     .child(*name)
-                    .on_click(move |_, window, cx| choose((), window, cx))
+                    .on_click(move |_, window, cx| choose(window, cx))
             }))
     }
 
@@ -107,9 +94,7 @@ impl Editor {
                     .step(1.0)
                     .strict(),
             )
-            .on_change(Self::set(cx, |editor, e: SliderEdit| {
-                editor.frame = e.value
-            })),
+            .on_change(cx.bind_value(|editor, v| editor.frame = v)),
         )
     }
 
@@ -123,7 +108,7 @@ impl Editor {
                 "visible",
                 "Visible",
                 self.visible,
-                Self::set(cx, |editor, on| editor.visible = on),
+                cx.bind(|editor, on| editor.visible = on),
             ))
             .child(
                 SliderRow::new(
@@ -132,9 +117,7 @@ impl Editor {
                     self.exposure,
                     SliderSpec::new(-2.0, 2.0, |v| format!("{v:+.1} EV")).with_default(0.0),
                 )
-                .on_change(Self::set(cx, |editor, e: SliderEdit| {
-                    editor.exposure = e.value
-                })),
+                .on_change(cx.bind_value(|editor, v| editor.exposure = v)),
             )
             .child(
                 SliderRow::new(
@@ -143,9 +126,7 @@ impl Editor {
                     self.roughness,
                     SliderSpec::new(0.0, 1.0, |v| format!("{v:.2}")).strict(),
                 )
-                .on_change(Self::set(cx, |editor, e: SliderEdit| {
-                    editor.roughness = e.value
-                })),
+                .on_change(cx.bind_value(|editor, v| editor.roughness = v)),
             )
             .child(widgets::hairline())
             .child(widgets::note(

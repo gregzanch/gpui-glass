@@ -24,6 +24,8 @@
 //! - [`widgets`]: the rows panels are built from: sliders with typed
 //!   values and expressions, number fields that scrub, switches,
 //!   segmented controls, text rows, dropdowns, icon buttons.
+//! - [`bind`]: [`bind::Bind`], the handler a row wants from the one line
+//!   that stores its value (`cx.bind(|view, on| view.enabled = on)`).
 //! - [`toolbar`]: a slim one-row bar at the top or bottom of the window
 //!   for modes, tools and view controls.
 //! - [`settings`]: the interface's own settings (scale, colors, glass
@@ -60,6 +62,7 @@
 
 pub mod app;
 pub mod app_layout;
+pub mod bind;
 pub mod color_picker;
 pub mod frost;
 pub mod glass;

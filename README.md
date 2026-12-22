@@ -13,6 +13,7 @@ It started as the `ui` module of beluga's app (`crates/fdtd-ui`), which now uses
 | `layout` | `PanelLayout<P>`: where the panels sit and the gestures that change it: move, merge into tabs, split, tear a tab out, resize, pin in place, pin a pane to something. Saved to and read from one line of text. You describe your panes with the `Pane` trait. |
 | `frost` | The frosted backdrop. gpui cannot blur what is under an element, so the view behind the panels offers its picture each frame (`frost::offer`) and the panels paint a blurred copy, made on a worker thread. |
 | `widgets` | The rows panels are built from: `SliderRow` (drag, click to type a value or an `=expression`, linear or log), `NumberField` (scrubs), `switch_row`, `Segmented`, `text_row`, `text_area_row`, `dropdown`, `choice_row`, `icon_button`, `chip_button`, captions and notes. |
+| `bind` | `Bind`: the handler a row wants, from the one line that stores its value: `cx.bind(\|view, on\| view.enabled = on)`, `cx.bind_value(..)` for sliders and number chips, `cx.press(..)` for buttons. |
 | `app` | `GlassApp`: start the app and open its window in one call. `root()`: the root element of that window. |
 | `app_layout` | `Layout`: the window tiled the way the app says, as rows and columns of glass `Section`s, nested as needed, each a fixed size or a share of what is left, with dividers the user drags. |
 | `toolbar` | `Toolbar`: a slim one-row frosted bar that floats at the top or bottom of the window, for the app's modes, tools (`ToolButton`, with a tooltip and shortcut) and view controls. |
@@ -120,6 +121,28 @@ impl Pane for MyPane {
 let layout = PanelLayout::<MyPane>::default();
 let saved = layout.to_pref(); // one line, for your settings file
 ```
+
+### Binding values
+
+The widgets keep no state: each shows the value it is given and reports a change, and your view stores it and redraws. `bind::Bind` writes that handler from the one line that stores the value, on the `cx` that `render` is handed:
+
+```rust
+use gpui_glass::bind::Bind;
+use gpui_glass::widgets::{self, SliderRow, SliderSpec};
+
+div()
+    // a slider or a number chip: its new number
+    .child(
+        SliderRow::new("gain", "Gain", self.gain, SliderSpec::new(0.0, 1.0, |v| format!("{v:.2}")))
+            .on_change(cx.bind_value(|view, v| view.gain = v)),
+    )
+    // any other control: whatever it reports (a bool, an option, an index, a String, a color)
+    .child(widgets::switch_row("muted", "Muted", self.muted, cx.bind(|view, on| view.muted = on)))
+    // a button: nothing to store but the press
+    .child(widgets::chip_button("reset", "Reset", cx.press(|view| view.gain = 0.5)))
+```
+
+Each call stands for the clone of the view's handle, the `update`, the assignment and the `notify` that the row would otherwise spell out. `bind_with` also hands the closure the window and the view's context, for a change that reaches past the view (`cx.bind_with(|view, theme, _, cx| view.set_theme(theme, cx))`). The same four are on any `Entity`, for a row that edits a model other than the view that draws it: `layout.press(|l| *l = PanelLayout::default())`. A handler holds its view weakly, so a control that outlives the view does not keep it alive.
 
 ### Interface settings
 

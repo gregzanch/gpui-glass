@@ -16,6 +16,7 @@
 
 mod common;
 
+use gpui_glass::bind::Bind;
 use gpui_glass::glass::frosted_glass;
 use gpui_glass::icons::{Assets, Glyph};
 use gpui_glass::theme::{self, pal};
@@ -341,30 +342,15 @@ impl Editor {
         false
     }
 
-    /// A handler that changes the editor and redraws.
-    fn change(
-        cx: &mut Context<Self>,
-        f: impl Fn(&mut Editor) + 'static,
-    ) -> impl Fn(&mut Window, &mut App) + 'static {
-        let editor = cx.entity();
-        move |_, cx| {
-            editor.update(cx, |editor, cx| {
-                f(editor);
-                cx.notify();
-            })
-        }
-    }
-
     fn tool_button(&self, tool: Tool, cx: &mut Context<Self>) -> ToolButton {
         ToolButton::new(tool.label(), tool.glyph())
             .label(tool.label())
             .shortcut(tool.key())
             .selected(self.tool == tool)
-            .on_click(Self::change(cx, move |e| e.tool = tool))
+            .on_click(cx.press(move |e| e.tool = tool))
     }
 
     fn toolbar(&self, cx: &mut Context<Self>) -> Toolbar {
-        let mode = cx.entity();
         let bar = Toolbar::new("toolbar")
             .edge(self.edge)
             .modes(
@@ -375,12 +361,7 @@ impl Editor {
                     (Mode::Animate, "Animate"),
                     (Mode::Render, "Render"),
                 ],
-                move |m, _, cx| {
-                    mode.update(cx, |e, cx| {
-                        e.set_mode(m);
-                        cx.notify();
-                    })
-                },
+                cx.bind(|e, m| e.set_mode(m)),
             )
             .divider();
         // the mode's own tools
@@ -403,24 +384,24 @@ impl Editor {
                     )
                     .label(if self.playing { "Pause" } else { "Play" })
                     .toggled(self.playing)
-                    .on_click(Self::change(cx, |e| e.playing = !e.playing)),
+                    .on_click(cx.press(|e| e.playing = !e.playing)),
                 )
                 .tool(
                     ToolButton::new("step", Glyph::Step)
                         .label("Step")
                         .disabled(self.playing)
-                        .on_click(Self::change(cx, |e| e.camera.orbit(9.0, 0.0))),
+                        .on_click(cx.press(|e| e.camera.orbit(9.0, 0.0))),
                 )
                 .tool(
                     ToolButton::new("rewind", Glyph::Reset)
                         .label("Rewind")
-                        .on_click(Self::change(cx, |e| e.camera.yaw = Camera::HOME.yaw)),
+                        .on_click(cx.press(|e| e.camera.yaw = Camera::HOME.yaw)),
                 ),
             Mode::Render => bar
                 .tool(
                     ToolButton::new("snapshot", Glyph::Camera)
                         .label("Take a picture")
-                        .on_click(Self::change(cx, |e| e.snapshots += 1)),
+                        .on_click(cx.press(|e| e.snapshots += 1)),
                 )
                 .readout(format!("{} taken", self.snapshots)),
         };
@@ -432,7 +413,7 @@ impl Editor {
                     .label("Fit")
                     .shortcut("F")
                     .disabled(self.camera == Camera::HOME)
-                    .on_click(Self::change(cx, |e| e.camera = Camera::HOME)),
+                    .on_click(cx.press(|e| e.camera = Camera::HOME)),
             )
             .readout(format!("{:.0}%", self.camera.zoom * 100.0))
             .divider()
@@ -440,21 +421,21 @@ impl Editor {
                 ToolButton::new("grid", Glyph::Layers)
                     .label("Ground grid")
                     .toggled(self.grid)
-                    .on_click(Self::change(cx, |e| e.grid = !e.grid)),
+                    .on_click(cx.press(|e| e.grid = !e.grid)),
             )
             .tool(
                 ToolButton::new("axes", if self.axes { Glyph::Eye } else { Glyph::EyeOff })
                     .label("Axes")
                     .toggled(self.axes)
-                    .on_click(Self::change(cx, |e| e.axes = !e.axes)),
+                    .on_click(cx.press(|e| e.axes = !e.axes)),
             )
             .tool(match self.edge {
                 ToolbarEdge::Top => ToolButton::new("edge", Glyph::DockBottom)
                     .label("Move the bar to the bottom")
-                    .on_click(Self::change(cx, |e| e.edge = ToolbarEdge::Bottom)),
+                    .on_click(cx.press(|e| e.edge = ToolbarEdge::Bottom)),
                 ToolbarEdge::Bottom => ToolButton::new("edge", Glyph::DockTop)
                     .label("Move the bar to the top")
-                    .on_click(Self::change(cx, |e| e.edge = ToolbarEdge::Top)),
+                    .on_click(cx.press(|e| e.edge = ToolbarEdge::Top)),
             })
     }
 
