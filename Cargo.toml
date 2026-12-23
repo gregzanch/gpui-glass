@@ -31,3 +31,8 @@ required-features = ["test-support"]
 [[test]]
 name = "data"
 required-features = ["test-support"]
+
+# the loaders, the player and the motion of panels and rows, the same way
+[[test]]
+name = "feedback"
+required-features = ["test-support"]

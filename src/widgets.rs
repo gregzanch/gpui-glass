@@ -2254,6 +2254,38 @@ pub fn chip_button(
         .key_stop(cx)
 }
 
+/// The button for the one thing a panel or a bar is there to do (Run,
+/// Save, Export): filled with the accent, so there should be one in
+/// sight. Tab stops at it and Enter or Space press it; `.disabled(true)`
+/// ([`Pressable`]) switches it off.
+pub fn primary_button(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    on_click: impl Fn(&mut Window, &mut App) + 'static,
+    cx: &App,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .h(px(34.0))
+        .px(px(16.0 - RING_W))
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .gap(px(8.0))
+        .rounded(px(9.0))
+        .bg(theme::accent(cx))
+        .hover(|s| s.opacity(0.9))
+        .cursor_pointer()
+        .text_size(pt(theme::TEXT_BODY, cx))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(theme::on_accent(cx))
+        .child(label.into())
+        .on_click(move |_, window, cx| on_click(window, cx))
+        // the accent ring would not show against the accent fill
+        .key_stop_ring(pal(cx).ink)
+}
+
 /// Look of a round icon button.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ButtonLook {

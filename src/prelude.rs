@@ -62,12 +62,13 @@
 //!   (`.key_stop(cx)`, `.disabled(..)`) and [`HelpExt`] (`.help(..)`).
 //! - **The live look**: [`pal`], [`accent`] and [`pt`]; and [`Unit`] for
 //!   values with units.
-//! - **Seven modules, as namespaces** for their plain functions:
+//! - **Nine modules, as namespaces** for their plain functions:
 //!   [`app`] (`app::root(cx)`), [`widgets`] (`widgets::switch_row(..)`,
 //!   `widgets::caption(..)`), [`controls`] (`controls::checkbox_row(..)`),
 //!   [`theme`] (the tokens), [`settings`] (`settings::init(..)`),
-//!   [`frost`] (`frost::offer(..)`) and [`run`] (`run::drive(..)`,
-//!   `run::transport(..)`). Their
+//!   [`frost`] (`frost::offer(..)`), [`run`] (`run::drive(..)`,
+//!   `run::transport(..)`), [`feedback`] (`feedback::spinner(..)`) and
+//!   [`motion`] (`motion::eased(..)`). Their
 //!   names are short enough to meet an app's own; a module or item of the
 //!   app's with the same name wins over a glob import, and the crate's
 //!   stays reachable as `gpui_glass::theme` and so on.
@@ -103,7 +104,7 @@ pub use gpui_kit::*;
 pub use core::prelude::v1::test;
 
 // namespaces for the plain functions
-pub use crate::{app, controls, frost, run, settings, theme, widgets};
+pub use crate::{app, controls, feedback, frost, motion, run, settings, theme, widgets};
 
 // starting an app and tiling its window
 pub use crate::app::GlassApp;
@@ -128,6 +129,11 @@ pub use crate::tree::{Tree, TreeItem};
 // the rows
 pub use crate::color_picker::color_swatch;
 pub use crate::widgets::{ButtonLook, NumberField, Segmented, SliderEdit, SliderRow, SliderSpec};
+
+// what can be heard, what colors a value, and undo
+pub use crate::gradient::{gradient_bar, Gradient, GradientPreset};
+pub use crate::history::History;
+pub use crate::player::{Peaks, PlayClock, Player};
 
 // the scene and the simulation's clock
 pub use crate::run::RunLoop;

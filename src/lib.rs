@@ -41,6 +41,13 @@
 //!   close, kept by id.
 //! - [`controls`]: a checkbox row, a group of rows that folds away under
 //!   its heading, and a progress row.
+//! - [`feedback`]: loaders that turn, swell and pulse while work is under
+//!   way, skeletons for content on its way, an empty state and badges.
+//! - [`player`]: [`player::Player`], a waveform with a playhead to seek
+//!   with and the buttons of a clip that can be heard.
+//! - [`gradient`]: [`gradient::Gradient`], color stops along 0 to 1 for
+//!   coloring a picture by a value, and the bar that shows it.
+//! - [`history`]: [`history::History`], undo and redo over whole states.
 //! - [`toolbar`]: a slim one-row bar at the top or bottom of the window
 //!   for modes, tools and view controls.
 //! - [`viewport`]: [`viewport::Viewport`], the scene's place in the
@@ -55,7 +62,8 @@
 //! - [`focus`]: keyboard reach for pressable elements: Tab stops, the
 //!   focus ring, and a disabled state ([`focus::Pressable`]).
 //! - [`motion`]: state changes that ease instead of jumping
-//!   ([`motion::eased`]).
+//!   ([`motion::eased`]), content that fades in when it is swapped
+//!   ([`motion::switched`]) and rows that slide open ([`motion::Reveal`]).
 //! - [`color_picker`]: a color swatch with a picker in the same style.
 //! - [`units`]: [`units::Unit`], what a field's number means: it writes
 //!   the value with its unit and reads typed units back ("12 cm" in a
@@ -96,13 +104,17 @@ pub mod app_layout;
 pub mod bind;
 pub mod color_picker;
 pub mod controls;
+pub mod feedback;
 pub mod frost;
 pub mod glass;
+pub mod gradient;
 pub mod help;
 pub mod hide;
+pub mod history;
 pub mod icons;
 pub mod layout;
 pub mod panels;
+pub mod player;
 pub mod plot;
 pub mod pointer;
 pub mod prelude;

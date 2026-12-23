@@ -27,12 +27,12 @@
 use std::rc::Rc;
 
 use gpui_kit::component::checkbox::Checkbox;
-use gpui_kit::component::collapsible::Collapsible;
 use gpui_kit::component::progress::Progress;
 use gpui_kit::component::{Icon, IconName, Sizable};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
+use crate::motion::{self, child_id, Reveal};
 use crate::theme::{self, accent, pal, pt};
 
 /// Test selector of a [`Collapsing`] group's heading.
@@ -180,14 +180,17 @@ impl RenderOnce for Collapsing {
                     on_toggle(next, window, cx);
                 }
             });
-        Collapsible::new().open(open).w_full().child(head).content(
-            div()
-                .debug_selector(|| COLLAPSING_BODY.into())
-                .flex()
-                .flex_col()
-                .w_full()
-                .pb(px(6.0))
-                .children(self.children),
+        // the rows slide open and shut under the heading
+        div().w_full().child(head).child(
+            Reveal::new(child_id(&self.id, "rows"), open).child(
+                div()
+                    .debug_selector(|| COLLAPSING_BODY.into())
+                    .flex()
+                    .flex_col()
+                    .w_full()
+                    .pb(px(6.0))
+                    .children(self.children),
+            ),
         )
     }
 }
@@ -258,8 +261,10 @@ impl ProgressRow {
 }
 
 impl RenderOnce for ProgressRow {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let p = pal(cx);
+        // the bar glides to a new value; the percentage says the real one
+        let shown = motion::eased(child_id(&self.id, "value"), self.fraction, window, cx);
         let text = match (self.text, self.busy) {
             (Some(text), _) => Some(text),
             (None, true) => None,
@@ -282,7 +287,7 @@ impl RenderOnce for ProgressRow {
             .child(
                 div().flex_1().min_w(px(24.0)).child(
                     Progress::new(self.id)
-                        .value(self.fraction * 100.0)
+                        .value(shown * 100.0)
                         .loading(self.busy)
                         .color(self.color.unwrap_or_else(|| accent(cx)))
                         .small(),

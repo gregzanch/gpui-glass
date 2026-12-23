@@ -8,10 +8,12 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::time::Duration;
 
 use gpui_glass::controls::{
     checkbox_row, progress_row, Collapsing, COLLAPSING_BODY, COLLAPSING_HEAD,
 };
+use gpui_glass::motion;
 use gpui_glass::table::{Cell, Column, Table, TABLE, TABLE_HEAD};
 use gpui_glass::tree::{Tree, TreeItem, ROW_HEIGHT, TREE};
 use gpui_kit::*;
@@ -429,10 +431,21 @@ fn a_click_on_the_checkbox_or_its_label_changes_it(cx: &mut TestAppContext) {
 fn a_click_on_the_heading_folds_the_group_away_and_back(cx: &mut TestAppContext) {
     let (cx, _, folds) = panel(cx);
     assert!(cx.debug_bounds(COLLAPSING_BODY).is_some(), "starts open");
+    let open_height = bounds(cx, COLLAPSING_BODY).size.height;
+    // the rows slide shut over the fold time, and are gone after it
+    let wait = |cx: &mut VisualTestContext, part: f32| {
+        cx.executor()
+            .advance_clock(Duration::from_secs_f32(motion::FOLD_S * part));
+        redraw(cx);
+    };
     let head = bounds(cx, COLLAPSING_HEAD).center();
     click(cx, head);
+    wait(cx, 0.5);
+    assert!(cx.debug_bounds(COLLAPSING_BODY).is_some(), "on its way");
+    wait(cx, 0.6);
     assert!(cx.debug_bounds(COLLAPSING_BODY).is_none());
     click(cx, head);
-    assert!(cx.debug_bounds(COLLAPSING_BODY).is_some());
+    wait(cx, 1.1);
+    assert_eq!(bounds(cx, COLLAPSING_BODY).size.height, open_height);
     assert_eq!(folds.borrow().as_slice(), [false, true]);
 }

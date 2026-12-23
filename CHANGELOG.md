@@ -22,7 +22,13 @@ A change that an app can notice gets a line under Unreleased in the pull request
 - `focus` and `motion`: every button is a Tab stop that Enter and Space press, a `Segmented` moves with the arrow keys, an open value nudges with Up and Down, and a ring shows the keyboard focus. `.disabled(true)` on `SliderRow`, `NumberField`, `Segmented` and any `Pressable`. `motion::eased` eases a number to its target.
 - `prelude`: `use gpui_glass::prelude::*;` is the one import an app's files need. It brings in gpui and the names an app uses most.
 - `VERSION`: the crate's version, for an app to show or log.
-- Examples: `simulation`, `plots` and `data`.
+- `feedback`: loaders for work with no progress to report (`spinner`, `dots`, `bars`, `pulse`), `skeleton` and `skeleton_lines` for content on its way, `empty_state`, `badge`, `live_badge` and `loading_row`.
+- `player`: `Player`, a clip's waveform with a playhead to seek with, play and pause, stop and the time. `Peaks` is the waveform's outline and `PlayClock` a playhead on the wall clock. The app plays the sound.
+- `gradient`: `Gradient`, color stops along 0 to 1 with six presets, a color table and a saved line, and `gradient_bar`.
+- `history`: `History<S>`, undo and redo over whole states, where quick changes of one name are one entry.
+- `motion`: `eased_over` (a change with its own duration), `switched` (content that is swapped), `phase` (a repeating cycle), `Reveal` (content that opens by height), `ease_in_out`, `lerp` and `child_id`.
+- `widgets::primary_button`: the accent-filled button for a panel's main action.
+- Examples: `simulation`, `plots`, `data` and `feedback`.
 
 ### Changed
 
@@ -32,6 +38,10 @@ A change that an app can notice gets a line under Unreleased in the pull request
 - **Breaking:** the theme lives in one gpui global, `theme::Tokens`. The readers (`pal`, `accent`, `pt`, `tokens`) and the helpers that draw with theme colors take `cx` as their last argument, as in `pal(cx)` and `widgets::eyebrow("Scene", cx)`. `theme::update` is the one way to change it.
 - **Breaking:** `InterfaceSettings` is no longer a global of its own. Read it with `settings::get`, change it with `settings::change` and observe it with `settings::observe`.
 - The chosen segment, the toolbar's tool in use and a slider's halo fade between states instead of switching at once.
+- A panel folds to its header and back when minimized or restored, instead of jumping. Its body stays drawn for the 0.22 s the fold takes.
+- A panel's chosen tab fades across, and the body of a newly chosen tab fades in.
+- A `Collapsing` group's rows slide open and shut. They stay drawn (and `COLLAPSING_BODY` stays findable) until the slide ends.
+- A `progress_row`'s bar glides to a new value.
 - A unit typed into a field with a `Unit` is converted, so "12 cm" in a millimeter field is 120. Fields without a `Unit` read text as before.
 
 ### Fixed

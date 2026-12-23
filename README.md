@@ -13,14 +13,18 @@ It started as the `ui` module of beluga's app (`crates/fdtd-ui`), which now uses
 | `layout` | `PanelLayout<P>`: where the panels sit and the gestures that change it: move, merge into tabs, split, tear a tab out, resize, pin in place, pin a pane to something. Saved to and read from one line of text. You describe your panes with the `Pane` trait. |
 | `panels` | `Panels`: draws a `PanelLayout`'s panels and connects every gesture on them to it, in one call. You say what each pane holds; a pane can add a caption, header buttons and a close button (`PaneContent`). The steps it takes (`arrange`, `Drawn`, `drags`) are there for an app that needs to do them itself. |
 | `frost` | The frosted backdrop. gpui cannot blur what is under an element, so the view behind the panels offers its picture each frame (`frost::offer`) and the panels paint a blurred copy, made on a worker thread. |
-| `widgets` | The rows panels are built from: `SliderRow` (drag, click to type a value or an `=expression`, linear or log), `NumberField` (scrubs), `switch_row`, `Segmented`, `text_row`, `text_area_row`, `dropdown`, `choice_row`, `icon_button`, `chip_button`, captions and notes. |
+| `widgets` | The rows panels are built from: `SliderRow` (drag, click to type a value or an `=expression`, linear or log), `NumberField` (scrubs), `switch_row`, `Segmented`, `text_row`, `text_area_row`, `dropdown`, `choice_row`, `icon_button`, `chip_button`, `primary_button` (the accent-filled one), captions and notes. |
 | `bind` | `Bind`: the handler a row wants, from the one line that stores its value: `cx.bind(\|view, on\| view.enabled = on)`, `cx.bind_value(..)` for sliders and number chips, `cx.press(..)` for buttons. |
 | `app` | `GlassApp`: start the app and open its window in one call. `root(cx)`: the root element of that window. |
 | `app_layout` | `Layout`: the window tiled the way the app says, as rows and columns of glass `Section`s, nested as needed, each a fixed size or a share of what is left, with dividers the user drags. `LayoutSizes` keeps the dragged sizes as one line of text to save. |
 | `plot` | `Plot`: engineering data over numeric axes, linear or log. The user zooms with the wheel (over an axis, that axis alone; Shift pans it), drags to pan, double clicks to fit, and right clicks to restyle a trace, switch an axis to log, change the plot's text and ticks, or add a callout or a marker line. What they did is a `PlotState`, saved as one line of text. `Waveform`: a long recording, one lane a channel, drawn from the smallest to the largest sample under every pixel so that no peak is lost. |
 | `table` | `Table`: columns and one closure that gives the cell at a row and column. Only rows in view are drawn. A click on a header sorts (numbers as numbers), header edges drag, rows select by click or arrow keys. Over gpui-component's `DataTable`. |
 | `tree` | `Tree`: `TreeItem`s with an id, a label and children, handed over on every draw; what is open and what is selected is kept by id. Over gpui-kit's `TreeState`. |
-| `controls` | `checkbox_row`, `Collapsing` (a heading that folds its rows away) and `progress_row`. |
+| `controls` | `checkbox_row`, `Collapsing` (a heading whose rows slide away under it) and `progress_row` (its bar glides to a new value). |
+| `feedback` | Loaders for work with no progress to report: `spinner`, `dots`, `bars` and `pulse`. `skeleton` and `skeleton_lines` for content on its way, `empty_state` for a list with nothing in it, `badge` and `live_badge` for a status in a word, `loading_row`. |
+| `player` | `Player`: a clip's waveform as bars with a playhead (bright where it has played, faint where it has not; press or drag to seek), play and pause, stop, the time and room for the app's buttons. It makes no sound: the app owns the audio and says where the playhead is. `Peaks` is the waveform's outline and `PlayClock` a playhead on the wall clock. |
+| `gradient` | `Gradient`: color stops along 0 to 1 for coloring a picture by a value, with six presets, the edits an editor makes, a color table and one line of text to save. `gradient_bar` draws it. |
+| `history` | `History<S>`: undo, redo and a jump to any change, over whole states. Quick changes of one name are one entry, so a dragged slider is one undo. |
 | `toolbar` | `Toolbar`: a slim one-row frosted bar that floats at the top or bottom of the window, for the app's modes, tools (`ToolButton`, with a tooltip and shortcut) and view controls. |
 | `viewport` | `Viewport`: the scene's place in the window. It is given a `Camera` (orbit, pan, zoom about the pointer, fit to a box), turns drags, the wheel and a pinch into the camera it reports, and hands the scene a painter for lines, grids and axes. `Camera::clip_matrix` is the same view for a scene drawn on the GPU. |
 | `run` | `RunLoop`: play, pause and step a simulation at a number of steps a second of its own, whatever the display's rate; `drive` connects one to a view and `transport` is its toolbar buttons. `Clock` is the arithmetic alone, and `Pacer` runs `rest`'s timer for you. |
@@ -29,7 +33,7 @@ It started as the `ui` module of beluga's app (`crates/fdtd-ui`), which now uses
 | `units` | `Unit`: what a field's number means. It writes the value with its unit ("12.5 mm") and reads typed units back with SI prefixes, so "12 cm" in a millimeter field is 120 and "12 kg" is refused. |
 | `help` | `Help` and `.help(..)`: a tooltip that explains a property and, once `set_docs_base` is called, ends in a `?` button that opens the property's page of your user guide. |
 | `focus` | `Pressable`: `.key_stop(cx)` makes any pressable element a Tab stop that Enter and Space press, with a focus ring; `.disabled(true)` switches it off. Every button of the crate is a key stop already. |
-| `motion` | `eased(id, target, ..)`: a number that eases to its target over `theme::EASE_S` (0.15 s), for state changes that fade or slide instead of jumping; `mix` blends two colors by it. |
+| `motion` | `eased(id, target, ..)`: a number that eases to its target over `theme::EASE_S` (0.15 s), for state changes that fade or slide instead of jumping; `mix` blends two colors by it. `eased_over` takes its own time, `switched` restarts when a key changes (content that is swapped), `Reveal` opens and closes content by height, and `phase` runs round and round (what turns a spinner). |
 | `icons` | `Glyph` (39 stroke icons), `stroke_icons!` to declare your own set, and `Assets`, the asset source that serves them. |
 | `hide`, `rest`, `pointer` | Hold-to-hide for the interface, resting a window that shows a still picture, and hiding the pointer while a number is scrubbed (macOS). |
 
@@ -404,6 +408,59 @@ Tree::new("parts", vec![TreeItem::new("rig", "Rig").child(TreeItem::new("rig/arm
 
 Rows are always counted in the app's order, whatever the table is sorted by.
 
+### Player, loaders and feedback
+
+`Player` draws a clip and reports what the user asked for; the sound is the app's. Build the outline once, then say where the playhead is on every draw. While `playing(true)` the player keeps the window drawing, so the playhead moves without a timer of yours.
+
+```rust
+use gpui_glass::player::{Peaks, Player};
+
+// once, when the clip is loaded: `samples` is one channel of f32
+let peaks = Rc::new(Peaks::of(&samples));
+
+// in render: `audio` is your backend (rodio, cpal, ..)
+Player::new("clip", &peaks, duration_s)
+    .position(audio.position_s())
+    .playing(audio.is_playing())
+    .on_toggle(cx.press(|view| view.audio.toggle()))
+    .on_seek(cx.bind(|view, seconds| view.audio.seek(seconds)))
+    .on_stop(cx.press(|view| view.audio.stop()))
+    // your own buttons sit at the right end of the row
+    .action(widgets::icon_button("save", Glyph::Camera, 28.0, ButtonLook::Chip, save, cx));
+```
+
+In a list of clips of which one plays at a time, give the others `.loaded(false)`: they show no playhead. `PlayClock` is a playhead that runs on the wall clock, for a backend that plays but does not say where it is.
+
+Loaders say that work is under way when there is no progress to report. Each moves for as long as it is drawn, so draw one only while the work runs:
+
+```rust
+use gpui_glass::feedback::{self, Tone};
+
+feedback::spinner("solve").size(14.0);              // also dots, bars and pulse
+feedback::loading_row("files", "Reading the files", cx);
+feedback::skeleton_lines("summary", 3);             // the shape of text to come
+feedback::skeleton("thumb").round(32.0);
+feedback::empty_state("No runs yet").detail("Press Run to make one.").icon(Glyph::Play);
+feedback::badge("Failed", Tone::Danger, cx);
+feedback::live_badge("rec", "Recording", Tone::Good, cx);
+```
+
+`Gradient` colors a value and `History` steps back through changes; both are plain data with no window in them:
+
+```rust
+use gpui_glass::gradient::{gradient_bar, Gradient, GradientPreset};
+use gpui_glass::history::History;
+
+let gradient = Gradient::preset(GradientPreset::Viridis);
+let table = gradient.table(256);         // one color per byte of a picture
+let key = gradient_bar(&gradient);       // the bar beside the picture
+let saved = gradient.to_pref();          // one line of text
+
+// after anything that may have changed the state, hand it over
+history.record(self.state.clone(), |_| "Gain".into(), Instant::now());
+if let Some(state) = history.undo() { self.state = state.clone(); }
+```
+
 ## Examples
 
 | Example | What it shows |
@@ -420,6 +477,7 @@ Rows are always counted in the app's order, whatever the table is sorted by.
 | `simulation` | A wave on a membrane in a `Viewport`, run by `run::drive`: Play, Pause and Step, a speed switch, view tools and Fit. |
 | `plots` | A filter's response on a log axis with marker lines at its -3 dB points and a callout, kept in a saved `PlotState` (`GLASS_PLOT`), and a 1.44 million sample recording as a `Waveform`. |
 | `data` | A sortable `Table` of a few hundred rows, a `Tree`, and an inspector of `Collapsing` groups with checkbox and progress rows. |
+| `feedback` | Two clips in `Player`s (one plays at a time, on a `PlayClock`), every loader, skeletons, badges and an empty state around a make-believe run, gradient presets with their bar, and a `History` to step through. Its panels show the motion: minimize one, switch tabs, fold a group. |
 | `frost` | Frosted glass following a moving picture, and hold-to-hide (`\` and Shift+`\`). |
 | `workspace` | The pieces together: movable panels, a toolbar docked at the bottom (`set_dock`), panes shown and hidden from the bar, and the interface settings. |
 
@@ -458,7 +516,30 @@ chip_button("apply", "Apply", apply, cx).disabled(!dirty);
 div().id("own").on_click(on_click).key_stop(cx);
 ```
 
-State changes ease over `theme::EASE_S`: the chosen fill of a `Segmented` and of the toolbar's tool in use fade across, and a slider's halo grows under the pointer. `motion::eased` gives an app the same for its own states, and everything lands at once when gpui is told to reduce motion (`App::set_reduce_motion`).
+State changes ease instead of jumping:
+
+| What changes | How it moves |
+| --- | --- |
+| The chosen segment of a `Segmented`, the toolbar's tool in use, the chosen tab of a panel | The fill fades across over `theme::EASE_S`. |
+| A slider's halo | Grows under the pointer. |
+| A panel minimized or restored | Folds to its header and back over `motion::FOLD_S` (0.22 s); its corners and padding go with it and the body fades. Panels laid out under it follow. |
+| A panel's tab | The new body fades in and settles into place over `motion::SWITCH_S` (0.2 s). |
+| A `Collapsing` group | Its rows slide open and shut, and what is under them moves with them. |
+| A `progress_row` | The bar glides to its new value; the percentage shows the real one at once. |
+
+An app gets the same for its own states from `motion`: `eased` for a number (a fill, a width), `switched` for content that is swapped, `Reveal` for rows that fold away. Everything lands at once, and the loaders stand still, when gpui is told to reduce motion (`App::set_reduce_motion`).
+
+```rust
+use gpui_glass::motion::{self, Reveal};
+
+// 0 while closed, 1 while open, and the values between on the way
+let t = motion::eased("drawer", if open { 1.0 } else { 0.0 }, window, cx);
+div().w(px(240.0 * t));
+// the page fades in each time `tab` changes
+div().opacity(motion::switched("page", tab, window, cx)).child(page);
+// rows that slide open under a heading of your own
+Reveal::new("advanced", open).child(rows);
+```
 
 ## What stays with your app
 
@@ -467,7 +548,8 @@ State changes ease over `theme::EASE_S`: the chosen fill of a `Segmented` and of
 - **The picture behind the panels.** Offer it to `frost::offer` from the view that draws it.
 - **Your user guide's address** (`help::set_docs_base`). Without one, help tooltips show their text and no `?` button.
 - **Expressions.** `SliderRow::expression` and `NumberField` take a parser callback; the crate has no expression language of its own.
-- **Saving.** `PanelLayout::to_pref`, `LayoutSizes::to_pref`, `InterfaceSettings::to_pref` and `PlotState::to_pref` each give you one line of text to store; where it is stored is yours.
+- **Saving.** `PanelLayout::to_pref`, `LayoutSizes::to_pref`, `InterfaceSettings::to_pref`, `PlotState::to_pref` and `Gradient::to_pref` each give you one line of text to store; where it is stored is yours.
+- **Sound.** `Player` shows a clip and asks for play, pause and seek; decoding and playing it is yours.
 - **Shortcuts for tools.** The toolbar shows them; your root view decides when a bare key picks a tool.
 
 ## Versions

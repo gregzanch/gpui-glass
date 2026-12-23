@@ -20,6 +20,7 @@ use gpui_kit::*;
 
 use std::fmt::Debug;
 
+use super::motion::{self, child_id};
 use super::theme::{self, pal, pt};
 
 pub use super::layout::{
@@ -53,6 +54,40 @@ const FADE: f32 = 28.0;
 const GRIP: f32 = 8.0;
 /// Size of the bottom corner grips.
 const CORNER_GRIP: f32 = 16.0;
+/// Corner radius and padding of a minimized panel.
+const MINIMIZED_RADIUS: f32 = 20.0;
+const MINIMIZED_PAD: f32 = 12.0;
+/// A minimized panel's height before one has been measured: its one-line
+/// header, the padding and the border.
+const MINIMIZED_HEIGHT: f32 = 54.0;
+/// How far above its place a body starts when its tab is chosen. Above,
+/// not below: a body that started lower would reach past the panel's
+/// bottom for a moment, and the panel would offer to scroll.
+const ENTER_DROP: f32 = 6.0;
+
+/// What a panel keeps between frames to fold and unfold smoothly: its
+/// outer height as last drawn open and minimized, and whether the last
+/// frame was part of the move.
+#[derive(Clone, Copy, Default)]
+struct Fold {
+    open_h: f32,
+    minimized_h: f32,
+    moving: bool,
+}
+
+impl Fold {
+    /// The panel's height `t` of the way from minimized (0) to open (1).
+    /// `None` until the open height is known: the panel then takes its
+    /// own height.
+    fn height_at(self, t: f32) -> Option<f32> {
+        let minimized = if self.minimized_h > 0.0 {
+            self.minimized_h
+        } else {
+            MINIMIZED_HEIGHT
+        };
+        (self.open_h > 0.0).then(|| motion::lerp(minimized, self.open_h.max(minimized), t))
+    }
+}
 
 /// The glass container: fill, 1 px edge, soft shadow, rounded corners.
 pub fn glass(radius: f32, cx: &App) -> Div {
@@ -457,7 +492,7 @@ impl<P: TabId> GlassPanel<P> {
         tab_strip_width(&labels, scale) + buttons * 30.0 + 8.0 <= self.width
     }
 
-    fn tab_strip(&self, cx: &App) -> Option<Div> {
+    fn tab_strip(&self, window: &mut Window, cx: &mut App) -> Option<Div> {
         if self.tabs.len() < 2 {
             return None;
         }
@@ -467,6 +502,7 @@ impl<P: TabId> GlassPanel<P> {
             self.active,
             self.on_tab.clone(),
             self.on_tab_press.clone(),
+            window,
             cx,
         ))
     }
@@ -484,14 +520,16 @@ fn tab_strip_width(labels: &[&str], scale: f32) -> f32 {
 
 /// One row of tabs, never wrapped: past the row's width each tab gives up
 /// room and truncates its label (the chosen one least), with the whole
-/// label as its tooltip.
+/// label as its tooltip. The chosen tab's fill fades across when the
+/// choice changes.
 fn tab_strip<P: TabId>(
     owner: &str,
     tabs: &[(P, SharedString)],
     active: Option<P>,
     on_tab: Option<TabHandler<P>>,
     on_press: Option<TabPressHandler<P>>,
-    cx: &App,
+    window: &mut Window,
+    cx: &mut App,
 ) -> Div {
     let p = pal(cx);
     let mut strip = div()
@@ -509,6 +547,9 @@ fn tab_strip<P: TabId>(
         let pane = *pane;
         let name = format!("{owner}-tab-{pane:?}");
         let tip = label.clone();
+        // 1 while chosen, 0 otherwise, eased
+        let chosen =
+            motion::eased_flag(SharedString::from(format!("{name}-chosen")), on, window, cx);
         let mut tab = div()
             .id(SharedString::from(format!("tab-{pane:?}")))
             .debug_selector(move || name)
@@ -519,8 +560,9 @@ fn tab_strip<P: TabId>(
             .text_size(pt(theme::TEXT_SMALL, cx))
             .font_weight(FontWeight::MEDIUM)
             .cursor_pointer()
-            .when(on, |d| d.bg(p.segment_on).text_color(p.ink))
-            .when(!on, |d| d.text_color(p.ink_2).hover(|s| s.bg(p.chip_hover)))
+            .bg(theme::fade(p.segment_on, chosen))
+            .text_color(motion::mix(p.ink_2, p.ink, chosen))
+            .when(!on, |d| d.hover(|s| s.bg(p.chip_hover)))
             .child(div().truncate().child(label.clone()))
             .tooltip(move |window, cx| {
                 gpui_kit::component::tooltip::Tooltip::new(tip.clone()).build(window, cx)
@@ -573,7 +615,7 @@ pub struct LowerSection<P: TabId> {
 }
 
 impl<P: TabId> LowerSection<P> {
-    fn header(&mut self, owner: &str, cx: &App) -> Div {
+    fn header(&mut self, owner: &str, window: &mut Window, cx: &mut App) -> Div {
         let p = pal(cx);
         let mut buttons = div().flex().items_center().gap(px(4.0)).flex_none();
         if let Some(actions) = self.actions.take() {
@@ -605,6 +647,7 @@ impl<P: TabId> LowerSection<P> {
                 Some(self.active),
                 Some(self.on_tab.clone()),
                 Some(self.on_press.clone()),
+                window,
                 cx,
             )
         } else {
@@ -641,13 +684,16 @@ impl<P: TabId> LowerSection<P> {
 /// fades at its top and bottom edges show there is more past them.
 /// `content_h` and `viewport_h` receive the content's and the viewport's
 /// heights during layout. With `fill`, the content is at least as tall as
-/// the viewport, so plots can grow into it.
+/// the viewport, so plots can grow into it. `enter` is how far the content
+/// has come in since its tab was chosen (1 at rest): it fades in and
+/// settles into place.
 #[allow(clippy::too_many_arguments)]
 fn scroll_body(
     key: &ElementId,
     part: &str,
     content: AnyElement,
     fill: bool,
+    enter: f32,
     content_h: Rc<Cell<f32>>,
     viewport_h: Rc<Cell<f32>>,
     window: &mut Window,
@@ -715,6 +761,9 @@ fn scroll_body(
                     div()
                         .relative()
                         .px(px(BLEED))
+                        .when(enter < 1.0, |d| {
+                            d.opacity(enter).top(px(-ENTER_DROP * (1.0 - enter)))
+                        })
                         .when(fill, |d| d.min_h_full().flex().flex_col())
                         .child(content)
                         .child(measure(content_h)),
@@ -871,51 +920,96 @@ fn chrome_button(id: ElementId, icon: IconName, f: Handler, cx: &App) -> Statefu
 impl<P: TabId> RenderOnce for GlassPanel<P> {
     fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let backdrop = super::frost::backdrop(cx);
-        let tabs = self.tab_strip(cx).filter(|_| !self.minimized);
-        let header = self.header(tabs, cx);
         let minimized = self.minimized;
+        let key = self.id.clone();
+        // 1 while open, 0 while minimized, and the way between: the panel
+        // folds to its header and back instead of jumping
+        let open = motion::eased_over(
+            child_id(&key, "open"),
+            if minimized { 0.0 } else { 1.0 },
+            motion::FOLD_S,
+            window,
+            cx,
+        );
+        // on the way to where `minimized` says: the frame a change begins
+        // still draws the old value, and is already part of the move
+        let moving = if minimized { open > 0.0 } else { open < 1.0 };
+        // the body stays while the panel folds, and goes when it has
+        let folded = minimized && !moving;
+        let fold = window
+            .use_keyed_state(child_id(&key, "fold"), cx, |_, _| {
+                Rc::new(Cell::new(Fold::default()))
+            })
+            .read(cx)
+            .clone();
+        let was_moving = fold.get().moving;
+        fold.set(Fold {
+            moving,
+            ..fold.get()
+        });
+        // one more frame after the move, so what is laid out from this
+        // panel's bounds (the panels under it) sees where it came to rest
+        if was_moving && !moving {
+            window.request_animation_frame();
+        }
+        let moving_h = moving.then(|| fold.get().height_at(open)).flatten();
+        // the chosen tab's body comes in; the first frame is at rest
+        let enter = motion::switched(
+            child_id(&key, "tab"),
+            format!("{:?}", self.active),
+            window,
+            cx,
+        );
+        let tabs = self.tab_strip(window, cx).filter(|_| !minimized);
+        let header = self.header(tabs, cx);
         let body = self.body.take();
-        let lower = self.lower.take().filter(|_| !minimized);
+        let lower = self.lower.take().filter(|_| !folded);
         let on_bounds = self.on_bounds.clone();
         let on_resize = self.on_resize.clone().filter(|_| !minimized);
         let on_reset = self.on_reset.clone();
         let drop_hint = self.drop_hint;
         let fixed = self
             .height
-            .filter(|_| !minimized)
+            .filter(|_| !folded)
             .map(|h| self.max_height.map_or(h, |cap| h.min(cap)));
         // body content and body viewport heights, measured during layout,
         // so the panel can report how much its height cap hides
         let content_h = Rc::new(Cell::new(0.0f32));
         let viewport_h = Rc::new(Cell::new(0.0f32));
-        let radius = if minimized { 20.0 } else { theme::R_PANEL };
-        let key = self.id.clone();
-        let body = (!minimized).then_some(body).flatten().map(|b| match lower {
-            None => scroll_body(
-                &key,
-                "body",
-                b,
-                fixed.is_some(),
-                content_h.clone(),
-                viewport_h.clone(),
-                window,
-                cx,
-            ),
-            Some(lower) => split_body(
-                &key,
-                b,
-                lower,
-                content_h.clone(),
-                viewport_h.clone(),
-                window,
-                cx,
-            ),
+        let radius = motion::lerp(MINIMIZED_RADIUS, theme::R_PANEL, open);
+        let pad = motion::lerp(MINIMIZED_PAD, theme::PANEL_PAD, open);
+        let body = (!folded).then_some(body).flatten().map(|b| {
+            let body = match lower {
+                None => scroll_body(
+                    &key,
+                    "body",
+                    b,
+                    fixed.is_some(),
+                    enter,
+                    content_h.clone(),
+                    viewport_h.clone(),
+                    window,
+                    cx,
+                ),
+                Some(lower) => split_body(
+                    &key,
+                    b,
+                    lower,
+                    enter,
+                    content_h.clone(),
+                    viewport_h.clone(),
+                    window,
+                    cx,
+                ),
+            };
+            // the body fades with the fold
+            body.when(moving, |d| d.opacity(open))
         });
         glass(radius, cx)
             .id(self.id.clone())
             .occlude()
             .w(px(self.width + 2.0 * theme::PANEL_PAD))
-            .p(px(if minimized { 12.0 } else { theme::PANEL_PAD }))
+            .p(px(pad))
             .flex()
             .flex_col()
             .gap(px(12.0))
@@ -925,11 +1019,34 @@ impl<P: TabId> RenderOnce for GlassPanel<P> {
             .relative()
             .when_some(backdrop, |d, b| d.child(frosted(b, radius)))
             .child(header)
-            .when_some(self.max_height.filter(|_| !minimized), |d, h| {
-                d.max_h(px(h))
-            })
-            .when_some(fixed, |d, h| d.h(px(h)))
+            .when_some(self.max_height.filter(|_| !folded), |d, h| d.max_h(px(h)))
+            .when_some(fixed.filter(|_| moving_h.is_none()), |d, h| d.h(px(h)))
+            // on the way the panel is as tall as the move says, and the
+            // body gives up the room
+            .when_some(moving_h, |d, h| d.h(px(h)).overflow_hidden())
             .children(body)
+            .child(
+                canvas(
+                    move |bounds, _, _| {
+                        if moving {
+                            return;
+                        }
+                        // the canvas fills the padding box; the panel's
+                        // height includes its 1 px border
+                        let h = f32::from(bounds.size.height) + 2.0;
+                        let mut kept = fold.get();
+                        if minimized {
+                            kept.minimized_h = h;
+                        } else {
+                            kept.open_h = h;
+                        }
+                        fold.set(kept);
+                    },
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .inset_0(),
+            )
             .when_some(on_bounds, |d, f| {
                 d.child(
                     canvas(
@@ -970,6 +1087,7 @@ fn split_body<P: TabId>(
     key: &ElementId,
     upper: AnyElement,
     mut lower: LowerSection<P>,
+    enter: f32,
     content_h: Rc<Cell<f32>>,
     viewport_h: Rc<Cell<f32>>,
     window: &mut Window,
@@ -977,18 +1095,27 @@ fn split_body<P: TabId>(
 ) -> Div {
     let owner = format!("{key:?}");
     let fraction = lower.fraction.clamp(0.05, 0.95);
-    let header = lower.header(&owner, cx);
+    let lower_enter = motion::switched(
+        child_id(key, "lower-tab"),
+        format!("{:?}", lower.active),
+        window,
+        cx,
+    );
+    let header = lower.header(&owner, window, cx);
     let lower_body = scroll_body(
         key,
         "lower",
         std::mem::replace(&mut lower.body, div().into_any_element()),
         true,
+        lower_enter,
         Rc::new(Cell::new(0.0)),
         Rc::new(Cell::new(0.0)),
         window,
         cx,
     );
-    let mut top = scroll_body(key, "body", upper, true, content_h, viewport_h, window, cx);
+    let mut top = scroll_body(
+        key, "body", upper, true, enter, content_h, viewport_h, window, cx,
+    );
     top.style().flex_grow = Some(fraction);
     top.style().flex_basis = Some(px(0.0).into());
     let mut bottom = div()
