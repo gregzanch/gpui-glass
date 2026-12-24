@@ -1,4 +1,4 @@
-# Checks every pull request and every push to main: formatting, lint,
+# Checks every pull request and every push to staging or main: formatting, lint,
 # the tests (the ones that drive gpui's headless windows too), the
 # examples and the docs on Linux, and the tests again on macOS, where the
 # build with gpui-kit's driver is checked too.
@@ -9,7 +9,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, staging]
   pull_request:
 
 # a newer push to the same branch or pull request replaces the run in flight

@@ -820,7 +820,7 @@ cargo test -p gpui-glass --features test-support   # also the widgets, the menu 
 
 ## Checks
 
-CI (`.github/workflows/ci.yml`) runs these on Linux for every pull request and every push to main, and the tests again on macOS:
+CI (`.github/workflows/ci.yml`) runs these on Linux for every pull request and every push to staging or main, and the tests again on macOS:
 
 ```bash
 cargo fmt --check

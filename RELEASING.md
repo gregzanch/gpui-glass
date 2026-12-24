@@ -2,6 +2,10 @@
 
 The version lives in one place, the `version` line of `Cargo.toml`. A release is that line changing on `main`: the Release workflow then tags the commit `vX.Y.Z` and makes the GitHub release, with the version's part of `CHANGELOG.md` as its notes, and publishes the crate to crates.io from that tag. Nobody pushes a tag or runs `cargo publish` by hand, except for the very first version (below).
 
+## Branches
+
+Work lands on `staging`, by a pull request, without waiting for CI. CI runs on every push to `staging`, and `staging` goes into `main` only once it has passed there, macOS included.
+
 ## While you work
 
 - A change that an app can notice gets a line under `## [Unreleased]` in `CHANGELOG.md`, under `Added`, `Changed`, `Deprecated`, `Removed` or `Fixed`, in the pull request that makes it. Say what an app's author sees, in a line or two; `changes.md` keeps the longer notes.
@@ -21,7 +25,7 @@ Before 1.0 Cargo treats 0.2 and 0.3 as incompatible and 0.2.3 and 0.2.4 as compa
 
 ## Cutting a release
 
-1. On an up-to-date `main` (or a branch from it), with everything for the release merged:
+1. On an up-to-date `staging`, with everything for the release merged:
 
    ```bash
    scripts/release.sh notes unreleased   # what the release will say
@@ -32,9 +36,9 @@ Before 1.0 Cargo treats 0.2 and 0.3 as incompatible and 0.2.3 and 0.2.4 as compa
 
 2. Read `git diff`, then commit it as `Release X.Y.Z`.
 
-3. Get that commit onto `main`, by a pull request or a push. The Release workflow does the rest; the release appears under the repository's Releases and the version on crates.io.
+3. Push it to `staging`, and once CI has passed on it, get that same commit onto `main`, by a push that only moves `main` forward (`git push origin origin/staging:main`). The Release workflow does the rest; the release appears under the repository's Releases and the version on crates.io.
 
-A version on crates.io is there for good: it can be yanked, not replaced. The workflow does not wait for CI, so have CI green on what is being released before step 3.
+A version on crates.io is there for good: it can be yanked, not replaced. The workflow does not wait for CI, so CI has to be green on the commit itself before it goes to `main`.
 
 If the workflow fails after the commit is on `main`, fix what it reports and run the failed job again from the Actions page. It does not release or publish a version twice.
 

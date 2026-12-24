@@ -2,6 +2,10 @@
 
 The notes behind each piece of work, newest first. What each release changed for an app is in `CHANGELOG.md`.
 
+- [x] CI on `staging`, which is where work lands before `main`.
+  - `ci.yml` runs on pushes to `staging` as well as `main`. A pull request may be merged into `staging` before its checks finish; `staging` goes into `main` only when CI has passed on it. `RELEASING.md` and the README say so.
+  - Released with 1.0.0.
+
 - [x] A command runner, `command_runner::CommandRunner`: a bar that pops up over the window, suggests commands as the user types and runs the chosen one, with the look of macOS Spotlight.
   - What was there already: gpui-component has `Command`, a palette inside a frame. It filters by a plain piece of the label, in the app's order, with no description line, and leaves the overlay, the focus and the motion to the app. The runner uses gpui-component's text box and its way of writing keystrokes, and has its own list and matching. No new dependency.
   - Matching (`command_runner/matching.rs`, no gpui in it): starts of words, initials, a piece of a word, keywords, and the description from three letters on; one slip in a word of four letters or more is forgiven when nothing matches as typed. The last command that ran gets a small lead.
