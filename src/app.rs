@@ -44,6 +44,7 @@ pub struct GlassApp {
     assets: Assets,
     focus: bool,
     setup: Option<Setup>,
+    menus: Vec<Menu>,
 }
 
 impl GlassApp {
@@ -56,6 +57,7 @@ impl GlassApp {
             assets: Assets::new(),
             focus: true,
             setup: None,
+            menus: Vec::new(),
         }
     }
 
@@ -94,6 +96,20 @@ impl GlassApp {
         self
     }
 
+    /// The app's menus, the first being the app's own (About, Settings,
+    /// Quit). macOS shows them in the system's menu bar; on the other
+    /// platforms a [`MenuBar`](crate::menu_bar::MenuBar) in the root view
+    /// does.
+    ///
+    /// They are set after [`setup`](Self::setup) has run, whatever the
+    /// order of the calls, so a Mac's menus find the key bindings made
+    /// there. To change them later (a check mark), call `cx.set_menus(..)`
+    /// with all of them again.
+    pub fn menus(mut self, menus: impl IntoIterator<Item = Menu>) -> Self {
+        self.menus = menus.into_iter().collect();
+        self
+    }
+
     /// Start the app and open the window on the view `build` makes. This
     /// returns when the app quits, which it does when its last window
     /// closes. If the window cannot be opened, the reason is written to
@@ -109,12 +125,16 @@ impl GlassApp {
             assets,
             focus,
             setup,
+            menus,
         } = self;
         gpui_kit::application().with_assets(assets).run(move |cx| {
             gpui_kit::init(cx);
             crate::init(cx);
             if let Some(setup) = setup {
                 setup(cx);
+            }
+            if !menus.is_empty() {
+                cx.set_menus(menus);
             }
             let points = |[w, h]: [f32; 2]| gpui_kit::size(px(w), px(h));
             let options = WindowOptions {

@@ -6,6 +6,12 @@ A change that an app can notice gets a line under Unreleased in the pull request
 
 ## [Unreleased]
 
+### Added
+
+- `menu_bar`: `MenuBar`, a slim bar of the app's menus along the top of the window, for the platforms whose system has no menu bar. It draws the menus given to `cx.set_menus`, which macOS shows itself, with the shortcut each action is bound to. `menu_bar::height(cx)` is the room it takes, 0 on macOS.
+- `GlassApp::menus` sets the app's menus once its key bindings are made.
+- `Layout::below_menu_bar` leaves the bar's room at the top of the window.
+
 ## [0.2.0] - 2026-12-24
 
 ### Added

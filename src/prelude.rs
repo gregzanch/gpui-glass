@@ -52,11 +52,11 @@
 //!   `gpui-kit` in its `Cargo.toml`, and anything deeper stays under
 //!   `gpui_kit::component`.
 //! - **The builders by name**: [`GlassApp`], [`Layout`], [`Section`],
-//!   [`GlassPanel`], [`PanelLayout`], [`Toolbar`], [`ToolButton`],
-//!   [`SliderRow`], [`NumberField`], [`Segmented`], [`color_swatch`],
-//!   [`Plot`], [`Table`], [`Tree`], [`Panels`], [`Viewport`], [`Camera`],
-//!   [`RunLoop`], [`InterfaceSettingsPanel`], [`Glyph`], [`Help`] and the
-//!   types they take.
+//!   [`GlassPanel`], [`PanelLayout`], [`MenuBar`], [`Toolbar`],
+//!   [`ToolButton`], [`SliderRow`], [`NumberField`], [`Segmented`],
+//!   [`color_swatch`], [`Plot`], [`Table`], [`Tree`], [`Panels`],
+//!   [`Viewport`], [`Camera`], [`RunLoop`], [`InterfaceSettingsPanel`],
+//!   [`Glyph`], [`Help`] and the types they take.
 //! - **The traits that add methods**: [`Bind`] (`cx.bind(..)`,
 //!   `cx.bind_value(..)`, `cx.press(..)`), [`Pressable`]
 //!   (`.key_stop(cx)`, `.disabled(..)`) and [`HelpExt`] (`.help(..)`).
@@ -139,7 +139,8 @@ pub use crate::player::{Peaks, PlayClock, Player};
 pub use crate::run::RunLoop;
 pub use crate::viewport::{Camera, Viewport};
 
-// the toolbar
+// the app's menus, and the toolbar
+pub use crate::menu_bar::MenuBar;
 pub use crate::toolbar::{tool_for_key, ToolButton, Toolbar, ToolbarEdge};
 
 // the look and the settings that change it

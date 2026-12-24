@@ -64,3 +64,8 @@ required-features = ["test-support"]
 [[test]]
 name = "density"
 required-features = ["test-support"]
+
+# the menu bar, driven with a simulated pointer and keyboard the same way
+[[test]]
+name = "menu_bar"
+required-features = ["test-support"]
