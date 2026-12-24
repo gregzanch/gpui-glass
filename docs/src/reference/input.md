@@ -11,6 +11,29 @@ Cmd is the key on macOS. Elsewhere it is Ctrl.
 | Cmd `+`, Cmd `-`, Cmd `0` | Larger, smaller, 100%. After [`settings::init`](../settings.md) |
 | Hold `\`, hold Shift+`\` | Only the scene; the scene and the readouts. In apps that use [hold to hide](../glass.md#hold-to-hide) |
 
+## Menu bar
+
+Where the app [draws its own menus](../menu-bar.md), which is everywhere but on macOS.
+
+| Input | What it does |
+| --- | --- |
+| Press a menu's name | Opens it; the pointer then moves between menus |
+| Click an item, or press, drag to it and let go | Chooses it |
+| F10 | Opens the first menu, unless the app uses the key |
+| Arrow keys, Enter, Escape | Move, choose, close |
+
+## Command runner
+
+In apps that use the [command runner](../command-runner.md).
+
+| Input | What it does |
+| --- | --- |
+| Cmd+Shift+P | Opens and closes it, in apps that bind the usual key |
+| Up, Down, Tab, Shift+Tab, Ctrl+P, Ctrl+N | Move through the suggestions |
+| Page Up, Page Down | Move by a page |
+| Enter, or a click | Runs the command |
+| Escape, or a press beside the bar | Closes it and runs nothing |
+
 ## Numbers
 
 | Input | What it does |

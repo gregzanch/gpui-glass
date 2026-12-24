@@ -31,7 +31,7 @@ The colors you will use most:
 | `blue` | A second data color |
 | `plot_bg`, `graticule`, `tick` | Plots of your own |
 
-Text sizes are `TEXT_CAPTION` (11), `TEXT_SMALL` (12), `TEXT_BODY` (13) and `TEXT_TITLE` (15). Fonts are `FONT` (Geist) and `FONT_MONO` (Geist Mono), both bundled. For sizes of rows and gaps, see [Scale and density](scale-and-density.md).
+Text sizes are `TEXT_CAPTION` (11), `TEXT_SMALL` (12), `TEXT_BODY` (13) and `TEXT_TITLE` (15). Fonts are `FONT` (Geist) and `FONT_MONO` (Geist Mono), both bundled with their bold and italic faces. For sizes of rows and gaps, see [Scale and density](scale-and-density.md).
 
 ## Changing it
 

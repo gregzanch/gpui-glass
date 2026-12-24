@@ -12,13 +12,14 @@ cargo run --example workspace
 
 ## Checks
 
-CI runs these for every pull request, on Linux, and the tests again on macOS:
+CI runs these for every pull request and every push to `staging` or `main`, on Linux, and the tests again on macOS:
 
 ```bash
 cargo fmt --check
 cargo clippy --all-targets --features test-support -- -D warnings
 cargo test --features test-support
 cargo check --all-targets
+cargo clippy --all-targets --no-default-features --features test-support -- -D warnings
 cargo check --all-targets --features driver
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
 ```
@@ -27,6 +28,7 @@ RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
 
 ## Where things go
 
+- Work lands on `staging`. It goes into `main` once CI has passed there.
 - A change an app can notice gets a line under "Unreleased" in `CHANGELOG.md`.
 - A change to how something looks is also made in the [design library](design-library.md).
 - A change to what something does, or a new part, is described in this guide.

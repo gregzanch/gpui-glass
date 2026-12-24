@@ -9,9 +9,10 @@ What the user arranges and sets turns into one line of text each. Your app decid
 | Interface settings | `InterfaceSettings::to_pref` | `from_pref` | In `settings::observe` |
 | Variables | `Variables::to_pref` | `from_pref` | In `variables::observe` |
 | A plot | `PlotState::to_pref` | `from_pref` | When the entity notifies |
+| Recent commands | `CommandRunner::recent` | [`with_recent`](command-runner.md#remember-recent-commands) | On `CommandRunnerEvent::Ran` |
 | A gradient | `Gradient::to_pref` | `from_pref` | When you change it |
 
-`from_pref` returns `None` for a line it cannot use, so a damaged or missing one falls back with `unwrap_or_default()`. A `Gradient` has no default. Use one of the presets.
+`recent` is a list of ids, which you join into a line yourself. `from_pref` returns `None` for a line it cannot use, so a damaged or missing one falls back with `unwrap_or_default()`. A `Gradient` has no default. Use one of the presets.
 
 Values and their kept expressions are your own state. Save both, as described in [Keep the expression](expressions.md#keep-the-expression).
 

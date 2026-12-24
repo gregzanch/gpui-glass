@@ -17,6 +17,9 @@ cargo run --example gallery
 | `widgets` | Every row, with every kind of slider and number field | [Controls](controls.md) |
 | `variables` | The variables list beside fields that use it | [Expressions](expressions.md) |
 | `toolbar` | The toolbar over a small 3D scene | [Toolbar](toolbar.md) |
+| `menu_bar` | A notes window with its menus and their shortcuts | [Menu bar](menu-bar.md) |
+| `commands` | The command runner over a small modeling app | [Command runner](command-runner.md) |
+| `text` | Styled text, code blocks and formulas, with a box to try the markup in | [Styled text](styled-text.md) |
 | `simulation` | A wave on a membrane, with play, pause and step | [Run loop](run-loop.md) |
 | `plots` | A filter's response and a recording of 1.44 million samples | [Plots](plots.md) |
 | `data` | A sortable table, a tree and an inspector | [Tables and trees](tables-and-trees.md) |

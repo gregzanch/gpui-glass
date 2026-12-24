@@ -1,8 +1,5 @@
 # Expressions and variables
 
-> [!NOTE]
-> Named variables, `.formula(..)` and the `expr` module are newer than version 0.2.0. Until the next release, take them from the [repository](getting-started.md#add-it-to-a-project).
-
 Every slider and number field reads an expression typed after `=`:
 
 ```text

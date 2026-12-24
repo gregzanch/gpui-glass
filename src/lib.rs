@@ -205,8 +205,9 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 #[cfg(doctest)]
 mod guide {
     macro_rules! pages {
-        ($($name:ident: $file:literal),+ $(,)?) => {
+        ($($(#[$when:meta])* $name:ident: $file:literal),+ $(,)?) => {
             $(
+                $(#[$when])*
                 #[doc = include_str!(concat!("../docs/src/", $file))]
                 mod $name {}
             )+
@@ -220,11 +221,15 @@ mod guide {
         floating_panels: "floating-panels.md",
         glass: "glass.md",
         toolbar: "toolbar.md",
+        menu_bar: "menu-bar.md",
+        command_runner: "command-runner.md",
         binding: "binding.md",
         numbers: "numbers.md",
         units: "units.md",
         expressions: "expressions.md",
         controls: "controls.md",
+        #[cfg(feature = "math")]
+        styled_text: "styled-text.md",
         keyboard: "keyboard.md",
         plots: "plots.md",
         tables_and_trees: "tables-and-trees.md",

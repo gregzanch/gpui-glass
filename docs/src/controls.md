@@ -197,6 +197,8 @@ For work without a bar, see [Loaders and status](feedback.md).
 | `widgets::warn_note(text, cx)` | The same in the warning color |
 | `widgets::hairline(cx)` | A thin rule between groups |
 
+For bold or italic words, code or math in any of these, pass a [`RichText`](styled-text.md) in place of the string.
+
 ## Help
 
 A `Help` explains a property when the pointer rests on its name:

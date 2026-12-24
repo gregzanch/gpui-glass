@@ -2,10 +2,12 @@
 
 ## Cargo features
 
-None is on by default.
+`code` and `math` are on by default. `default-features = false` turns them off.
 
 | Feature | What it adds |
 | --- | --- |
+| `code` | The colors in a [`CodeBlock`](../styled-text.md#code), for more than 150 languages |
+| `math` | [LaTeX math](../styled-text.md#math), and the KaTeX fonts it is drawn with |
 | `test-support` | gpui's headless test windows, and marks on every control for tests to find |
 | `driver` | gpui-kit's driver in debug builds. Brings `test-support` |
 | `driver-in-release` | The same in release builds. For builds that stay on machines you trust |
@@ -40,5 +42,7 @@ These need the `driver` feature.
 | `GLASS_PLOT=<line>` | `plots` | Starts with this plot state |
 | `GLASS_VARIABLES=<file>` | `variables` | Keeps the list in this file |
 | `GLASS_TOOLBAR=bottom` | `toolbar` | Puts the bar at the bottom |
+| `GLASS_MENU_BAR=1` | `menu_bar` | Draws the bar on a Mac as well |
+| `GLASS_TEXT_LANGUAGE=<name>` | `text` | The language the code block starts with |
 | `GLASS_CHROME=scene` or `status` | `frost` | Starts as if a hide key were held |
 | `GLASS_FEEDBACK_POSE=<name>` | `feedback` | The moment a screenshot shows |

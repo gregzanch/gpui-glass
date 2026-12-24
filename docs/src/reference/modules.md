@@ -7,10 +7,12 @@ Each module's page on docs.rs has every type and method. `prelude` brings in the
 | [`app`](https://docs.rs/gpui-glass/latest/gpui_glass/app/) | `GlassApp`, `root` | [Getting started](../getting-started.md) |
 | [`app_layout`](https://docs.rs/gpui-glass/latest/gpui_glass/app_layout/) | `Layout`, `Section`, `LayoutSizes` | [Tiled layouts](../tiled-layouts.md) |
 | [`bind`](https://docs.rs/gpui-glass/latest/gpui_glass/bind/) | `Bind` | [Binding values](../binding.md) |
+| [`code`](https://docs.rs/gpui-glass/latest/gpui_glass/code/) | `CodeBlock`, `highlight` | [Styled text, code and math](../styled-text.md) |
 | [`color_picker`](https://docs.rs/gpui-glass/latest/gpui_glass/color_picker/) | `color_swatch` | [Switches, choices, text and buttons](../controls.md) |
+| [`command_runner`](https://docs.rs/gpui-glass/latest/gpui_glass/command_runner/) | `CommandRunner`, `Command`, `bind_key` | [Command runner](../command-runner.md) |
 | [`controls`](https://docs.rs/gpui-glass/latest/gpui_glass/controls/) | `checkbox_row`, `Collapsing`, `progress_row` | [Switches, choices, text and buttons](../controls.md) |
 | [`debug`](https://docs.rs/gpui-glass/latest/gpui_glass/debug/) | `record`, `Mark`, `Marked`, the dump and the outlines | [Testing and debug mode](../testing.md) |
-| `expr` | `eval`, `Quantity`, `Dimension` | [Expressions and variables](../expressions.md) |
+| [`expr`](https://docs.rs/gpui-glass/latest/gpui_glass/expr/) | `eval`, `Quantity`, `Dimension` | [Expressions and variables](../expressions.md) |
 | [`feedback`](https://docs.rs/gpui-glass/latest/gpui_glass/feedback/) | Loaders, skeletons, `empty_state`, `badge` | [Loaders and status](../feedback.md) |
 | [`focus`](https://docs.rs/gpui-glass/latest/gpui_glass/focus/) | `Pressable` | [Keyboard and disabled controls](../keyboard.md) |
 | [`frost`](https://docs.rs/gpui-glass/latest/gpui_glass/frost/) | `offer`, `Picture` | [Glass and the scene behind it](../glass.md) |
@@ -21,6 +23,8 @@ Each module's page on docs.rs has every type and method. `prelude` brings in the
 | [`history`](https://docs.rs/gpui-glass/latest/gpui_glass/history/) | `History` | [Undo history](../history.md) |
 | [`icons`](https://docs.rs/gpui-glass/latest/gpui_glass/icons/) | `Glyph`, `Assets`, `IconSet` | [Icons](../icons.md) |
 | [`layout`](https://docs.rs/gpui-glass/latest/gpui_glass/layout/) | `PanelLayout`, `Pane`, `Anchor`, `Insets` | [Floating panels](../floating-panels.md) |
+| [`math`](https://docs.rs/gpui-glass/latest/gpui_glass/math/) | `Math`, `Formula` | [Styled text, code and math](../styled-text.md) |
+| [`menu_bar`](https://docs.rs/gpui-glass/latest/gpui_glass/menu_bar/) | `MenuBar`, `height` | [Menu bar](../menu-bar.md) |
 | [`motion`](https://docs.rs/gpui-glass/latest/gpui_glass/motion/) | `eased`, `switched`, `Reveal`, `Tween` | [Motion](../motion.md) |
 | [`panels`](https://docs.rs/gpui-glass/latest/gpui_glass/panels/) | `Panels`, `Titled`, `PaneContent` | [Floating panels](../floating-panels.md) |
 | [`player`](https://docs.rs/gpui-glass/latest/gpui_glass/player/) | `Player`, `Peaks`, `PlayClock` | [Player](../player.md) |
@@ -28,6 +32,7 @@ Each module's page on docs.rs has every type and method. `prelude` brings in the
 | [`pointer`](https://docs.rs/gpui-glass/latest/gpui_glass/pointer/) | `PointerLock`: hiding the pointer during a drag (macOS) |  |
 | [`prelude`](https://docs.rs/gpui-glass/latest/gpui_glass/prelude/) | The one import of an app's files | [Getting started](../getting-started.md) |
 | [`rest`](https://docs.rs/gpui-glass/latest/gpui_glass/rest/) | `Rest`: when a window may stop drawing | [Run loop](../run-loop.md) |
+| [`rich_text`](https://docs.rs/gpui-glass/latest/gpui_glass/rich_text/) | `RichText`, `Emphasis` | [Styled text, code and math](../styled-text.md) |
 | [`run`](https://docs.rs/gpui-glass/latest/gpui_glass/run/) | `RunLoop`, `Clock`, `Pacer`, `drive`, `transport` | [Run loop](../run-loop.md) |
 | [`settings`](https://docs.rs/gpui-glass/latest/gpui_glass/settings/) | `InterfaceSettings`, `InterfaceSettingsPanel` | [Interface settings](../settings.md) |
 | [`table`](https://docs.rs/gpui-glass/latest/gpui_glass/table/) | `Table`, `Column`, `Cell` | [Tables and trees](../tables-and-trees.md) |
@@ -35,8 +40,6 @@ Each module's page on docs.rs has every type and method. `prelude` brings in the
 | [`toolbar`](https://docs.rs/gpui-glass/latest/gpui_glass/toolbar/) | `Toolbar`, `ToolButton` | [Toolbar](../toolbar.md) |
 | [`tree`](https://docs.rs/gpui-glass/latest/gpui_glass/tree/) | `Tree`, `TreeItem` | [Tables and trees](../tables-and-trees.md) |
 | [`units`](https://docs.rs/gpui-glass/latest/gpui_glass/units/) | `Unit`, `Prefix` | [Units](../units.md) |
-| `variables` | `Variables`, `VariablesPanel` | [Expressions and variables](../expressions.md) |
+| [`variables`](https://docs.rs/gpui-glass/latest/gpui_glass/variables/) | `Variables`, `VariablesPanel` | [Expressions and variables](../expressions.md) |
 | [`viewport`](https://docs.rs/gpui-glass/latest/gpui_glass/viewport/) | `Viewport`, `Camera`, `Draw` | [Viewport and camera](../viewport.md) |
 | [`widgets`](https://docs.rs/gpui-glass/latest/gpui_glass/widgets/) | Sliders, number fields, switches, choices, text, buttons, labels | [Switches, choices, text and buttons](../controls.md) |
-
-`expr` and `variables` are not in a released version yet, so they have no page on docs.rs. `cargo doc --open` in a checkout has them.

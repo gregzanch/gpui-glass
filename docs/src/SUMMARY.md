@@ -14,6 +14,8 @@
 - [Floating panels](floating-panels.md)
 - [Glass and the scene behind it](glass.md)
 - [Toolbar](toolbar.md)
+- [Menu bar](menu-bar.md)
+- [Command runner](command-runner.md)
 
 # Controls
 
@@ -22,6 +24,7 @@
 - [Units](units.md)
 - [Expressions and variables](expressions.md)
 - [Switches, choices, text and buttons](controls.md)
+- [Styled text, code and math](styled-text.md)
 - [Keyboard and disabled controls](keyboard.md)
 
 # Data and feedback
