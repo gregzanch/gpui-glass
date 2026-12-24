@@ -34,6 +34,7 @@ It started as the `ui` module of beluga's app (`crates/fdtd-ui`), which now uses
 | `help` | `Help` and `.help(..)`: a tooltip that explains a property and, once `set_docs_base` is called, ends in a `?` button that opens the property's page of your user guide. |
 | `focus` | `Pressable`: `.key_stop(cx)` makes any pressable element a Tab stop that Enter and Space press, with a focus ring; `.disabled(true)` switches it off. Every button of the crate is a key stop already. |
 | `motion` | `eased(id, target, ..)`: a number that eases to its target over `theme::EASE_S` (0.15 s), for state changes that fade or slide instead of jumping; `mix` blends two colors by it. `eased_over` takes its own time, `switched` restarts when a key changes (content that is swapped), `Reveal` opens and closes content by height, and `phase` runs round and round (what turns a spinner). |
+| `debug` | Debug mode, for checking an app without looking at the screen. Every control says what it is (role, label, value) to gpui-kit's tests and driver; a key writes what the windows hold and the app's recorded state (`debug::record`) to a file; another outlines and numbers the controls. `Mark` and `.mark(..)` do the same for your own controls. |
 | `icons` | `Glyph` (39 stroke icons), `stroke_icons!` to declare your own set, and `Assets`, the asset source that serves them. |
 | `hide`, `rest`, `pointer` | Hold-to-hide for the interface, resting a window that shows a still picture, and hiding the pointer while a number is scrubbed (macOS). |
 
@@ -493,6 +494,32 @@ With the `test-support` feature, `GLASS_SCREENSHOT=<file.png>` makes any example
 GLASS_SCREENSHOT=shot.png cargo run --features test-support --example toolbar
 ```
 
+## Debug mode and the verify skill
+
+Debug mode lets a developer or a coding agent check a running app by reading text, without bringing its window to the front. It is off until the environment asks for it, and an app needs no change beyond a feature of its own:
+
+```toml
+[features]
+driver = ["gpui-glass/driver"]   # gpui-kit's driver, in debug builds only
+```
+
+```bash
+printf 'click label:Muted\nkey ctrl-alt-shift-d\nscreenshot /tmp/shot.png\n' \
+  | GPUI_KIT_DRIVER=stdin GLASS_DEBUG_DUMP=/tmp/state.json \
+    cargo run --features driver --example minimal
+```
+
+- **The driver** (gpui-kit's) presses, types, drags and takes screenshots inside the app. It finds elements by role, label or id (`click label:Muted`, `find role:slider`), does not move the system pointer and, on macOS, keeps the app from becoming active.
+- **Marks**: every control of the crate says what it is and what it shows, so `label:Volume` is the slider under that label with the value "70%". `gpui_glass::debug` lists what each control says. Your own: `div().id("gain")...mark(Mark::new(Role::Slider, "Gain").value(text))`. Without the `test-support` feature (which `driver` brings) no mark is built.
+- **The dump**: with `GLASS_DEBUG_DUMP=<file.json>` set, `ctrl-alt-shift-d` writes each window's size and marked elements (one to a line: role, label, value, state, bounds) and the app's recorded state. An app records it where it is drawn or changed: `debug::record(cx, "volume", self.volume)`, which does nothing while debug mode is off.
+- **The overlay**: `ctrl-alt-shift-o` outlines every marked element and numbers it with its `n` in the dump (`GLASS_DEBUG_OVERLAY=1` starts with it on). `app::root` draws it; another root adds `debug::overlay(cx)` as a child.
+
+`skills/gpui-glass-verify` is an agent skill that puts this to work: when to use a headless test, the driver or a screenshot, the driver's commands, and `glassctl`, a helper that keeps an app running in the background between commands (`start`, `dump`, `send`, `shot`, `stop`). Install it for every project of yours and every agent that reads `~/.agents/skills`, with a link for Claude Code:
+
+```bash
+scripts/install-skill.sh              # --link keeps it in step with this checkout; --uninstall removes it
+```
+
 ## Keyboard, disabled controls and motion
 
 Every control can be reached and used without the mouse. Tab is bound by gpui-kit's window root; the order is the order the controls are drawn in.
@@ -578,6 +605,7 @@ cargo fmt --check
 cargo clippy --all-targets --features test-support -- -D warnings
 cargo test --features test-support
 cargo check --all-targets                       # the library and the examples as an app builds them
+cargo check --all-targets --features driver     # with gpui-kit's driver (macOS job)
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
 ```
 

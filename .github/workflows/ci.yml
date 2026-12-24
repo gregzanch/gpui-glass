@@ -1,6 +1,7 @@
 # Checks every pull request and every push to main: formatting, lint,
 # the tests (the ones that drive gpui's headless windows too), the
-# examples and the docs on Linux, and the tests again on macOS.
+# examples and the docs on Linux, and the tests again on macOS, where the
+# build with gpui-kit's driver is checked too.
 #
 # The same commands run locally; the README's "Checks" section lists them.
 
@@ -74,3 +75,7 @@ jobs:
 
       - name: Tests
         run: cargo test --features test-support
+
+      # gpui-kit's driver, which debug mode and the verify skill build on
+      - name: Library and examples with the driver
+        run: cargo check --all-targets --features driver

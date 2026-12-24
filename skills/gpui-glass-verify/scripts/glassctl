@@ -1,0 +1,455 @@
+#!/usr/bin/env python3
+"""glassctl: keep a gpui app running under gpui-kit's driver and talk to it.
+
+The app is started in the background with its driver listening on a Unix
+socket. It does not take the keyboard, and on macOS its window never comes
+to the front. Each later call sends driver commands and prints the replies.
+
+  glassctl start -- cargo run --features driver --example minimal
+  glassctl dump                      # what the window holds, as a table
+  glassctl send 'click label:Muted' 'drag 60 120 to 200 120'
+  glassctl shot --overlay            # prints the PNG's path
+  glassctl stop
+
+macOS and Linux, Python 3.8 or later, standard library only. See
+REFERENCE.md beside the skill for the driver's commands.
+"""
+
+import argparse
+import json
+import os
+import signal
+import socket
+import subprocess
+import sys
+import time
+
+DUMP_KEY = "ctrl-alt-shift-d"
+OVERLAY_KEY = "ctrl-alt-shift-o"
+# the driver's own limit on one `wait`, plus room for the frames after it
+REPLY_TIMEOUT_S = 660.0
+
+
+def fail(message):
+    print("glassctl: " + message, file=sys.stderr)
+    sys.exit(1)
+
+
+def sessions_root():
+    # /tmp and not $TMPDIR: a Unix socket path is limited to about 100
+    # bytes, and the macOS temporary directory alone is half of that
+    root = "/tmp/gpui-glass-verify-%d" % os.getuid()
+    os.makedirs(root, mode=0o700, exist_ok=True)
+    if os.stat(root).st_uid != os.getuid():
+        fail("%s belongs to another user" % root)
+    return root
+
+
+class Session:
+    def __init__(self, name):
+        if not name or "/" in name or name.startswith("."):
+            fail("a session name is a plain word, not %r" % name)
+        self.name = name
+        self.dir = os.path.join(sessions_root(), name)
+        self.socket = os.path.join(self.dir, "driver.sock")
+        self.dump = os.path.join(self.dir, "state.json")
+        self.log = os.path.join(self.dir, "app.log")
+        self.meta = os.path.join(self.dir, "session.json")
+
+    def read_meta(self):
+        try:
+            with open(self.meta) as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return None
+
+    def pid(self):
+        meta = self.read_meta()
+        return meta.get("pid") if meta else None
+
+    def alive(self):
+        pid = self.pid()
+        if not pid:
+            return False
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            return True
+        return True
+
+    def require(self):
+        if not os.path.exists(self.socket):
+            hint = "" if self.alive() else "; start one with `glassctl start -- <command>`"
+            fail("session %r has no driver socket%s" % (self.name, hint))
+
+
+def log_tail(path, lines=25):
+    try:
+        with open(path, errors="replace") as f:
+            return "".join(f.readlines()[-lines:])
+    except OSError:
+        return ""
+
+
+def exchange(session, lines, timeout=REPLY_TIMEOUT_S):
+    """Send driver commands on one connection; return the parsed replies."""
+    session.require()
+    replies = []
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+        s.settimeout(timeout)
+        try:
+            s.connect(session.socket)
+        except OSError as e:
+            fail("cannot reach the driver of session %r: %s" % (session.name, e))
+        reader = s.makefile("r", encoding="utf-8", newline="\n")
+        for line in lines:
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            if "\n" in line:
+                fail("a driver command is one line: %r" % line)
+            try:
+                s.sendall((line + "\n").encode("utf-8"))
+                raw = reader.readline()
+            except socket.timeout:
+                fail("no reply to %r within %.0f s" % (line, timeout))
+            except OSError as e:
+                fail("the driver went away during %r: %s" % (line, e))
+            if not raw:
+                # `quit` closes the app before or just as it replies
+                if line == "quit":
+                    replies.append((line, {"ok": True}))
+                    break
+                fail("the driver closed the connection during %r" % line)
+            try:
+                reply = json.loads(raw)
+            except ValueError:
+                reply = {"ok": False, "error": "unreadable reply: " + raw.strip()}
+            replies.append((line, reply))
+    return replies
+
+
+def end_group(pid):
+    """End a command started by `start` and whatever it started."""
+    try:
+        os.killpg(pid, signal.SIGTERM)
+    except (ProcessLookupError, PermissionError):
+        pass
+
+
+def launched(command, log_path):
+    """Whether the app itself is running yet. A command that goes through
+    cargo is building until cargo says it runs the binary."""
+    if os.path.basename(command[0]) != "cargo":
+        return True
+    try:
+        with open(log_path, errors="replace") as f:
+            return any(line.lstrip().startswith("Running `") for line in f)
+    except OSError:
+        return False
+
+
+def driver_complaint(log_path):
+    """What the driver said when it refused to start, if it did."""
+    try:
+        with open(log_path, errors="replace") as f:
+            for line in f:
+                if line.startswith("gpui-kit driver:"):
+                    return line.strip()
+    except OSError:
+        pass
+    return None
+
+
+def wait_for_driver(session, child, args):
+    """Wait for the driver's socket; on failure end the app and exit.
+
+    An app without the driver would otherwise stay open as an ordinary
+    window, in front of whatever the user is doing.
+    """
+    def give_up(message):
+        end_group(child.pid)
+        try:
+            os.remove(session.meta)
+        except FileNotFoundError:
+            pass
+        fail("%s\n--- %s\n%s" % (message, session.log, log_tail(session.log)))
+
+    build_deadline = time.time() + args.timeout
+    running_since = None
+    while not os.path.exists(session.socket):
+        code = child.poll()
+        if code is not None:
+            give_up("the command exited with %d before the driver started" % code)
+        complaint = driver_complaint(session.log)
+        if complaint:
+            give_up(complaint)
+        now = time.time()
+        if running_since is None and launched(args.command, session.log):
+            running_since = now
+        if running_since is not None and now - running_since > args.driver_timeout:
+            give_up("the app has been running for %d s without starting the driver. It "
+                    "needs the `driver` feature in this build (start it through `cargo run "
+                    "--features driver`; a later build without the feature replaces the "
+                    "binary), a debug build, and a window opened with gpui_kit::open_window "
+                    "or GlassApp" % args.driver_timeout)
+        if now > build_deadline:
+            give_up("no driver after %d s (still building? raise --timeout)" % args.timeout)
+        time.sleep(0.2)
+
+
+def cmd_start(args):
+    session = Session(args.name)
+    if not args.command:
+        fail("give the command that runs the app after `--`")
+    if session.alive():
+        fail("session %r is already running (pid %s); `glassctl stop` it first"
+             % (session.name, session.pid()))
+    os.makedirs(session.dir, mode=0o700, exist_ok=True)
+    for stale in (session.socket, session.dump, session.meta):
+        try:
+            os.remove(stale)
+        except FileNotFoundError:
+            pass
+    env = dict(os.environ)
+    env["GPUI_KIT_DRIVER"] = "socket:" + session.socket
+    env["GLASS_DEBUG_DUMP"] = session.dump
+    if args.size:
+        env["GPUI_KIT_DRIVER_SIZE"] = args.size
+    if args.overlay:
+        env["GLASS_DEBUG_OVERLAY"] = "1"
+    log = open(session.log, "w")
+    try:
+        child = subprocess.Popen(
+            args.command,
+            stdin=subprocess.DEVNULL,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            env=env,
+            cwd=args.cwd,
+            # its own process group, so `stop` can end cargo and the app
+            start_new_session=True,
+        )
+    except OSError as e:
+        fail("cannot run %r: %s" % (args.command[0], e))
+    with open(session.meta, "w") as f:
+        json.dump({"pid": child.pid, "command": args.command, "cwd": args.cwd or os.getcwd()}, f)
+    wait_for_driver(session, child, args)
+    # the driver answers once the first window is open
+    (_, reply), = exchange(session, ["windows"], timeout=60)
+    print(json.dumps({
+        "session": session.name,
+        "pid": child.pid,
+        "log": session.log,
+        "dump": session.dump,
+        "windows": reply.get("windows", []),
+    }))
+
+
+def cmd_send(args):
+    session = Session(args.name)
+    lines = list(args.commands)
+    if not lines or lines == ["-"]:
+        lines = sys.stdin.read().splitlines()
+    failed = False
+    for _, reply in exchange(session, lines):
+        print(json.dumps(reply, ensure_ascii=False))
+        failed = failed or not reply.get("ok")
+    sys.exit(1 if failed else 0)
+
+
+def take_dump(session):
+    """Press the dump key and return the dump the app wrote."""
+    try:
+        os.remove(session.dump)
+    except FileNotFoundError:
+        pass
+    (_, reply), = exchange(session, ["key " + DUMP_KEY])
+    if not reply.get("ok"):
+        fail("the dump key failed: %s" % reply.get("error"))
+    deadline = time.time() + 5
+    while time.time() < deadline:
+        try:
+            with open(session.dump) as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            time.sleep(0.05)
+    fail("the app wrote no dump. It needs gpui-glass with debug mode "
+         "(gpui_glass::init reads GLASS_DEBUG_DUMP); for other gpui-kit apps "
+         "use `glassctl send 'find role:button'`")
+
+
+def flags_of(element):
+    flags = []
+    for key in ("checked", "selected", "expanded", "disabled", "focused"):
+        if key in element:
+            flags.append(key if element[key] else "!" + key)
+    if not element.get("visible", True):
+        flags.append("hidden")
+    return " ".join(flags)
+
+
+def cell(text, width):
+    text = "" if text is None else str(text).replace("\n", "\\n")
+    if len(text) > width:
+        text = text[: width - 1] + "…"
+    return text.ljust(width)
+
+
+def print_dump(dump, show_all, role, label):
+    state = dump.get("state") or {}
+    print("glass %s  text_scale %s" % (dump.get("glass"), dump.get("text_scale")))
+    if state:
+        print("state:")
+        for key in sorted(state):
+            print("  %s = %s" % (key, state[key]))
+    else:
+        print("state: (nothing recorded; the app calls gpui_glass::debug::record)")
+    for window in dump.get("windows", []):
+        print("window %s %r %sx%s @%sx%s" % (
+            window.get("id"), window.get("title"), window.get("width"),
+            window.get("height"), window.get("scale"),
+            "" if window.get("active") else " (inactive)"))
+        elements = window.get("elements")
+        if elements is None:
+            print("  (no elements: the app was built without test-support)")
+            continue
+        print("  " + cell("n", 4) + cell("role", 18) + cell("label", 26) + cell("value", 18)
+              + cell("state", 22) + cell("x,y wxh", 22) + "id")
+        for e in elements:
+            if not show_all and (not e.get("visible", True) or e.get("role") is None):
+                continue
+            if role and (e.get("role") or "") != role:
+                continue
+            if label and label.lower() not in (e.get("label") or "").lower():
+                continue
+            b = e.get("bounds", {})
+            box = "%g,%g %gx%g" % (b.get("x", 0), b.get("y", 0), b.get("width", 0), b.get("height", 0))
+            print("  " + cell(e.get("n"), 4) + cell(e.get("role"), 18) + cell(e.get("label"), 26)
+                  + cell(e.get("value"), 18) + cell(flags_of(e), 22) + cell(box, 22)
+                  + str(e.get("id")))
+
+
+def cmd_dump(args):
+    session = Session(args.name)
+    dump = take_dump(session)
+    if args.json:
+        print(json.dumps(dump, ensure_ascii=False, indent=1))
+    else:
+        print_dump(dump, args.all, args.role, args.label)
+
+
+def cmd_shot(args):
+    session = Session(args.name)
+    if args.path:
+        path = os.path.abspath(args.path)
+    else:
+        path = os.path.join(session.dir, "shot-%d.png" % int(time.time() * 1000))
+    if not path.lower().endswith(".png"):
+        fail("a screenshot is a .png file")
+    if " " in path or '"' in path:
+        quoted = '"' + path.replace("\\", "\\\\").replace('"', '\\"') + '"'
+    else:
+        quoted = path
+    lines = ["screenshot " + quoted]
+    if args.overlay:
+        lines = ["key " + OVERLAY_KEY] + lines + ["key " + OVERLAY_KEY]
+    for line, reply in exchange(session, lines):
+        if not reply.get("ok"):
+            fail("%s: %s" % (line, reply.get("error")))
+        if line.startswith("screenshot"):
+            # pixels of the picture are window points times `scale`
+            print(json.dumps(reply))
+
+
+def cmd_stop(args):
+    session = Session(args.name)
+    pid = session.pid()
+    if os.path.exists(session.socket) and session.alive():
+        exchange(session, ["quit"], timeout=15)
+    deadline = time.time() + 5
+    while session.alive() and time.time() < deadline:
+        time.sleep(0.1)
+    if session.alive() and pid:
+        end_group(pid)
+    for stale in (session.socket, session.meta):
+        try:
+            os.remove(stale)
+        except FileNotFoundError:
+            pass
+    print(json.dumps({"session": session.name, "stopped": True, "log": session.log}))
+
+
+def cmd_status(args):
+    root = sessions_root()
+    found = False
+    for name in sorted(os.listdir(root)):
+        session = Session(name)
+        meta = session.read_meta()
+        if not meta:
+            continue
+        found = True
+        print(json.dumps({
+            "session": name,
+            "running": session.alive(),
+            "pid": meta.get("pid"),
+            "command": meta.get("command"),
+            "dir": session.dir,
+        }))
+    if not found:
+        print("no sessions")
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        prog="glassctl", description=__doc__.split("\n\n")[0],
+        epilog="Sessions live in /tmp/gpui-glass-verify-<uid>/<name>/ (log, dump, screenshots).")
+    parser.add_argument("-n", "--name", default="default",
+                        help="the session, when more than one app runs (default: default)")
+    sub = parser.add_subparsers(dest="verb", required=True)
+
+    start = sub.add_parser("start", help="run the app in the background with its driver on")
+    start.add_argument("--size", metavar="WxH", help="window size in points, e.g. 1100x700")
+    start.add_argument("--overlay", action="store_true", help="start with the outlines showing")
+    start.add_argument("--cwd", help="directory to run the command in")
+    start.add_argument("--timeout", type=int, default=900,
+                       help="seconds to wait for the build (default 900)")
+    start.add_argument("--driver-timeout", type=int, default=30,
+                       help="seconds a running app gets to start its driver (default 30)")
+    start.add_argument("command", nargs=argparse.REMAINDER,
+                       help="-- then the command, e.g. cargo run --features driver")
+    start.set_defaults(run=cmd_start)
+
+    send = sub.add_parser("send", help="send driver commands, one per argument (or stdin)")
+    send.add_argument("commands", nargs="*", help="e.g. 'click label:Save' 'key enter'; - reads stdin")
+    send.set_defaults(run=cmd_send)
+
+    dump = sub.add_parser("dump", help="list what the windows hold and the recorded state")
+    dump.add_argument("--json", action="store_true", help="the raw dump")
+    dump.add_argument("--all", action="store_true", help="hidden and role-less elements too")
+    dump.add_argument("--role", help="only this role, e.g. slider")
+    dump.add_argument("--label", help="only labels containing this text")
+    dump.set_defaults(run=cmd_dump)
+
+    shot = sub.add_parser("shot", help="save a screenshot and print where")
+    shot.add_argument("--overlay", action="store_true",
+                      help="outline and number the elements in the picture (n of the dump)")
+    shot.add_argument("path", nargs="?", help="a .png path (default: in the session directory)")
+    shot.set_defaults(run=cmd_shot)
+
+    stop = sub.add_parser("stop", help="quit the app")
+    stop.set_defaults(run=cmd_stop)
+
+    status = sub.add_parser("status", help="list sessions")
+    status.set_defaults(run=cmd_status)
+
+    args = parser.parse_args()
+    if args.verb == "start" and args.command and args.command[0] == "--":
+        args.command = args.command[1:]
+    args.run(args)
+
+
+if __name__ == "__main__":
+    main()

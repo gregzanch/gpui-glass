@@ -28,6 +28,9 @@ A change that an app can notice gets a line under Unreleased in the pull request
 - `history`: `History<S>`, undo and redo over whole states, where quick changes of one name are one entry.
 - `motion`: `eased_over` (a change with its own duration), `switched` (content that is swapped), `phase` (a repeating cycle), `Reveal` (content that opens by height), `ease_in_out`, `lerp` and `child_id`.
 - `widgets::primary_button`: the accent-filled button for a panel's main action.
+- `debug`: debug mode. Every control carries a `Mark` (role, label, value, state) that gpui-kit's headless tests and driver find it by; `GLASS_DEBUG_DUMP=<file>` and `ctrl-alt-shift-d` write the windows' elements and the state the app handed to `debug::record`; `ctrl-alt-shift-o` (or `GLASS_DEBUG_OVERLAY=1`) outlines and numbers the elements. `Mark` and `Marked::mark` are for an app's own controls.
+- Features `driver` and `driver-in-release`, which forward gpui-kit's driver: clicks, keys, text, screenshots and element queries in the running app, asked for with `GPUI_KIT_DRIVER`.
+- `skills/gpui-glass-verify`: an agent skill for testing, driving and inspecting gpui apps, with the `glassctl` helper, and `scripts/install-skill.sh` to install it for all projects.
 - Examples: `simulation`, `plots`, `data` and `feedback`.
 
 ### Changed
@@ -43,6 +46,9 @@ A change that an app can notice gets a line under Unreleased in the pull request
 - A `Collapsing` group's rows slide open and shut. They stay drawn (and `COLLAPSING_BODY` stays findable) until the slide ends.
 - A `progress_row`'s bar glides to a new value.
 - A unit typed into a field with a `Unit` is converted, so "12 cm" in a millimeter field is 120. Fields without a `Unit` read text as before.
+- With the `test-support` feature each control holds one more child element, its mark (see `debug`): it draws nothing and takes no presses, and it shares the control's id, so `window.find("apply")` in a gpui-kit test finds the button made with that id. Without the feature nothing is added.
+- A `switch_row`'s switch has an accessible name, the row's label.
+- `Pressable` is implemented for elements that are also gpui `Element`s, which every element it was used on is.
 
 ### Fixed
 
