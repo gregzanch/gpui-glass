@@ -822,7 +822,7 @@ cargo test -p gpui-glass --features test-support   # also the widgets, the menu 
 
 ## Checks
 
-CI (`.github/workflows/ci.yml`) runs these on Linux for every pull request and every push to staging or main, and the tests again on macOS:
+CI (`.github/workflows/ci.yml`) runs these on Linux for every pull request and every push to staging or main. The tests are run on macOS by hand before a release:
 
 ```bash
 cargo fmt --check
@@ -830,7 +830,7 @@ cargo clippy --all-targets --features test-support -- -D warnings
 cargo test --features test-support
 cargo check --all-targets                       # the library and the examples as an app builds them
 cargo clippy --all-targets --no-default-features --features test-support -- -D warnings  # without `code` and `math`
-cargo check --all-targets --features driver     # with gpui-kit's driver (macOS job)
+cargo check --all-targets --features driver     # with gpui-kit's driver
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
 ```
 

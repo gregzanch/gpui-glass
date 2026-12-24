@@ -12,7 +12,7 @@ cargo run --example workspace
 
 ## Checks
 
-CI runs these for every pull request and every push to `staging` or `main`, on Linux, and the tests again on macOS:
+CI runs these for every pull request and every push to `staging` or `main`, on Linux. The tests are run on macOS by hand before a release:
 
 ```bash
 cargo fmt --check

@@ -4,7 +4,7 @@ The version lives in one place, the `version` line of `Cargo.toml`. A release is
 
 ## Branches
 
-Work lands on `staging`, by a pull request, without waiting for CI. CI runs on every push to `staging`, and `staging` goes into `main` only once it has passed there, macOS included.
+Work lands on `staging`, by a pull request, without waiting for CI. CI runs on every push to `staging`, and `staging` goes into `main` only once it has passed there. CI runs on Linux alone, so the tests are run on a Mac by hand before a release (below).
 
 ## While you work
 
@@ -34,7 +34,13 @@ Before 1.0 Cargo treats 0.2 and 0.3 as incompatible and 0.2.3 and 0.2.4 as compa
 
    `prepare` sets the version in `Cargo.toml` and `Cargo.lock`, turns `Unreleased` into the version with today's date, and updates the links at the bottom of the changelog. It commits, tags and pushes nothing, and refuses if there is nothing unreleased or the number does not go up.
 
-2. Read `git diff`, then commit it as `Release X.Y.Z`.
+2. Read `git diff`, then commit it as `Release X.Y.Z`. On a Mac, run what CI does not:
+
+   ```bash
+   cargo test --features test-support
+   cargo check --all-targets --features driver
+   scripts/test-release.sh
+   ```
 
 3. Push it to `staging`, and once CI has passed on it, get that same commit onto `main`, by a push that only moves `main` forward (`git push origin origin/staging:main`). The Release workflow does the rest; the release appears under the repository's Releases and the version on crates.io.
 
@@ -65,7 +71,7 @@ scripts/release.sh crate     # is this version on crates.io?
 scripts/test-release.sh      # the script's own tests, on a throwaway copy
 ```
 
-The Release workflow runs both on Linux and on macOS for every pull request that touches the version files or the scripts. The scripts need bash, awk and git; on Windows, Git Bash has them.
+The Release workflow runs both on Linux for every pull request that touches the version files or the scripts. The scripts need bash, awk and git; on Windows, Git Bash has them.
 
 ## Not set up
 

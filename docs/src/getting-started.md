@@ -17,7 +17,7 @@
   ```
 
 > [!NOTE]
-> The library is developed and driven by hand on macOS. CI builds it and runs its tests on Linux and macOS. It is not tested on Windows.
+> The library is developed and driven by hand on macOS. CI builds it and runs its tests on Linux, and they are run on macOS before each release. It is not tested on Windows.
 
 ## Add it to a project
 

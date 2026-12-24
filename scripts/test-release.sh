@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tests scripts/release.sh on a throwaway copy of this repository's version
 # files: nothing here is changed, tagged or sent anywhere. The Release
-# workflow runs it on Linux and on macOS.
+# workflow runs it on Linux; run it on a Mac before a release.
 #
 #   scripts/test-release.sh
 

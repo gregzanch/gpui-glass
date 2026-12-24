@@ -2,7 +2,7 @@
 #
 # On a pull request that touches the version files or this tooling: checks
 # that Cargo.toml, Cargo.lock and CHANGELOG.md agree, and tests
-# scripts/release.sh, on Linux and on macOS.
+# scripts/release.sh.
 #
 # On main: the same, and when the push changed the version in Cargo.toml,
 # tags that commit vX.Y.Z and makes the GitHub release from the version's
@@ -36,12 +36,8 @@ permissions:
 
 jobs:
   check:
-    name: Version files (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, macos-latest]
+    name: Version files
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
 

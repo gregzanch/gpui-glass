@@ -2,6 +2,11 @@
 
 The notes behind each piece of work, newest first. What each release changed for an app is in `CHANGELOG.md`.
 
+- [x] CI and the Release workflow run on Linux only.
+  - Why: the macOS jobs waited 15 minutes for one of GitHub's Macs and were dropped, twice, which held up 1.0.0. They only ran tests: the crate and the GitHub release are made on Linux.
+  - The build with the driver is now checked on Linux. The tests, that build and `scripts/test-release.sh` are run on a Mac by hand before a release; `RELEASING.md` says so.
+  - Released with 1.0.0.
+
 - [x] A user guide in `docs/`, as an mdBook, for GitHub Pages at https://gregzanch.github.io/gpui-glass/.
   - What: 39 pages (start, windows, controls, data, scenes, the look, working on an app, reference), 17 screenshots taken from the examples, a link in the README and in the crate's docs, and a line in `AGENTS.md` that asks for the guide to be updated with every change.
   - Decisions: the guide describes `main`, and says on the page what is newer than the last release. Its samples are doctests (`mod guide` at the end of `src/lib.rs`, built only for them), so they cannot go stale unnoticed; `tests/guide.rs` checks the links, the table of contents and that list. The pages are therefore in the crate's package, and the pictures, the theme and that test are not. mdBook is pinned by version and checksum in the workflow.
