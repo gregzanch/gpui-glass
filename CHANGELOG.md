@@ -34,6 +34,7 @@ A change that an app can notice gets a line under Unreleased in the pull request
 - `debug`: debug mode. Every control carries a `Mark` (role, label, value, state) that gpui-kit's headless tests and driver find it by; `GLASS_DEBUG_DUMP=<file>` and `ctrl-alt-shift-d` write the windows' elements and the state the app handed to `debug::record`; `ctrl-alt-shift-o` (or `GLASS_DEBUG_OVERLAY=1`) outlines and numbers the elements. `Mark` and `Marked::mark` are for an app's own controls.
 - Features `driver` and `driver-in-release`, which forward gpui-kit's driver: clicks, keys, text, screenshots and element queries in the running app, asked for with `GPUI_KIT_DRIVER`.
 - `skills/gpui-glass-verify`: an agent skill for testing, driving and inspecting gpui apps, with the `glassctl` helper, and `scripts/install-skill.sh` to install it for all projects.
+- `skills/gpui-glass-lunacy`: an agent skill for building and maintaining Lunacy design files for gpui apps, with the `lunacyctl` helper that writes and verifies `.free` files. `scripts/install-skill.sh` now installs every skill, or the ones named.
 - Examples: `simulation`, `plots`, `data` and `feedback`.
 
 ### Changed

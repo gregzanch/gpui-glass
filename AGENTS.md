@@ -79,7 +79,7 @@ A screenshot without inspection or compilation without execution is not visual v
 
 Use meaningful names and focused functions. Explain why, invariants, non-obvious tradeoffs, domain assumptions, and unusual language behavior, not obvious line-by-line mechanics. Keep public contracts, docs, examples, CLI help, and config templates synchronized. Never leak user prompts or these instructions into source or generated application content. Use structured diagnostics; keep machine-readable stdout clean. Provide concise progress for substantial work and disclose material assumptions, risks, and actual verification results.
 
-Keep the Lunacy design library `assets/gpui-glass.free` updated with every change to the library: when a component, token, icon, or style is added, removed, or changes appearance, make the same change to its component, variable, or style in that file (through the Lunacy MCP server) in the same task, so mockups keep matching the coded result.
+Keep the Lunacy design library `assets/gpui-glass.free` updated with every change to the library: when a component, token, icon, or style is added, removed, or changes appearance, make the same change to its component, variable, or style in that file (through the Lunacy MCP server) in the same task, so mockups keep matching the coded result. Follow `skills/gpui-glass-lunacy`. Lunacy's sandbox blocks the MCP server from saving, so after editing the open `gpui-glass` document run `skills/gpui-glass-lunacy/scripts/lunacyctl export --out assets/gpui-glass.free --verify`: it writes the file from what the app holds, reloads it in Lunacy, and fails on any difference.
 
 ## 8. Git, task tracking, and packaging
 

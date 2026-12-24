@@ -1,0 +1,429 @@
+#!/usr/bin/env python3
+"""Helper for working on Lunacy documents from an agent or a shell.
+
+Lunacy is sandboxed: its MCP server (`Lunacy -mcp`) can edit an open document
+but can neither save nor open files by path. This helper talks to the same
+server and fills the gaps.
+
+    lunacyctl docs                              list the open tabs
+    lunacyctl open FILE.free                    load a file without raising Lunacy
+    lunacyctl export --out FILE.free [--name TAB] [--verify]
+                                                write an open document to a file
+    lunacyctl shot OUT.png X Y W H [--name TAB] [--page PAGE]
+                                                picture of a canvas rectangle
+    lunacyctl call TOOL JSON|@FILE              one raw call, the result on stdout
+
+A .free file is a zip of meta.json, document.json (variables, styles, page order)
+and pages/<id>.json (layer trees in the JSON the MCP server reads and writes).
+`export --verify` opens a copy in the background as a second tab, visits each
+page so variable colors resolve, compares every layer, variable, style and
+component with the original, and closes the copy. It exits 1 on a difference.
+
+Python 3.8 or later, no packages. macOS, with Lunacy running.
+"""
+
+import argparse
+import base64
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import uuid
+import zipfile
+
+LUNACY = os.environ.get("LUNACY_BIN", "/Applications/Lunacy.app/Contents/MacOS/Lunacy")
+META = {"version": 13, "app": "lunacy", "variant": "Standalone", "appVersion": "16.0.0.0"}
+
+
+class Lunacy:
+    """A minimal MCP stdio client for the Lunacy MCP server."""
+
+    def __init__(self):
+        if not os.path.exists(LUNACY):
+            raise SystemExit(f"Lunacy is not at {LUNACY} (set LUNACY_BIN)")
+        self.proc = subprocess.Popen([LUNACY, "-mcp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        self.next_id = 0
+        self._rpc("initialize", {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "lunacyctl", "version": "1"}})
+        self._send({"jsonrpc": "2.0", "method": "notifications/initialized"})
+
+    def _send(self, msg):
+        self.proc.stdin.write((json.dumps(msg) + "\n").encode())
+        self.proc.stdin.flush()
+
+    def _rpc(self, method, params):
+        self.next_id += 1
+        want = self.next_id
+        self._send({"jsonrpc": "2.0", "id": want, "method": method, "params": params})
+        while True:
+            line = self.proc.stdout.readline()
+            if not line:
+                raise RuntimeError("the Lunacy MCP server closed the connection (is Lunacy running?)")
+            line = line.strip()
+            if not line.startswith(b"{"):
+                continue
+            msg = json.loads(line)
+            if msg.get("id") == want:
+                if "error" in msg:
+                    raise RuntimeError(json.dumps(msg["error"]))
+                return msg["result"]
+
+    def call(self, tool, **request):
+        result = self._rpc("tools/call", {"name": tool, "arguments": {"request": request}})
+        text = "".join(c.get("text", "") for c in result.get("content", []) if c.get("type") == "text")
+        try:
+            data = json.loads(text)
+        except json.JSONDecodeError:
+            if result.get("isError"):
+                raise RuntimeError(f"{tool}.{request.get('operation')}: {text[:800]}")
+            return text
+        if result.get("isError") or (isinstance(data, dict) and data.get("ok") is False):
+            raise RuntimeError(f"{tool}.{request.get('operation')}: {text[:800]}")
+        return data
+
+    def close(self):
+        try:
+            self.proc.stdin.close()
+            self.proc.wait(timeout=5)
+        except Exception:
+            self.proc.kill()
+
+
+def documents(l):
+    return l.call("documents", operation="list")["data"]["items"]
+
+
+def find_document(l, name):
+    """The loaded tab called `name`, or the only loaded tab when no name is given."""
+    loaded = [i for i in documents(l) if i.get("documentHandle")]
+    hits = [i for i in loaded if i["name"] == name] if name else loaded
+    if len(hits) != 1:
+        open_names = ", ".join(repr(i["name"]) for i in loaded) or "none"
+        raise SystemExit(f"expected one loaded Lunacy tab{f' named {name!r}' if name else ''}, found {len(hits)} (loaded: {open_names}); pass --name")
+    return hits[0]
+
+
+def find_page(l, handle, page):
+    """A page id from a page name or id; None means the current page."""
+    if not page:
+        return None
+    for p in l.call("pages", operation="list", documentHandle=handle)["data"]["items"]:
+        pid = p.get("id") or p.get("pageId")
+        if page in (pid, p["name"]):
+            return pid
+    raise SystemExit(f"no page {page!r} in this document")
+
+
+def search(l, handle, tool, kind):
+    items, cursor = [], None
+    while True:
+        req = {"operation": "search", "documentHandle": handle, "kinds": [kind], "scopes": ["local"], "limit": 200}
+        if cursor:
+            req["cursor"] = cursor
+        data = l.call(tool, **req)["data"]
+        items += data["items"]
+        cursor = data.get("nextCursor")
+        if not cursor:
+            return items
+
+
+def get_assets(l, handle, tool, kind, ids):
+    items = []
+    for i in range(0, len(ids), 40):
+        assets = [{"kind": kind, "id": x, "scope": "local"} for x in ids[i : i + 40]]
+        items += l.call(tool, operation="get", documentHandle=handle, assets=assets)["data"]["items"]
+    return items
+
+
+def as_layers(result):
+    node = result if isinstance(result, (dict, list)) else json.loads(result)
+    return node if isinstance(node, list) else [node]
+
+
+def read_pages(l, handle):
+    pages = []
+    for p in l.call("pages", operation="list", documentHandle=handle)["data"]["items"]:
+        pid = p.get("id") or p.get("pageId")
+        tops = as_layers(l.call("layers", operation="area", documentHandle=handle, pageId=pid, x=-100000, y=-100000, width=200000, height=200000, maxDepth=1))
+        layers = []
+        for top in tops:
+            node = as_layers(l.call("layers", operation="get", documentHandle=handle, ids=[top["id"]]))[0]
+            if "pos" in top:
+                node["pos"] = top["pos"]
+            layers.append(node)
+        pages.append({"id": pid, "name": p["name"], "layers": layers})
+    return pages
+
+
+def read_document(l, handle, document_id, pages):
+    variables = get_assets(l, handle, "variables", "variable", [v["asset"]["id"] for v in search(l, handle, "variables", "variable")])
+    collections = []
+    for c in search(l, handle, "variables", "collection"):
+        cid = c["asset"]["id"]
+        col = get_assets(l, handle, "variables", "collection", [cid])[0]["definition"]
+        # the default theme goes first: that is the one Lunacy falls back to
+        themes = sorted(col["collection"]["themes"], key=lambda t: t["id"] != col["collection"].get("defaultThemeId"))
+        order = {t["id"]: i for i, t in enumerate(themes)}
+        out = []
+        for v in variables:
+            var = v["definition"]["variable"]
+            if var["collectionId"] != cid:
+                continue
+            values = sorted(var["values"], key=lambda x: order.get(x["themeId"], len(order)))
+            out.append({"_t": var["type"].upper(), "id": v["asset"]["id"], "name": v["definition"]["summary"]["name"],
+                        "values": [{"themeId": x["themeId"], "value": x["value"]["value"]} for x in values]})
+        collections.append({"id": cid, "name": col["summary"]["name"], "themes": [{"id": t["id"], "name": t["name"]} for t in themes], "variables": out})
+    text_styles, effect_styles = [], []
+    for s in get_assets(l, handle, "styles", "style", [s["asset"]["id"] for s in search(l, handle, "styles", "style")]):
+        style, summary = dict(s["definition"]["style"]), s["definition"]["summary"]
+        entry = {"id": s["asset"]["id"], "name": summary["name"]}
+        if summary["styleType"] == "text":
+            style.pop("fills", None)
+            if not style.get("casing"):
+                style.pop("casing", None)
+            text_styles.append({**entry, **style})
+        elif summary["styleType"] == "effect":
+            if not style.get("innerShadows"):
+                style.pop("innerShadows", None)
+            effect_styles.append({**entry, **style})
+        else:
+            raise SystemExit(f"style {summary['name']!r} is a {summary['styleType']} style, which this exporter does not write yet")
+    return {"id": document_id, "currentPageIndex": 0, "variableCollections": collections, "textStyles": text_styles,
+            "effectStyles": effect_styles, "pages": [p["id"] for p in pages]}
+
+
+def write_free(path, document, pages):
+    """Write atomically, so a failed export never leaves a half file behind.
+
+    The MCP server does not report a page's canvas settings (background, zoom,
+    origin) or the file's preview image, so those are carried over from the
+    file being replaced when there is one.
+    """
+    dump = lambda v: json.dumps(v, separators=(",", ":"), ensure_ascii=False)
+    kept_pages, preview = {}, None
+    if os.path.exists(path):
+        with zipfile.ZipFile(path) as old:
+            for n in old.namelist():
+                if n == "preview.webp":
+                    preview = old.read(n)
+                elif n.startswith("pages/"):
+                    page = json.loads(old.read(n))
+                    kept_pages[page["id"]] = {k: v for k, v in page.items() if k not in ("id", "name", "layers")}
+    tmp = path + ".tmp"
+    with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("meta.json", dump(META))
+        z.writestr("document.json", dump(document))
+        if preview is not None:
+            z.writestr("preview.webp", preview)
+        for p in pages:
+            settings = kept_pages.get(p["id"], {"nameFixed": False})
+            z.writestr(f"pages/{p['id']}.json", dump({"id": p["id"], "name": p["name"], **settings, "layers": p["layers"]}))
+    os.replace(tmp, path)
+
+
+def index(layers, out):
+    for n in layers:
+        out[n["id"]] = n
+        index(n.get("layers", []), out)
+    return out
+
+
+def comparable(key, value):
+    """A layer field as it is compared.
+
+    A paint bound to a color variable also stores the color it last resolved to.
+    Lunacy refreshes that copy lazily after loading (under a frame with its own
+    theme it can lag), so for bound paints the binding is compared, not the copy.
+    """
+    if key in ("fills", "borders", "shadows", "innerShadows") and isinstance(value, list):
+        return [{k: v for k, v in p.items() if k != "color"} if isinstance(p, dict) and p.get("colorId") else p for p in value]
+    return value
+
+
+def names(l, handle, tool, kind):
+    return sorted(i["name"] for i in search(l, handle, tool, kind))
+
+
+def component_names(l, handle):
+    items, cursor = [], None
+    while True:
+        req = {"operation": "search", "documentHandle": handle, "limit": 200}
+        if cursor:
+            req["cursor"] = cursor
+        data = l.call("components", **req)["data"]
+        items += data["items"]
+        cursor = data.get("nextCursor")
+        if not cursor:
+            return sorted(i["name"] for i in items)
+
+
+def verify(l, handle, path, pages):
+    """Reload a copy of `path` in Lunacy and compare it with the open document. Returns the differences."""
+    check_name = "export-check-" + uuid.uuid4().hex[:8]
+    copy = os.path.join(tempfile.mkdtemp(prefix="lunacy-export-"), check_name + ".free")
+    with zipfile.ZipFile(path) as zi, zipfile.ZipFile(copy, "w", zipfile.ZIP_DEFLATED) as zo:
+        for n in zi.namelist():
+            body = zi.read(n)
+            if n == "document.json":
+                # a new id, or Lunacy reuses the tab that is already open
+                doc = json.loads(body)
+                doc["id"] = base64.urlsafe_b64encode(uuid.uuid4().bytes).decode().rstrip("=")
+                body = json.dumps(doc, separators=(",", ":")).encode()
+            zo.writestr(n, body)
+    # `open -g` hands the sandboxed app the file without bringing it to the front
+    subprocess.run(["open", "-g", "-a", "Lunacy", copy], check=True)
+    tab = None
+    for _ in range(40):
+        time.sleep(0.5)
+        hits = [i for i in documents(l) if i["name"] == check_name and i.get("documentHandle")]
+        if hits:
+            tab = hits[0]
+            break
+    if not tab:
+        return [f"Lunacy did not load the written file ({copy})"]
+    h2, problems = tab["documentHandle"], []
+    try:
+        pages2 = l.call("pages", operation="list", documentHandle=h2)["data"]["items"]
+        if [p["name"] for p in pages2] != [p["name"] for p in pages]:
+            problems.append("page names or order differ")
+        for p in pages2:  # visiting a page makes Lunacy resolve its variable-bound colors
+            rev = [i for i in documents(l) if i.get("documentHandle") == h2][0]["revision"]
+            l.call("pages", operation="activate", documentHandle=h2, expectedRevision=rev, requestId=uuid.uuid4().hex, pageId=p.get("id") or p.get("pageId"))
+            time.sleep(1.0)
+        for p in pages:
+            want = index(p["layers"], {})
+            got = {}
+            for top in p["layers"]:
+                try:
+                    index(as_layers(l.call("layers", operation="get", documentHandle=h2, ids=[top["id"]])), got)
+                except RuntimeError as e:
+                    problems.append(f"{p['name']}: {e}")
+            for i in set(want) | set(got):
+                if i not in want or i not in got:
+                    problems.append(f"{p['name']}: layer {i} is only in {'the app' if i in want else 'the file'}")
+                    continue
+                a, b = want[i], got[i]
+                for k in set(a) | set(b):
+                    if k == "layers":
+                        if [c["id"] for c in a.get("layers", [])] != [c["id"] for c in b.get("layers", [])]:
+                            problems.append(f"{p['name']}: children of {a.get('name')!r} differ")
+                    elif comparable(k, a.get(k)) != comparable(k, b.get(k)):
+                        problems.append(f"{p['name']}: {a.get('name')!r} {k}: app {json.dumps(a.get(k))[:70]} file {json.dumps(b.get(k))[:70]}")
+        for tool, kind in (("variables", "variable"), ("variables", "collection"), ("variables", "theme"), ("styles", "style")):
+            if names(l, handle, tool, kind) != names(l, h2, tool, kind):
+                problems.append(f"{kind} names differ")
+        if component_names(l, handle) != component_names(l, h2):
+            problems.append("component names differ")
+    finally:
+        tab = [i for i in documents(l) if i.get("documentHandle") == h2][0]
+        l.call("documents", operation="close", tabId=tab["tabId"], documentHandle=h2, expectedRevision=tab["revision"], ifUnsaved="discard", requestId=uuid.uuid4().hex)
+        os.remove(copy)
+    return problems
+
+
+def cmd_docs(l, args):
+    for i in documents(l):
+        save = i.get("save") or {}
+        print(f"{i['name']}\t{i.get('state')}\t{'unsaved changes' if save.get('isDirty') else 'clean'}\t{save.get('sourcePath') or '-'}\t{i.get('documentHandle') or '-'}")
+
+
+def cmd_open(l, args):
+    path = os.path.abspath(args.file)
+    if not os.path.isfile(path):
+        raise SystemExit(f"no file at {path}")
+    # Launch Services hands a sandboxed app the file; -g keeps Lunacy behind
+    subprocess.run(["open", "-g", "-a", "Lunacy", path], check=True)
+    want = os.path.splitext(os.path.basename(path))[0]
+    for _ in range(40):
+        time.sleep(0.5)
+        hits = [i for i in documents(l) if i["name"] == want and i.get("documentHandle")]
+        if hits:
+            print(f"{want}\t{hits[0]['documentHandle']}")
+            return
+    raise SystemExit(f"Lunacy did not load {path} within 20 s")
+
+
+def cmd_export(l, args):
+    out = os.path.abspath(args.out)
+    tab = find_document(l, args.name or os.path.splitext(os.path.basename(out))[0])
+    handle = tab["documentHandle"]
+    pages = read_pages(l, handle)
+    document = read_document(l, handle, tab["documentId"], pages)
+    write_free(out, document, pages)
+    layers = sum(len(index(p["layers"], {})) for p in pages)
+    print(f"wrote {out}: {len(pages)} pages, {layers} layers, "
+          f"{sum(len(c['variables']) for c in document['variableCollections'])} variables, "
+          f"{len(document['textStyles']) + len(document['effectStyles'])} styles")
+    if args.verify:
+        problems = verify(l, handle, out, pages)
+        for p in problems[:40]:
+            print("  differs:", p)
+        print(f"verify: {len(problems)} difference(s) in {layers} layers")
+        if len(problems) > args.allow:
+            sys.exit(1)
+
+
+def cmd_shot(l, args):
+    handle = find_document(l, args.name)["documentHandle"]
+    req = {"operation": "screenshot_area", "documentHandle": handle, "x": args.x, "y": args.y, "width": args.w, "height": args.h}
+    page = find_page(l, handle, args.page)
+    if page:
+        req["pageId"] = page
+    result = l._rpc("tools/call", {"name": "images", "arguments": {"request": req}})
+    for c in result.get("content", []):
+        if c.get("type") == "image":
+            with open(args.out, "wb") as f:
+                f.write(base64.b64decode(c["data"]))
+            print(f"wrote {args.out}")
+            return
+    raise SystemExit("no picture came back: " + json.dumps(result)[:400])
+
+
+def cmd_call(l, args):
+    text = open(args.request[1:]).read() if args.request.startswith("@") else args.request
+    try:
+        request = json.loads(text)
+    except json.JSONDecodeError as e:
+        raise SystemExit(f"the request is not JSON: {e}")
+    try:
+        result = l.call(args.tool, **request)
+    except RuntimeError as e:
+        raise SystemExit(str(e))
+    print(result if isinstance(result, str) else json.dumps(result, indent=1))
+
+
+def main():
+    ap = argparse.ArgumentParser(prog="lunacyctl", description=__doc__.split("\n")[0])
+    sub = ap.add_subparsers(dest="command", required=True)
+    sub.add_parser("docs", help="list the open tabs: name, state, saved or not, path, handle").set_defaults(run=cmd_docs)
+    p = sub.add_parser("open", help="load a .free file in Lunacy without bringing it to the front")
+    p.add_argument("file")
+    p.set_defaults(run=cmd_open)
+    p = sub.add_parser("export", help="write an open document to a .free file")
+    p.add_argument("--out", required=True, help="the .free file to write")
+    p.add_argument("--name", help="the tab to export (default: the file name of --out without .free)")
+    p.add_argument("--verify", action="store_true", help="reload the written file in Lunacy and compare it with the open document")
+    p.add_argument("--allow", type=int, default=0, help="with --verify, how many differences to tolerate (default 0)")
+    p.set_defaults(run=cmd_export)
+    p = sub.add_parser("shot", help="write a PNG of a rectangle of the canvas, in document points")
+    p.add_argument("out")
+    for a in ("x", "y", "w", "h"):
+        p.add_argument(a, type=int)
+    p.add_argument("--name", help="the tab (default: the only loaded one)")
+    p.add_argument("--page", help="a page name or id (default: the current page)")
+    p.set_defaults(run=cmd_shot)
+    p = sub.add_parser("call", help="one raw MCP call: TOOL and the request as JSON or @file")
+    p.add_argument("tool")
+    p.add_argument("request")
+    p.set_defaults(run=cmd_call)
+    args = ap.parse_args()
+    l = Lunacy()
+    try:
+        args.run(l, args)
+    finally:
+        l.close()
+
+
+if __name__ == "__main__":
+    main()

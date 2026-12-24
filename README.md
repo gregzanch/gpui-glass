@@ -567,6 +567,18 @@ printf 'click label:Muted\nkey ctrl-alt-shift-d\nscreenshot /tmp/shot.png\n' \
 scripts/install-skill.sh              # --link keeps it in step with this checkout; --uninstall removes it
 ```
 
+## Design library and the Lunacy skill
+
+`assets/gpui-glass.free` is the crate as a [Lunacy](https://icons8.com/lunacy) design file, for mockups that look like the coded result: the palette as color variables with a theme per `ThemePreset`, the density tokens, the text styles, all the icons, and every control as a component with its states (pages Foundations, Icons, Widgets, Panels and Toolbar, Feedback and Data, Mockups). It needs the Geist fonts of `assets/fonts` installed.
+
+`skills/gpui-glass-lunacy` is an agent skill for working on such files, this one or an app's own: how to drive Lunacy through its MCP server, the layer JSON the server does not document (variable bindings, state sets, text properties, themes), and how to keep a design file in step with the code. Lunacy is sandboxed and its server cannot save, so the skill brings `lunacyctl`, which writes an open document to a `.free` file and checks it by loading the file back and comparing every layer:
+
+```bash
+skills/gpui-glass-lunacy/scripts/lunacyctl export --out assets/gpui-glass.free --verify
+```
+
+`scripts/install-skill.sh` installs both skills; give it a name (`scripts/install-skill.sh gpui-glass-lunacy`) for one. The Lunacy skill needs macOS, Lunacy 16 or later running, and Python 3.8 or later; an agent reaches the server with `claude mcp add lunacy -- /Applications/Lunacy.app/Contents/MacOS/Lunacy -mcp`.
+
 ## Keyboard, disabled controls and motion
 
 Every control can be reached and used without the mouse. Tab is bound by gpui-kit's window root; the order is the order the controls are drawn in.
