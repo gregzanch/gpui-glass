@@ -6,6 +6,11 @@ A change that an app can notice gets a line under Unreleased in the pull request
 
 ## [Unreleased]
 
+### Changed
+
+- The glass is a little less clear and a little more blurred to start with: `theme::DEFAULT_GLASS_OPACITY` is 0.86 (it was 0.8) and `theme::DEFAULT_BLUR_RADIUS` is 18 points (12). A saved settings line keeps the values it holds.
+- The examples draw a quiet 3D scene behind their panels, in place of the blue and rose rings.
+
 ## [1.0.0] - 2026-12-24
 
 ### Added

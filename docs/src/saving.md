@@ -50,7 +50,7 @@ fn store(file: &Path, lines: &BTreeMap<String, String>) -> std::io::Result<()> {
 # std::fs::create_dir_all(&dir).unwrap();
 # let file = dir.join("settings.txt");
 # assert!(load(&file).unwrap().is_empty());
-# let lines = BTreeMap::from([("interface".to_string(), "1|scale=1.25 blur=12".to_string())]);
+# let lines = BTreeMap::from([("interface".to_string(), "1|scale=1.25 blur=18".to_string())]);
 # store(&file, &lines).unwrap();
 # assert_eq!(load(&file).unwrap(), lines);
 # std::fs::remove_dir_all(&dir).unwrap();

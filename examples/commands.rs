@@ -161,7 +161,7 @@ impl Modeler {
             history,
             runner: cx.new(|cx| CommandRunner::new(window, cx).commands(commands)),
             focus,
-            picture: common::rings(),
+            picture: common::backdrop(),
             shot: common::Shot::default(),
         }
     }

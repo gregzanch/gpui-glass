@@ -131,9 +131,9 @@ pub const AXIS_COLORS: [Rgba; 3] = [
 ];
 
 /// Default glass panel opacity, 0..1.
-pub const DEFAULT_GLASS_OPACITY: f32 = 0.8;
+pub const DEFAULT_GLASS_OPACITY: f32 = 0.86;
 /// Default backdrop blur radius behind the glass, in points.
-pub const DEFAULT_BLUR_RADIUS: f32 = 12.0;
+pub const DEFAULT_BLUR_RADIUS: f32 = 18.0;
 
 /// The largest backdrop blur radius the tokens hold, in points.
 pub const MAX_BLUR_RADIUS: f32 = 64.0;

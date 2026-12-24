@@ -84,7 +84,7 @@ struct Results {
 impl Results {
     fn new() -> Self {
         Results {
-            picture: common::rings(),
+            picture: common::backdrop(),
             modes: Rc::new(modes()),
             mode: Some(3),
             part: Some("rig/arm/tip".into()),

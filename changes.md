@@ -2,6 +2,15 @@
 
 The notes behind each piece of work, newest first. What each release changed for an app is in `CHANGELOG.md`.
 
+- [x] A quiet 3D scene behind the examples, and glass that is a little less clear and a little more blurred.
+  - Why: the blue and rose rings behind the panels drew the eye away from them.
+  - The scene: a ground grid that fades out, the three axes, a box and a ball, as in the guide's viewport page (`examples/common/backdrop.rs`). It stands still. It is drawn once, in software, into a picture, since a picture is what the glass blurs, and it is seen through the crate's own `Camera`. Ten examples show it: `commands`, `data`, `feedback`, `gallery`, `layout`, `menu_bar`, `minimal`, `plots`, `settings` and `workspace`. A picture now covers the window with its shape kept; it used to be stretched.
+  - The glass: `DEFAULT_GLASS_OPACITY` 0.8 to 0.86, `DEFAULT_BLUR_RADIUS` 12 to 18 points. The blur is rounded to whole texels, so at some sizes 16 points draws the same as 12; 18 is a step up at all of them. An app with a saved settings line keeps what the line says.
+  - Left as it was: the moving picture of the `frost` example, which is there to show the blur following it.
+  - The guide: the pictures of those ten examples and of `frost` are taken again, on Linux, so their shortcuts read Ctrl and not Cmd.
+  - Not done: the design library. In `assets/gpui-glass.free` the glass fill is still 80 % (`CC`) and its background blur 12; both need Lunacy on a Mac.
+  - Verified on Linux (Ubuntu 24.04, x86-64, Rust 1.100.0): all the commands CI runs, the doctests, a new test of the scene (`tests/backdrop.rs`), and the examples run under Xvfb with software Vulkan at twice the scale, before and after, their pictures looked at. Not run on macOS or Windows.
+
 - [x] A faster CI.
   - Why it was slow: the Linux job's cache alone was 8.8 GB of the 10 GB a repository has, so the caches pushed each other out and nearly every run built every dependency again.
   - What: no debug info in CI's builds, and only `staging` saves caches; the tests run in a job beside lint and docs.

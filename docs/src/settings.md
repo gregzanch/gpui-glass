@@ -57,7 +57,7 @@ There is no second copy to keep in step: the settings are read from the [theme](
 ## The saved line
 
 ```text
-1|scale=1.25 opacity=0.8 blur=12 density=compact
+1|scale=1.25 opacity=0.86 blur=18 density=compact
 ```
 
 Anything left out has its default, and values are clamped to their range. The same line works in `GLASS_SETTINGS` for the [examples](examples.md#options-for-every-example).

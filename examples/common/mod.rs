@@ -29,6 +29,8 @@
 // each example uses its own part of this module
 #![allow(dead_code)]
 
+mod backdrop;
+
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -38,38 +40,31 @@ use gpui_glass::icons::Assets;
 use gpui_glass::settings::InterfaceSettings;
 use gpui_kit::*;
 
-/// Size of the [`rings`] picture, in pixels.
-pub const PICTURE: [u32; 2] = [640, 400];
+pub use backdrop::PICTURE;
 
-/// Rings in two colors over a dark ground, as BGRA rows: something with
-/// enough contrast to show through frosted glass.
-pub fn rings() -> Arc<RenderImage> {
+/// The quiet 3D scene of [`backdrop`](mod@backdrop), as a picture to put
+/// behind the glass. It is [`PICTURE`] pixels.
+pub fn backdrop() -> Arc<RenderImage> {
     let [w, h] = PICTURE;
-    let mut bgra = Vec::with_capacity((w * h * 4) as usize);
-    for y in 0..h {
-        for x in 0..w {
-            let dx = x as f32 - w as f32 * 0.38;
-            let dy = y as f32 - h as f32 * 0.55;
-            let wave = ((dx * dx + dy * dy).sqrt() * 0.11).sin();
-            // blue crests and rose troughs, kept dim so the panels lead
-            let (r, g, b) = if wave > 0.0 {
-                (0.20 * wave, 0.32 * wave, 0.62 * wave)
-            } else {
-                (-0.58 * wave, -0.24 * wave, -0.38 * wave)
-            };
-            let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0) as u8;
-            bgra.extend_from_slice(&[byte(b), byte(g), byte(r), 255]);
-        }
-    }
-    frost::image_from_bgra(w, h, bgra)
+    frost::image_from_bgra(w, h, backdrop::pixels())
 }
 
-/// The scene: `picture` (of `size` pixels) filling the window, and offered
+/// Where a picture of `size` pixels goes to cover `view` with its shape
+/// kept: centered, with what does not fit cut off at the sides or at the
+/// top and bottom.
+fn cover(view: Bounds<Pixels>, size: [u32; 2]) -> Bounds<Pixels> {
+    let [w, h] = size.map(|side| side.max(1) as f32);
+    let scale = (f32::from(view.size.width) / w).max(f32::from(view.size.height) / h);
+    Bounds::centered_at(view.center(), gpui_kit::size(px(w * scale), px(h * scale)))
+}
+
+/// The scene: `picture` (of `size` pixels) covering the window, and offered
 /// to the frosted glass every frame.
 pub fn scene(picture: Arc<RenderImage>, size: [u32; 2]) -> impl IntoElement {
     canvas(
         |_, _, _| {},
         move |bounds, _, window, cx| {
+            let bounds = cover(bounds, size);
             let _ = window.paint_image(
                 bounds,
                 bounds,
