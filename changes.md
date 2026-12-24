@@ -10,7 +10,8 @@ The notes behind each piece of work, newest first. What each release changed for
   - Not done: letters that jump to an item, Alt to reach the bar, icons in items (gpui's `MenuItem` has none). A submenu is as clear as the crate's other popups, so words under it show faintly; the menu itself is backed.
   - Design library: `assets/gpui-glass.free` has no menu bar yet. It is edited in Lunacy, which this was not written beside.
   - Verified on Linux: all the commands CI runs; headless window tests (`tests/menu_bar.rs`) for the mouse, the keyboard, submenus, shortcuts, dimming, where actions go, a window too small for the menu, and the height at both densities and a larger scale; `examples/menu_bar.rs` driven with a real pointer and keys under Xvfb with software Vulkan, and its pictures looked at, at the defaults and at 125% compact. Not run on Windows or macOS.
-  - Commit c4a7ec3.
+  - Fixed on the way: the variables test `the_list_refuses_circles_and_bad_names` pressed Cmd+A on every platform and failed on Linux; it presses Ctrl+A there.
+  - Pull request 17.
 
 - [x] Expressions with units in the value fields, and workspace variables: `expr` and `variables` modules, `.formula(..)` on `SliderRow` and `NumberField`, `VariablesPanel`.
   - How: a hand-written parser and evaluator over a number in SI units with its dimension; `Variables` in one gpui global; a field that keeps an expression works it out each time it is drawn and reports a new value through `on_change`, after the frame and once per value. The text box offers names in a list of the crate's own (`widgets/offers.rs`).
