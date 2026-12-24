@@ -43,6 +43,8 @@ use std::time::Instant;
 
 use gpui_kit::*;
 
+use crate::debug::{Mark, Marked};
+
 use crate::icons::Glyph;
 use crate::motion::child_id;
 use crate::theme::{self, accent, fade, pal, pt};
@@ -597,16 +599,26 @@ impl RenderOnce for Player {
             .debug_selector(|| PLAYER_STOP.into())
             .flex_none()
         });
+        let clock = format!(
+            "{} / {}",
+            clock_text(position_s, duration_s),
+            clock_text(duration_s, duration_s)
+        );
+        // the clip as a whole: whether it plays, and where the playhead is
+        let mark = Mark::group(self.id.to_string())
+            .value(format!(
+                "{} {clock}",
+                if self.playing { "playing" } else { "paused" }
+            ))
+            .numeric(position_s)
+            .disabled(!self.loaded);
         let time = mono(if self.loaded { p.ink } else { p.muted })
             .flex_1()
             .min_w_0()
-            .child(format!(
-                "{} / {}",
-                clock_text(position_s, duration_s),
-                clock_text(duration_s, duration_s)
-            ));
+            .child(clock);
         div()
             .id(self.id)
+            .mark(mark)
             .w_full()
             .flex()
             .flex_col()

@@ -140,6 +140,27 @@ impl TableBench<'_> {
     }
 }
 
+/// The one element named `label` in the window's last frame, as
+/// gpui-kit's tests and driver find it ([`gpui_glass::debug`]).
+fn named(cx: &mut VisualTestContext, label: &str) -> gpui_kit::test::ElementSnapshot {
+    use gpui_kit::test::TestQueryExt;
+    cx.update(|window, _| window.find_by_label(label))
+}
+
+#[gpui::test]
+fn the_cells_and_headers_are_found_by_their_words(cx: &mut TestAppContext) {
+    let b = parts(cx, None);
+    assert_eq!(named(b.cx, "Part").role(), Some(Role::ColumnHeader));
+    assert_eq!(named(b.cx, "20 kg").role(), Some(Role::Cell));
+    let rib = named(b.cx, "rib");
+    assert_eq!(rib.role(), Some(Role::Cell));
+
+    // a press on a found cell picks its row
+    let at = rib.bounds().center();
+    click(b.cx, at);
+    assert_eq!(b.picked.borrow().last().copied().flatten(), Some(2));
+}
+
 #[gpui::test]
 fn a_row_click_reports_the_row_in_the_apps_order(cx: &mut TestAppContext) {
     let mut b = parts(cx, None);
@@ -293,6 +314,22 @@ impl TreeBench<'_> {
         click(self.cx, at);
         self.picked.borrow().last().map(|id| id.to_string())
     }
+}
+
+#[gpui::test]
+fn the_rows_are_found_by_their_names_with_their_state(cx: &mut TestAppContext) {
+    let b = scene(cx, None);
+    let rig = named(b.cx, "Rig");
+    assert_eq!(rig.role(), Some(Role::TreeItem));
+    assert_eq!((rig.expanded(), rig.selected()), (Some(false), Some(false)));
+
+    // a press on a found row is a press on the row
+    let at = rig.bounds().center();
+    click(b.cx, at);
+    redraw(b.cx);
+    let rig = named(b.cx, "Rig");
+    assert_eq!((rig.expanded(), rig.selected()), (Some(true), Some(true)));
+    assert_eq!(named(b.cx, "Arm").role(), Some(Role::TreeItem));
 }
 
 #[gpui::test]

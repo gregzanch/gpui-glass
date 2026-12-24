@@ -29,6 +29,7 @@ use gpui_kit::component::{Icon, IconName, Sizable};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
+use super::debug::{Mark, Marked};
 pub use super::focus::Pressable;
 use super::focus::{self, DISABLED_OPACITY, RING_W};
 use super::help::{Help, HelpExt};
@@ -1173,23 +1174,30 @@ impl RenderOnce for SliderRow {
                         .justify_between()
                         .gap(px(8.0))
                         .h(px(18.0))
-                        .child(row_label(self.label, cx))
+                        .child(row_label(self.label.clone(), cx))
                         .child(
                             div()
                                 .font_family(theme::FONT_MONO)
                                 .text_size(pt(theme::TEXT_BODY, cx))
                                 .text_color(pal(cx).ink)
-                                .child(shown),
+                                .child(shown.clone()),
                         ),
                 )
-                .child(rail_canvas(
-                    ElementId::NamedChild(std::sync::Arc::new(self.id), "rail".into()),
-                    self.value,
-                    self.spec,
-                    None,
-                    false,
-                    window,
-                    cx,
+                .child(marked_rail(
+                    Mark::new(Role::Slider, self.label)
+                        .id(self.id.clone())
+                        .value(shown.clone())
+                        .numeric(self.value)
+                        .disabled(true),
+                    rail_canvas(
+                        ElementId::NamedChild(std::sync::Arc::new(self.id), "rail".into()),
+                        self.value,
+                        self.spec,
+                        None,
+                        false,
+                        window,
+                        cx,
+                    ),
                 ))
                 .into_any_element();
         }
@@ -1226,6 +1234,10 @@ impl RenderOnce for SliderRow {
                 )
             }) as ChangeHandler<f64>
         });
+        let mark = Mark::new(Role::Slider, self.label.clone())
+            .id(self.id.clone())
+            .value(shown.clone())
+            .numeric(self.value);
         let readout = value_readout(
             ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), "value".into()),
             shown,
@@ -1267,16 +1279,25 @@ impl RenderOnce for SliderRow {
                     .child(label)
                     .child(readout),
             )
-            .child(rail(
-                ElementId::NamedChild(std::sync::Arc::new(self.id), "rail".into()),
-                self.value,
-                self.spec,
-                on_drag,
-                window,
-                cx,
+            .child(marked_rail(
+                mark,
+                rail(
+                    ElementId::NamedChild(std::sync::Arc::new(self.id), "rail".into()),
+                    self.value,
+                    self.spec,
+                    on_drag,
+                    window,
+                    cx,
+                ),
             ))
             .into_any_element()
     }
+}
+
+/// A slider row's rail under the row's mark: a press on the mark's center
+/// lands on the middle of the rail.
+fn marked_rail(mark: Mark, rail: impl IntoElement) -> Div {
+    div().relative().w_full().child(rail).mark(mark)
 }
 
 /// Whether a rail is being dragged, and how far its handle's halo has
@@ -1432,15 +1453,18 @@ pub fn switch_row(
     on_change: impl Fn(bool, &mut Window, &mut App) + 'static,
     cx: &App,
 ) -> impl IntoElement {
+    let label: SharedString = label.into();
     div()
         .flex()
         .items_center()
         .justify_between()
         .h(px(30.0))
-        .child(row_label(label.into(), cx))
+        .child(row_label(label.clone(), cx))
         .child(
             Switch::new(id)
                 .checked(on)
+                // the name the tests, the driver and a screen reader ask for
+                .accessibility_label(label)
                 .color(accent(cx))
                 .on_click(move |v: &bool, window, cx| on_change(*v, window, cx)),
         )
@@ -1605,6 +1629,11 @@ impl<T: Copy + PartialEq + 'static> RenderOnce for Segmented<T> {
                                 }
                             })
                     })
+                    .mark(
+                        Mark::new(Role::RadioButton, label.clone())
+                            .selected(on)
+                            .disabled(disabled),
+                    )
                     .child(label),
             );
         }
@@ -1772,6 +1801,19 @@ impl RenderOnce for NumberField {
             (false, true) => format!("{prefix} = {value_text}"),
         };
         let radius = px(7.0);
+        // named by its prefix ("x"), or by its id when it has none
+        let mark = Mark::new(
+            Role::SpinButton,
+            if self.prefix.is_empty() {
+                SharedString::from(self.id.to_string())
+            } else {
+                self.prefix.clone()
+            },
+        )
+        .id(self.id.clone())
+        .value(shown.clone())
+        .numeric(self.value)
+        .disabled(self.disabled);
         if self.disabled {
             // the same chip with nothing to press: no editor, no tab stop
             return div()
@@ -1798,6 +1840,7 @@ impl RenderOnce for NumberField {
                         .child(text.to_uppercase())
                 }))
                 .child(div().truncate().child(shown))
+                .mark(mark)
                 .into_any_element();
         }
         let edit_text = self
@@ -1926,6 +1969,7 @@ impl RenderOnce for NumberField {
             }))
             .child(div().truncate().child(shown))
             .child(layer)
+            .mark(mark)
             .into_any_element()
     }
 }
@@ -2167,18 +2211,32 @@ pub fn choice_row(
     on_change: impl Fn(usize, &mut Window, &mut App) + 'static,
     cx: &App,
 ) -> impl IntoElement {
+    let (id, label): (ElementId, SharedString) = (id.into(), label.into());
+    let mark = choice_mark(&id, label.clone(), value, options);
     div()
         .flex()
         .items_center()
         .justify_between()
         .gap(px(10.0))
-        .child(row_label(label.into(), cx))
+        .child(row_label(label, cx))
         .child(
             div()
                 .flex_none()
                 .w(px(150.0))
-                .child(dropdown(id, value, options, on_change, cx)),
+                .child(dropdown(id, value, options, on_change, cx))
+                .mark(mark),
         )
+}
+
+/// The mark of a dropdown row: the row's name, with the choice as its
+/// value. (The box itself is a button named by the choice.)
+fn choice_mark(id: &ElementId, label: SharedString, value: usize, options: &[String]) -> Mark {
+    Mark::new(Role::ComboBox, label)
+        .id(ElementId::NamedChild(
+            std::sync::Arc::new(id.clone()),
+            "choice".into(),
+        ))
+        .value(options.get(value).cloned().unwrap_or_default())
 }
 
 /// [`choice_row`] whose label shows `help` when the pointer rests on it.
@@ -2191,6 +2249,7 @@ pub fn help_choice_row(
     cx: &App,
 ) -> impl IntoElement {
     let id: ElementId = id.into();
+    let mark = choice_mark(&id, help.label.into(), value, options);
     div()
         .flex()
         .items_center()
@@ -2205,7 +2264,8 @@ pub fn help_choice_row(
             div()
                 .flex_none()
                 .w(px(150.0))
-                .child(dropdown(id, value, options, on_change, cx)),
+                .child(dropdown(id, value, options, on_change, cx))
+                .mark(mark),
         )
 }
 
@@ -2218,12 +2278,19 @@ pub fn choice_block(
     on_change: impl Fn(usize, &mut Window, &mut App) + 'static,
     cx: &App,
 ) -> impl IntoElement {
+    let (id, caption): (ElementId, SharedString) = (id.into(), caption.into());
+    let mark = choice_mark(&id, caption.clone(), value, options);
     div()
         .flex()
         .flex_col()
         .gap(px(6.0))
         .child(self::caption(caption, cx))
-        .child(dropdown(id, value, options, on_change, cx))
+        .child(
+            div()
+                .w_full()
+                .child(dropdown(id, value, options, on_change, cx))
+                .mark(mark),
+        )
 }
 
 /// A small pill-shaped text button. Tab stops at it and Enter or Space
@@ -2235,6 +2302,7 @@ pub fn chip_button(
     cx: &App,
 ) -> Stateful<Div> {
     let p = pal(cx);
+    let label: SharedString = label.into();
     div()
         .id(id)
         .h(px(28.0))
@@ -2249,7 +2317,8 @@ pub fn chip_button(
         .text_size(pt(theme::TEXT_SMALL, cx))
         .font_weight(FontWeight::MEDIUM)
         .text_color(p.ink_2)
-        .child(label.into())
+        .child(label.clone())
+        .mark(Mark::button(label))
         .on_click(move |_, window, cx| on_click(window, cx))
         .key_stop(cx)
 }
@@ -2264,6 +2333,7 @@ pub fn primary_button(
     on_click: impl Fn(&mut Window, &mut App) + 'static,
     cx: &App,
 ) -> Stateful<Div> {
+    let label: SharedString = label.into();
     div()
         .id(id)
         .h(px(34.0))
@@ -2280,7 +2350,8 @@ pub fn primary_button(
         .text_size(pt(theme::TEXT_BODY, cx))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(theme::on_accent(cx))
-        .child(label.into())
+        .child(label.clone())
+        .mark(Mark::button(label))
         .on_click(move |_, window, cx| on_click(window, cx))
         // the accent ring would not show against the accent fill
         .key_stop_ring(pal(cx).ink)
@@ -2313,6 +2384,9 @@ pub fn icon_button(
     } else {
         icon.small()
     };
+    let id: ElementId = id.into();
+    // an icon has no words: the button is named by its id
+    let mark = Mark::button(id.to_string()).selected(selected);
     div()
         .id(id)
         .size(px(diameter))
@@ -2324,6 +2398,7 @@ pub fn icon_button(
         .when(selected, |d| d.bg(p.pure_white))
         .when(!selected, |d| d.bg(p.chip).hover(|s| s.bg(p.chip_hover)))
         .child(icon.text_color(if selected { p.ground } else { p.icon }))
+        .mark(mark)
         .on_click(move |_, window, cx| on_click(window, cx))
         .key_stop(cx)
 }
@@ -2341,6 +2416,9 @@ pub fn tool_button(
 ) -> Stateful<Div> {
     let p = pal(cx);
     let icon: Icon = icon.into();
+    let id: ElementId = id.into();
+    // an icon has no words: the button is named by its id
+    let mark = Mark::button(id.to_string()).selected(on);
     div()
         .id(id)
         .size(px(34.0))
@@ -2356,6 +2434,7 @@ pub fn tool_button(
             icon.with_size(px(16.0))
                 .text_color(if on { p.ink } else { p.icon }),
         )
+        .mark(mark)
         .on_click(move |_, window, cx| on_click(window, cx))
         .key_stop(cx)
 }

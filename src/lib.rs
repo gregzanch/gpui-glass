@@ -72,6 +72,10 @@
 //!   the app's user guide.
 //! - [`icons`]: stroke icons, a macro to add an app's own, and the asset
 //!   source that serves them.
+//! - [`debug`]: debug mode. Every control says what it is (role, label,
+//!   value) to gpui-kit's tests and driver, a key writes what the windows
+//!   hold and the app's recorded state to a file, and another outlines
+//!   the controls.
 //! - [`hide`], [`rest`], [`mod@pointer`]: hold-to-hide for the interface,
 //!   resting a window that shows a still picture, and hiding the pointer
 //!   during a scrub.
@@ -104,6 +108,7 @@ pub mod app_layout;
 pub mod bind;
 pub mod color_picker;
 pub mod controls;
+pub mod debug;
 pub mod feedback;
 pub mod frost;
 pub mod glass;
@@ -144,9 +149,11 @@ mod keyboard_tests;
 
 /// Load the bundled fonts, start the theme's tokens at the design's look
 /// and point gpui-component's theme at them. Call once at startup, after
-/// `gpui_kit::init`. The same as [`theme::install`].
+/// `gpui_kit::init`. This is [`theme::install`], and debug mode if the
+/// environment asks for it ([`debug`]).
 pub fn init(cx: &mut gpui_kit::App) {
     theme::install(cx);
+    debug::init(cx);
 }
 
 /// The version of gpui-glass an app was built with, as in the crate's

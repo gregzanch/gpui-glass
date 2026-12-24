@@ -47,6 +47,7 @@ use std::collections::{BTreeMap, HashMap};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
+use super::debug::{Mark, Marked};
 use super::glass::frosted_glass;
 use super::theme::{self, pal, pt};
 
@@ -1054,6 +1055,13 @@ fn section_card(section: Section, rect: Rect, cx: &mut App) -> AnyElement {
             .p(px(theme::PANEL_PAD))
             .gap(px(12.0)),
     };
+    // named by its title, or by its id when it has none
+    let mark = Mark::group(
+        section
+            .title
+            .clone()
+            .unwrap_or_else(|| id.to_string().into()),
+    );
     let header = (section.title.is_some() || section.actions.is_some()).then(|| {
         div()
             .flex()
@@ -1074,6 +1082,7 @@ fn section_card(section: Section, rect: Rect, cx: &mut App) -> AnyElement {
     placed(rect, card)
         .id(id)
         .debug_selector(move || selector)
+        .mark(mark)
         .flex()
         .flex_col()
         .children(header)

@@ -47,6 +47,8 @@ use gpui_kit::component::{Icon, Sizable};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
+use super::debug::{Mark, Marked};
+
 use super::focus::{self, Pressable, DISABLED_OPACITY};
 use super::glass::frosted_glass;
 use super::motion;
@@ -199,8 +201,20 @@ impl RenderOnce for ToolButton {
         let ring = motion::mix(focus::ring_color(cx), on_accent(cx), chosen);
         let (disabled, on_click) = (self.disabled, self.on_click);
         let selector = self.label.as_ref().map(|l| ToolButton::selector(l));
+        // named by its label, or by its id when it has none
+        let name = self
+            .label
+            .clone()
+            .unwrap_or_else(|| self.id.to_string().into());
+        let mut mark = Mark::button(name)
+            .selected(self.selected)
+            .disabled(disabled);
+        if self.toggled {
+            mark = mark.checked(true);
+        }
         div()
             .id(self.id)
+            .mark(mark)
             .when_some(selector, |d, s| d.debug_selector(move || s))
             .size(px(TOOL))
             .flex()
@@ -358,8 +372,10 @@ impl RenderOnce for Toolbar {
                 .into_any_element(),
         });
         let items: Vec<AnyElement> = items.collect();
+        let mark = Mark::new(Role::Toolbar, self.id.to_string());
         let bar = frosted_glass(TOOL_RADIUS + PAD, cx)
             .id(self.id)
+            .mark(mark)
             // presses on the bar do not reach the scene under it
             .occlude()
             .h(px(TOOLBAR_HEIGHT))

@@ -20,6 +20,7 @@ use gpui_kit::*;
 
 use std::fmt::Debug;
 
+use super::debug::{Mark, Marked};
 use super::motion::{self, child_id};
 use super::theme::{self, pal, pt};
 
@@ -564,6 +565,7 @@ fn tab_strip<P: TabId>(
             .text_color(motion::mix(p.ink_2, p.ink, chosen))
             .when(!on, |d| d.hover(|s| s.bg(p.chip_hover)))
             .child(div().truncate().child(label.clone()))
+            .mark(Mark::new(Role::Tab, label.clone()).selected(on))
             .tooltip(move |window, cx| {
                 gpui_kit::component::tooltip::Tooltip::new(tip.clone()).build(window, cx)
             })
@@ -784,10 +786,12 @@ fn pin_button(
 ) -> impl IntoElement {
     let p = pal(cx);
     let name = id.to_string();
+    let mark = Mark::button(name.clone()).selected(pinned);
     div()
         .id(id)
         // tests find it by name (debug builds only)
         .debug_selector(move || name)
+        .mark(mark)
         .size(px(26.0))
         .flex()
         .items_center()
@@ -903,8 +907,11 @@ fn drop_outline(kind: DropKind, radius: f32, cx: &App) -> impl IntoElement {
 /// A 26 px round header button.
 fn chrome_button(id: ElementId, icon: IconName, f: Handler, cx: &App) -> Stateful<Div> {
     let p = pal(cx);
+    // an icon has no words: the button is named by its id
+    let mark = Mark::button(id.to_string());
     div()
         .id(id)
+        .mark(mark)
         .size(px(26.0))
         .flex()
         .items_center()
@@ -1007,6 +1014,8 @@ impl<P: TabId> RenderOnce for GlassPanel<P> {
         });
         glass(radius, cx)
             .id(self.id.clone())
+            // the panel as a whole: where it is, and whether it is folded
+            .mark(Mark::group(self.title.clone()).expanded(!self.minimized))
             .occlude()
             .w(px(self.width + 2.0 * theme::PANEL_PAD))
             .p(px(pad))

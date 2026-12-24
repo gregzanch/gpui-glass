@@ -36,6 +36,7 @@
 use gpui_kit::*;
 
 use super::color_picker::{color_swatch, hex_text, parse_hex};
+use super::debug::{Mark, Marked};
 use super::icons::Glyph;
 use super::theme::{self, pal, pt, ThemePreset, Tokens, UiColors, UiRole};
 use super::widgets::{self, ButtonLook, SliderRow, SliderSpec};
@@ -338,6 +339,11 @@ fn scale_row(id: &ElementId, scale: f32, cx: &App) -> Div {
         .cursor_pointer()
         .hover(|s| s.bg(p.chip_hover))
         .child(scale_text(scale))
+        .mark(
+            Mark::button("Scale")
+                .value(scale_text(scale))
+                .numeric((f64::from(scale) * 1e6).round() / 1e6),
+        )
         .on_click(|_, _, cx| change(cx, |s| s.scale = 1.0));
     let stepper = div()
         .flex()

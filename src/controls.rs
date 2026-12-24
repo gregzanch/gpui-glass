@@ -32,6 +32,7 @@ use gpui_kit::component::{Icon, IconName, Sizable};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
+use crate::debug::{Mark, Marked};
 use crate::motion::{self, child_id, Reveal};
 use crate::theme::{self, accent, pal, pt};
 
@@ -137,6 +138,7 @@ impl RenderOnce for Collapsing {
         let head = div()
             .id(self.id.clone())
             .debug_selector(|| COLLAPSING_HEAD.into())
+            .mark(Mark::button(self.title.clone()).expanded(open))
             .flex()
             .items_center()
             .gap(px(6.0))
@@ -270,11 +272,20 @@ impl RenderOnce for ProgressRow {
             (None, true) => None,
             (None, false) => Some(percent_text(self.fraction).into()),
         };
+        let mut mark = Mark::new(Role::ProgressIndicator, self.label.clone())
+            .id(self.id.clone())
+            // the fraction as written, without the digits a float adds on its
+            // way to double precision
+            .numeric((f64::from(self.fraction) * 1e6).round() / 1e6);
+        if let Some(text) = &text {
+            mark = mark.value(text.clone());
+        }
         div()
             .flex()
             .items_center()
             .gap(px(10.0))
             .h(px(30.0))
+            .mark(mark)
             .child(
                 div()
                     .flex_none()

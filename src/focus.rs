@@ -35,6 +35,7 @@
 
 use gpui_kit::*;
 
+use super::debug::{Mark, Marked};
 use super::theme;
 
 /// Width of the focus ring, in points. A key stop always carries a border
@@ -72,7 +73,7 @@ pub trait Pressable: Sized {
 
 impl<E> Pressable for E
 where
-    E: StatefulInteractiveElement + ParentElement + Styled,
+    E: StatefulInteractiveElement + ParentElement + Styled + Element,
 {
     fn key_stop_ring(self, ring: Rgba) -> Self {
         self.tab_index(0)
@@ -87,11 +88,20 @@ where
         if !disabled {
             return self;
         }
+        // what the tests, the driver and the dump see of it: an element
+        // inside the control named after it, `<id>-disabled`
+        let mark = Mark::new(Role::Unknown, "disabled")
+            .id(match Element::id(&self) {
+                Some(id) => ElementId::NamedChild(std::sync::Arc::new(id), "disabled".into()),
+                None => "disabled".into(),
+            })
+            .disabled(true);
         self.opacity(DISABLED_OPACITY)
             .tab_stop(false)
             // if the keyboard was already here, Enter and Space do nothing
             .capture_key_down(|_, window, _| window.prevent_default())
             // and the pointer meets a cover instead of the element
             .child(div().absolute().inset_0().occlude().cursor_default())
+            .mark(mark)
     }
 }

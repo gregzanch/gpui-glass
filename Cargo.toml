@@ -11,6 +11,13 @@ repository = "https://github.com/gregzanch/gpui-glass"
 # gpui's headless test windows, for this crate's widget tests and for apps
 # that test their own views
 test-support = ["gpui-kit/test-support"]
+# gpui-kit's driver in a debug build of the app: clicks, keys, screenshots
+# and element queries in the running window, asked for with GPUI_KIT_DRIVER
+# (see `gpui_glass::debug`). It brings test-support with it.
+driver = ["test-support", "gpui-kit/driver"]
+# the same in a release build. Any process of the same user can then take
+# control of the app: for builds that stay on trusted machines only
+driver-in-release = ["driver", "gpui-kit/driver-in-release"]
 
 [dependencies]
 gpui-kit = "1.1"
@@ -35,4 +42,9 @@ required-features = ["test-support"]
 # the loaders, the player and the motion of panels and rows, the same way
 [[test]]
 name = "feedback"
+required-features = ["test-support"]
+
+# the marks on the controls, the dump and the overlay, the same way
+[[test]]
+name = "debug"
 required-features = ["test-support"]

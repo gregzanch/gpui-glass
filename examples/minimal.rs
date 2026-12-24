@@ -26,6 +26,10 @@ struct Minimal {
 impl Render for Minimal {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.shot.frame(window, cx);
+        // what debug mode's dump says of the app's state (kept only while
+        // debug mode is on)
+        gpui_glass::debug::record(cx, "volume", self.volume);
+        gpui_glass::debug::record(cx, "muted", self.muted);
         // the rows show the view's values and report changes back to it:
         // `bind` makes the handler that stores one and redraws
         let body = div()

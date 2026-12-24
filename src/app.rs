@@ -175,6 +175,7 @@ fn open_main_window<V: Render + 'static>(
 /// the ground color and sets the Geist face and the ink, and its children
 /// can be placed absolutely over each other (the scene, then a
 /// [`Layout`](crate::app_layout::Layout) or the panels, then a toolbar).
+/// While [debug mode](crate::debug)'s overlay is on, it is drawn here.
 pub fn root(cx: &App) -> Div {
     let p = pal(cx);
     div()
@@ -184,6 +185,8 @@ pub fn root(cx: &App) -> Div {
         .bg(p.ground)
         .font_family(theme::FONT)
         .text_color(p.ink)
+        // debug mode's outlines, drawn over everything while they are on
+        .children(crate::debug::overlay(cx))
 }
 
 // gpui test windows need its test-support

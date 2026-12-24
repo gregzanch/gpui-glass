@@ -9,6 +9,15 @@
 //! ```text
 //! GLASS_SCREENSHOT=shot.png cargo run --features test-support --example minimal
 //! ```
+//!
+//! With the `driver` feature an example can also be pressed, typed into
+//! and read while it runs (`gpui_glass::debug`):
+//!
+//! ```text
+//! printf 'click label:Muted\nkey ctrl-alt-shift-d\nscreenshot /tmp/shot.png\n' \
+//!   | GPUI_KIT_DRIVER=stdin GLASS_DEBUG_DUMP=/tmp/state.json \
+//!     cargo run --features driver --example minimal
+//! ```
 
 // each example uses its own part of this module
 #![allow(dead_code)]
