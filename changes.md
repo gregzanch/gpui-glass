@@ -2,6 +2,13 @@
 
 The notes behind each piece of work, newest first. What each release changed for an app is in `CHANGELOG.md`.
 
+- [x] Releases go to crates.io, from the tag of the same version.
+  - How: a `crate` job in the Release workflow asks `scripts/release.sh crate` whether the version is on crates.io, checks out its tag if it is not, builds the package, and publishes with a short-lived token (trusted publishing). `RELEASING.md` has the setup.
+  - Decisions: the job is in the same workflow because a tag made with the workflow's own token starts no other workflow; it is a job of its own so that only it can ask for the crates.io token; the package is built before there is a token. A crate that is not on crates.io at all is skipped with a notice, since trusted publishing can only be set up for one that exists. An error from the index stops the job instead of being read as "not published".
+  - The package leaves out the agent files, the scripts, the skills and the Lunacy library, and its license is `(MIT OR Apache-2.0) AND OFL-1.1`, for the Geist fonts.
+  - Not verified: the publishing steps themselves, which run for the first time with the version after 0.2.0.
+  - Commit 951ff47. Released with 0.2.0.
+
 - [x] An agent skill for working with Lunacy design files, `gpui-glass-lunacy`, installable by anyone who builds with gpui, gpui-kit or gpui-glass.
   - Why: Lunacy is sandboxed, so its MCP server can edit an open document but neither saves nor opens a file by path, and much of the layer JSON it accepts (variable bindings, state sets, text properties, layer themes) is not in its documentation. Both were worked out while building `assets/gpui-glass.free`.
   - The skill: `skills/gpui-glass-lunacy` (SKILL.md, REFERENCE.md, `scripts/lunacyctl`). `lunacyctl export` reads every page, variable and style of an open document through the MCP server and writes the `.free` zip itself; `--verify` loads a copy back into Lunacy (`open -g`, which a sandboxed app accepts and which does not raise it) and compares every layer by id, plus the names of variables, themes, styles and components. `docs`, `open`, `shot` and `call` cover the rest of the loop.
