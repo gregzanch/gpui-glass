@@ -10,9 +10,12 @@
 #   scripts/release.sh publish [--since REV]
 #                                          tag the version and make its GitHub
 #                                          release; the Release workflow runs this
+#   scripts/release.sh crate               where the version stands on crates.io:
+#                                          "published", "unpublished", or "new"
+#                                          when the crate is not there at all
 #
-# It needs bash, awk and git, and `publish` needs the GitHub CLI. Nothing
-# here builds the crate. It is written for the bash 3.2 and the awk that
+# It needs bash, awk and git, `publish` needs the GitHub CLI and `crate`
+# needs curl. Nothing here builds the crate. It is written for the bash 3.2 and the awk that
 # macOS ships as well as for Linux.
 
 set -euo pipefail
@@ -369,6 +372,34 @@ cmd_publish() {
   echo "Released $name $version as $tag."
 }
 
+# Asks the crates.io index, which has one line of JSON for each version. Any
+# answer but "found" and "not found" is an error, not a guess: the Release
+# workflow decides from this whether to publish.
+cmd_crate() {
+  [ $# -eq 0 ] || die "crate takes no arguments"
+  local version name url status index
+  version=$(current_version)
+  name=$(package_name)
+  # the index files a name of four letters or more under its first two pairs
+  url="https://index.crates.io/${name:0:2}/${name:2:2}/$name"
+  index=$(mktemp)
+  # shellcheck disable=SC2064
+  trap "rm -f '$index'" EXIT
+  status=$(curl -sS --retry 3 --max-time 30 -o "$index" -w '%{http_code}' "$url") ||
+    die "cannot reach the crates.io index"
+  case "$status" in
+    200)
+      if grep -F "\"vers\":\"$version\"" "$index" >/dev/null; then
+        echo published
+      else
+        echo unpublished
+      fi
+      ;;
+    404) echo new ;;
+    *) die "the crates.io index answered $status for $name" ;;
+  esac
+}
+
 command=${1:-}
 [ $# -gt 0 ] && shift
 case "$command" in
@@ -377,6 +408,7 @@ case "$command" in
   notes) cmd_notes "$@" ;;
   prepare) cmd_prepare "$@" ;;
   publish) cmd_publish "$@" ;;
+  crate) cmd_crate "$@" ;;
   help | -h | --help) usage ;;
   "")
     usage >&2

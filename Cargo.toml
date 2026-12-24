@@ -2,10 +2,21 @@
 name = "gpui-glass"
 version = "0.1.0"
 edition = "2021"
-license = "MIT OR Apache-2.0"
+# the code is MIT or Apache-2.0; the Geist fonts it carries are OFL-1.1
+license = "(MIT OR Apache-2.0) AND OFL-1.1"
 description = "Dark glass panels, a floating panel layout and property rows for gpui apps (built on gpui-kit)."
 readme = "README.md"
 repository = "https://github.com/gregzanch/gpui-glass"
+# what only someone working on this repository needs stays out of the crate
+exclude = [
+    "/.github",
+    "/AGENTS.md",
+    "/RELEASING.md",
+    "/assets/gpui-glass.free",
+    "/changes.md",
+    "/scripts",
+    "/skills",
+]
 
 [features]
 # gpui's headless test windows, for this crate's widget tests and for apps

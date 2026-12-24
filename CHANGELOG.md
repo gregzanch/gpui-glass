@@ -36,12 +36,13 @@ A change that an app can notice gets a line under Unreleased in the pull request
 - `skills/gpui-glass-verify`: an agent skill for testing, driving and inspecting gpui apps, with the `glassctl` helper, and `scripts/install-skill.sh` to install it for all projects.
 - `skills/gpui-glass-lunacy`: an agent skill for building and maintaining Lunacy design files for gpui apps, with the `lunacyctl` helper that writes and verifies `.free` files. `scripts/install-skill.sh` now installs every skill, or the ones named.
 - Examples: `simulation`, `plots`, `data` and `feedback`.
+- On crates.io: `gpui-glass = "0.2"`. A version there is built from the tag of the same version.
 
 ### Changed
 
 - **Breaking:** built on gpui-kit 1.1, which brings gpui 0.3.0, up from gpui-kit 0.12. An app moves to `gpui-kit = "1.1"` in the same step, because its gpui has to be the same crate as this one's. In gpui 0.3.0 a window opens on a later turn of the loop: `gpui_kit::open_window` hands back a task to detach or await where it returned a result. `GlassApp` does that for you.
 - With gpui-kit 1.1 an empty checkbox has a brighter border, and a `checkbox_row` sits one pixel lower.
-- The license is MIT OR Apache-2.0, in place of GPL-2.0-or-later.
+- The license is MIT OR Apache-2.0, in place of GPL-2.0-or-later. The bundled Geist fonts are under OFL-1.1, which `Cargo.toml` now says too.
 - **Breaking:** the theme lives in one gpui global, `theme::Tokens`. The readers (`pal`, `accent`, `pt`, `tokens`) and the helpers that draw with theme colors take `cx` as their last argument, as in `pal(cx)` and `widgets::eyebrow("Scene", cx)`. `theme::update` is the one way to change it.
 - **Breaking:** `InterfaceSettings` is no longer a global of its own. Read it with `settings::get`, change it with `settings::change` and observe it with `settings::observe`.
 - **Breaking:** `theme::Tokens` has a new field, `metrics`, and `InterfaceSettings` a new one, `density`. A struct literal of either needs it, or `..Default::default()`.

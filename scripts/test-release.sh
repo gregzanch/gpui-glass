@@ -207,6 +207,37 @@ expect_ok "publish runs when the release exists" publish --since "$before"
 expect_lacks "publish does not release a version twice" "$GH_LOG" "release create"
 unset GH_RELEASED
 
+# crate, with a stand-in for curl that answers as the crates.io index does
+cat >"$work/bin/curl" <<'EOF'
+#!/usr/bin/env bash
+[ "$INDEX_STATUS" = "down" ] && exit 6
+while [ $# -gt 0 ]; do
+  [ "$1" = "-o" ] && printf '%s\n' "$INDEX_BODY" >"$2"
+  last=$1
+  shift
+done
+echo "$last" >"$CURL_LOG"
+printf '%s' "$INDEX_STATUS"
+EOF
+chmod +x "$work/bin/curl"
+export CURL_LOG=$work/curl.log
+# crate_state STATUS BODY
+crate_state() {
+  PATH="$work/bin:$PATH" INDEX_STATUS=$1 INDEX_BODY=$2 $release crate
+}
+
+expect_equal "crate knows a crate that is not there" "$(crate_state 404 "")" "new"
+expect_has "crate asks for this crate" "$CURL_LOG" "https://index.crates.io/gp/ui/gpui-glass"
+index_line() {
+  printf '{"name":"gpui-glass","vers":"%s","deps":[]}' "$1"
+}
+line=$(index_line "$next_minor")
+expect_equal "crate finds the version" "$(crate_state 200 "$line")" "published"
+line=$(index_line "1$next_minor")
+expect_equal "crate sees that the version is missing" "$(crate_state 200 "$line")" "unpublished"
+expect_fail "crate does not guess from an error" "answered 503" crate_state 503 ""
+expect_fail "crate does not guess without a network" "cannot reach" crate_state down ""
+
 echo
 if [ "$failures" -gt 0 ]; then
   echo "$failures failed"

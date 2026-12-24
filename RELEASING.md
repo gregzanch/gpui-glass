@@ -1,6 +1,6 @@
 # Releasing gpui-glass
 
-The version lives in one place, the `version` line of `Cargo.toml`. A release is that line changing on `main`: the Release workflow then tags the commit `vX.Y.Z` and makes the GitHub release, with the version's part of `CHANGELOG.md` as its notes. Nobody pushes a tag by hand.
+The version lives in one place, the `version` line of `Cargo.toml`. A release is that line changing on `main`: the Release workflow then tags the commit `vX.Y.Z` and makes the GitHub release, with the version's part of `CHANGELOG.md` as its notes, and publishes the crate to crates.io from that tag. Nobody pushes a tag or runs `cargo publish` by hand, except for the very first version (below).
 
 ## While you work
 
@@ -32,14 +32,32 @@ Before 1.0 Cargo treats 0.2 and 0.3 as incompatible and 0.2.3 and 0.2.4 as compa
 
 2. Read `git diff`, then commit it as `Release X.Y.Z`.
 
-3. Get that commit onto `main`, by a pull request or a push. The Release workflow does the rest; the release appears under the repository's Releases.
+3. Get that commit onto `main`, by a pull request or a push. The Release workflow does the rest; the release appears under the repository's Releases and the version on crates.io.
 
-If the workflow fails after the commit is on `main`, fix what it reports and run the failed job again from the Actions page. It does not release a version twice.
+A version on crates.io is there for good: it can be yanked, not replaced. The workflow does not wait for CI, so have CI green on what is being released before step 3.
+
+If the workflow fails after the commit is on `main`, fix what it reports and run the failed job again from the Actions page. It does not release or publish a version twice.
+
+## crates.io
+
+`gpui-glass` X.Y.Z on crates.io is the tag `vX.Y.Z`: the workflow checks the tag out and publishes that, and cargo writes the commit into the crate (`.cargo_vcs_info.json`). `main` is ahead of crates.io between releases. `exclude` in `Cargo.toml` keeps out what only this repository needs.
+
+The workflow signs in by [trusted publishing](https://crates.io/docs/trusted-publishing), so no token is stored. That can only be set up for a crate that exists, so the first version goes up by hand, and until then the workflow leaves crates.io alone:
+
+```bash
+git fetch --tags && git checkout vX.Y.Z
+cargo login                  # a token from crates.io with the publish-new scope
+cargo publish --locked       # never --allow-dirty
+cargo logout && git checkout main
+```
+
+Then, in the crate's settings on crates.io, add a GitHub trusted publisher: owner `gregzanch`, repository `gpui-glass`, workflow `release.yml`, no environment. The token can be revoked.
 
 ## Checking
 
 ```bash
 scripts/release.sh check     # Cargo.toml, Cargo.lock and CHANGELOG.md agree
+scripts/release.sh crate     # is this version on crates.io?
 scripts/test-release.sh      # the script's own tests, on a throwaway copy
 ```
 
@@ -47,5 +65,4 @@ The Release workflow runs both on Linux and on macOS for every pull request that
 
 ## Not set up
 
-- Publishing to crates.io. Apps depend on the repository by tag (the README's "Versions" section).
 - Pre-release versions such as `0.3.0-rc.1`. The scripts take three numbers only.

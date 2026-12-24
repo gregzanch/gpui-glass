@@ -7,8 +7,10 @@
 # On main: the same, and when the push changed the version in Cargo.toml,
 # tags that commit vX.Y.Z and makes the GitHub release from the version's
 # part of CHANGELOG.md. A push that leaves the version alone releases nothing.
+# Then the crate is published to crates.io from that tag, so a version there
+# holds what the tag of the same name holds.
 #
-# Nothing here builds the crate; CI does that.
+# Only the crates.io job builds the crate; CI tests it.
 
 name: Release
 
@@ -72,3 +74,63 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}
           GH_TOKEN: ${{ github.token }}
+
+  crate:
+    name: Publish the version to crates.io
+    needs: release
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: crates-io
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      # to prove to crates.io which workflow this is (trusted publishing),
+      # in place of a stored token
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # the tags
+          fetch-depth: 0
+
+      # a job that failed after the tag was made picks up here when it is
+      # run again, or on the next push: it is the tag that is published,
+      # whatever main has by then
+      - name: Take the tag if crates.io does not have the version
+        id: crate
+        run: |
+          state=$(scripts/release.sh crate)
+          version=$(scripts/release.sh version)
+          echo "gpui-glass $version on crates.io: $state"
+          echo "state=$state" >> "$GITHUB_OUTPUT"
+          case "$state" in
+            unpublished) git checkout --detach "refs/tags/v$version" ;;
+            new) echo "::notice::gpui-glass is not on crates.io yet. The first version is published by hand; see RELEASING.md." ;;
+          esac
+
+      - name: Install the libraries gpui needs
+        if: steps.crate.outputs.state == 'unpublished'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libxkbcommon-dev libxkbcommon-x11-dev libfontconfig-dev libfreetype-dev
+
+      - name: Install the pinned Rust toolchain
+        if: steps.crate.outputs.state == 'unpublished'
+        run: rustup show active-toolchain || rustup toolchain install
+
+      # built here, before there is a token for a build script to read
+      - name: Build the crate as it will be published
+        if: steps.crate.outputs.state == 'unpublished'
+        run: cargo publish --dry-run --locked
+
+      - name: Get a short-lived crates.io token
+        if: steps.crate.outputs.state == 'unpublished'
+        id: auth
+        uses: rust-lang/crates-io-auth-action@v1
+
+      - name: Publish
+        if: steps.crate.outputs.state == 'unpublished'
+        run: cargo publish --locked --no-verify
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}

@@ -40,20 +40,22 @@ It started as the `ui` module of beluga's app (`crates/fdtd-ui`), which now uses
 
 ## Using it from another project
 
-Keep this repository next to your app's checkout and depend on it by path:
+Add it to your app's `Cargo.toml`, with gpui-kit:
 
 ```toml
 [dependencies]
 gpui-kit = "1.1"
+gpui-glass = "0.2"
+```
+
+To build against a checkout of this repository instead, for a change you are making to both, add this to your app's `Cargo.toml`. The path is relative to that file:
+
+```toml
+[patch.crates-io]
 gpui-glass = { path = "../gpui-glass" }
 ```
 
-The path is relative to your app's `Cargo.toml`; adjust it for nested crates.
-Or depend on a release by its tag, so your app builds against a version you picked ("Versions" below):
-
-```toml
-gpui-glass = { git = "https://github.com/gregzanch/gpui-glass", tag = "vX.Y.Z" }
-```
+What is on `main` and not yet released is `gpui-glass = { git = "https://github.com/gregzanch/gpui-glass" }`.
 
 This repository pins Rust 1.100, which gpui-kit 1.1 builds on. It builds independently
 of beluga and does not need beluga's patched `gpui-pre-apple`; that patch is only
@@ -640,11 +642,11 @@ Reveal::new("advanced", open).child(rows);
 
 ## Versions
 
-The version is the `version` line of `Cargo.toml`, and `gpui_glass::VERSION` gives it to your app. Every release is a tag, `vX.Y.Z`, with a GitHub release, and `CHANGELOG.md` lists what each one changed; what is on `main` and not yet released is under its "Unreleased" heading.
+The version is the `version` line of `Cargo.toml`, and `gpui_glass::VERSION` gives it to your app. Every release is a tag, `vX.Y.Z`, with a GitHub release, and the crate of that version on crates.io is built from that tag. `CHANGELOG.md` lists what each one changed; what is on `main` and not yet released is under its "Unreleased" heading.
 
-The numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) as Cargo reads it. Before 1.0, a release that can break your app (a public name removed or renamed, a signature changed, a saved line that no longer reads) raises the middle number, and one that only adds or fixes raises the last. So a tag `v0.2.x` can move to a later `v0.2.y` without changes to your code, and moving to `v0.3.0` is when to read the changelog first.
+The numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) as Cargo reads it. Before 1.0, a release that can break your app (a public name removed or renamed, a signature changed, a saved line that no longer reads) raises the middle number, and one that only adds or fixes raises the last. So `gpui-glass = "0.2"` takes a later 0.2.y without changes to your code, and moving to 0.3 is when to read the changelog first.
 
-`RELEASING.md` has how a release is cut: `scripts/release.sh prepare` writes it, and the Release workflow tags it once it is on `main`.
+`RELEASING.md` has how a release is cut: `scripts/release.sh prepare` writes it, and the Release workflow tags and publishes it once it is on `main`.
 
 ## Tests
 
