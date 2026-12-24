@@ -209,7 +209,7 @@ fn main() {
             cx.set_menus(menus(false));
         },
         |_, _| Notes {
-            picture: common::rings(),
+            picture: common::backdrop(),
             note: "Every shortcut in the menus is read from the app's key bindings.".into(),
             grid: false,
             last: "None yet".into(),

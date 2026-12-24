@@ -124,7 +124,7 @@ impl Bench {
         cx.observe(&response, |_, _, cx| cx.notify()).detach();
         let (left, right) = recording();
         Bench {
-            picture: common::rings(),
+            picture: common::backdrop(),
             f0,
             q,
             response,

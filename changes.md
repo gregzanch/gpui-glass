@@ -6,9 +6,21 @@ The notes behind each piece of work, newest first. What each release changed for
   - What was missing in `assets/gpui-glass.free`: the menu bar (pull request 17), the command runner (18), and styled text, code and math (19). Found on the way: the settings panel still had a switch the crate no longer has and lacked the density row, the split panel and the `copy` and `chevron-up` icons were not drawn, and the metrics list on Foundations stopped at the first 15.
   - What: sections for the menu bar and the command runner on Panels and Toolbar, a "Text, code and math" board on Widgets, a mockup of each example, 23 variables (the syntax colors, the accent at 42 %, the highlight, the sizes of the bar and the runner) and 9 text styles. The settings panel is redrawn from `settings.rs`, in the workspace mockups too.
   - Decisions: the formulas are the outlines the crate itself draws, and the code's colors come from `code::highlight`, so neither is a guess. A run of text cannot have a background in Lunacy, so code and highlighted words are small frames beside the text.
+  - Also the new default glass (86 %, 18 points) in every theme, and the quiet 3D scene in place of the rings, drawn as vectors with the example's camera.
+  - Known: Lunacy resolves some colors of the Ember mockup against Midnight when it loads the file, as it did before this. The file holds the right theme and colors; choosing Ember again on the frame should refresh them.
   - The skill's `REFERENCE.md` has what was learnt: several styles in one text, where a path must start, inserting a child, deleting a variable.
   - Verified on macOS: every changed area looked at in Lunacy beside pictures of the examples taken with the driver; `lunacyctl export --verify` reports 0 differences.
-  - Commit 8251627. Not released: it changes nothing in the crate.
+  - Commit 8251627, and the merge after it for the new glass. Released with 1.1.0.
+
+- [x] A quiet 3D scene behind the examples, and glass that is a little less clear and a little more blurred.
+  - Why: the blue and rose rings behind the panels drew the eye away from them.
+  - The scene: a ground grid that fades out, the three axes, a box and a ball, as in the guide's viewport page (`examples/common/backdrop.rs`). It stands still. It is drawn once, in software, into a picture, since a picture is what the glass blurs, and it is seen through the crate's own `Camera`. Ten examples show it: `commands`, `data`, `feedback`, `gallery`, `layout`, `menu_bar`, `minimal`, `plots`, `settings` and `workspace`. A picture now covers the window with its shape kept; it used to be stretched.
+  - The glass: `DEFAULT_GLASS_OPACITY` 0.8 to 0.86, `DEFAULT_BLUR_RADIUS` 12 to 18 points. The blur is rounded to whole texels, so at some sizes 16 points draws the same as 12; 18 is a step up at all of them. An app with a saved settings line keeps what the line says.
+  - Left as it was: the moving picture of the `frost` example, which is there to show the blur following it.
+  - The guide: the pictures of those ten examples and of `frost` are taken again, on Linux, so their shortcuts read Ctrl and not Cmd.
+  - Design library: done with "The design library caught up with the code".
+  - Verified on Linux (Ubuntu 24.04, x86-64, Rust 1.100.0): all the commands CI runs, the doctests, a new test of the scene (`tests/backdrop.rs`), and the examples run under Xvfb with software Vulkan at twice the scale, before and after, their pictures looked at. Not run on macOS or Windows.
+  - Commit 6f38f4a. Released with 1.1.0.
 
 - [x] A faster CI.
   - Why it was slow: the Linux job's cache alone was 8.8 GB of the 10 GB a repository has, so the caches pushed each other out and nearly every run built every dependency again.

@@ -582,7 +582,7 @@ mod tests {
     #[test]
     fn a_saved_line_reads_back_the_same() {
         let default = InterfaceSettings::default();
-        assert_eq!(default.to_pref(), "1|scale=1 opacity=0.8 blur=12");
+        assert_eq!(default.to_pref(), "1|scale=1 opacity=0.86 blur=18");
         assert_eq!(
             InterfaceSettings::from_pref(&default.to_pref()),
             Some(default)
@@ -620,7 +620,7 @@ mod tests {
         };
         assert_eq!(
             compact.to_pref(),
-            "1|scale=1 opacity=0.8 blur=12 density=compact"
+            "1|scale=1 opacity=0.86 blur=18 density=compact"
         );
         assert_eq!(
             InterfaceSettings::from_pref(&compact.to_pref()),

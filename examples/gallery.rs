@@ -116,7 +116,7 @@ impl Gallery {
     fn new(cx: &mut Context<Self>) -> Self {
         Gallery {
             layout: cx.new(|_| PanelLayout::default()),
-            picture: common::rings(),
+            picture: common::backdrop(),
             level: 0.6,
             rate: 440.0,
             offset: 12.5,

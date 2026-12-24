@@ -237,7 +237,7 @@ fn main() {
                     .and_then(|line| LayoutSizes::from_pref(&line))
                     .unwrap_or_default()
             }),
-            picture: common::rings(),
+            picture: common::backdrop(),
             file: 0,
             exposure: 0.4,
             roughness: 0.35,

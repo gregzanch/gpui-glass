@@ -144,7 +144,7 @@ impl Workspace {
             .unwrap_or_default();
         Workspace {
             layout: cx.new(|_| layout),
-            picture: common::rings(),
+            picture: common::backdrop(),
             visible: WorkPane::FIXED.to_vec(),
             tool: Tool::Select,
             shading: Shading::Lit,

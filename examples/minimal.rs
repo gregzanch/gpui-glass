@@ -81,7 +81,7 @@ fn main() {
         Assets::new(),
         |_| {},
         |_, _| Minimal {
-            picture: common::rings(),
+            picture: common::backdrop(),
             volume: 0.7,
             muted: false,
             shot: common::Shot::default(),

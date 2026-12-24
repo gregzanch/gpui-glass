@@ -160,7 +160,7 @@ impl Demo {
         history.record(look, |_| String::new(), now);
         let mut demo = Demo {
             layout: cx.new(|_| PanelLayout::default()),
-            picture: common::rings(),
+            picture: common::backdrop(),
             clips: [clip(9, 220.0), clip(5, 90.0)],
             loaded: 0,
             working_since: None,

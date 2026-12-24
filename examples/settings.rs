@@ -59,7 +59,7 @@ impl SettingsDemo {
         })
         .detach();
         SettingsDemo {
-            picture: common::rings(),
+            picture: common::backdrop(),
             saved: settings::get(cx).to_pref(),
             exposure: 0.4,
             quality: Quality::Good,

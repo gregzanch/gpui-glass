@@ -262,7 +262,7 @@ settings::change(cx, |s| {
     s.density = Density::Compact;
     s.scale = 1.25;
 });
-// saved as "1|scale=1.25 opacity=0.8 blur=12 density=compact"
+// saved as "1|scale=1.25 opacity=0.86 blur=18 density=compact"
 ```
 
 Behind both is one table, `theme::Metrics`: spacing steps (`space_xxs` to `space_xl`), paddings, control heights (`row_h`, `control_h`, `field_h`, ..) and corner radii, in design points, with one set of values per density. Every row of the crate draws from it, the loaders, badges, player and gradient bar included, and a row of your own that does the same follows the scale and the density without knowing either. `theme::sizes(cx)` is the table at the live scale, as gpui lengths:

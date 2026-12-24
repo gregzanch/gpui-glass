@@ -9,7 +9,7 @@ Eleven tools: `session, documents, pages, components, styles, variables, librari
 - Mutating calls on `documents`, `pages`, `components`, `styles`, `variables` need `documentHandle`, `expectedRevision` (from `documents.list`, it changes with every edit) and a unique `requestId`.
 - `layers.create` takes `documentHandle`, `pageId` and `layersJson` (a JSON string of a layer array) and answers only "Created N layers successfully".
 - `layers.get` with `ids` returns the full subtree; `layers.area` with `maxDepth: 1` lists what is in a rectangle (top-level layers of a page: a very large rectangle).
-- `layers.update` takes `layersJson` with `_t`, `id` and the fields to change. To insert a child at a place, read the parent, put the child into its `layers` and update the parent; `layers.create` with `parentId` puts it first. `layers.delete` takes `ids`.
+- `layers.update` takes `layersJson` with `_t`, `id` and the fields to change. To insert a child at a place, read the parent, put the child into its `layers` and update the parent; `layers.create` with `parentId` puts it first. Do not send a parent and its descendants in one update: the parent's copy wins. `layers.delete` takes `ids`.
 - `images.screenshot_area` returns a PNG at 1x of `x, y, width, height` on `pageId`.
 - `apply` batches: at most 100 changes, 2 MiB a request. `clientId` names a created thing so later changes of the same batch can use `{"clientRef": "..."}`; the answer's `data.clientIds` maps them to real ids.
 - `documentation` `topic` (`overview, components, styles, variables, documents, libraries`) has each tool's actions.
@@ -41,6 +41,7 @@ Eleven tools: `session, documents, pages, components, styles, variables, librari
 
 - Color: `colorId` beside `color` in a paint or a shadow.
 - Number: `"binds":[{"field":20,"numberId":"<variable id>","number":16}]`. Fields 20 to 23 are the four corner radii.
+- Updating a frame that has a `themes` key keeps the key but writes the colors you send: under another theme, send that theme's values as `color`. Loading a file can also resolve such a frame against the default theme until its theme is chosen again in the app.
 - A layer's own theme: `variables.apply` with `{"action":"setLayerTheme","layerIds":[...],"collection":{"id":...},"theme":{"id":...}}`. It reads back as `"themes":[{"id":"<collection>","themeId":"<theme>"}]`.
 
 ### Components, state sets, text properties
@@ -75,6 +76,7 @@ A component is a frame with `"_t":"COMPONENT"` and a `componentId`. A state set 
  "values":[{"theme":{"clientRef":"t0"},"value":{"kind":"literal","value":"9D8CFF"}}, ...]}
 ```
 
+- Change a value: `{"action":"setValues","variable":{"id":...},"values":[{"theme":{"id":...},"value":{"kind":"literal","value":"DB161820"}}]}`. In a large document (4900 layers here) a color that many layers use fails with `InternalError`, and `setLayerTheme` with `too many text layers`, even for one icon. Then export, change the value in the file's `document.json` and `reopen` it.
 - Delete a variable: `{"action":"deleteVariable","variable":{"id":...}}`. Rebind the layers that use it first.
 - Variable `type`: `color`, `float`, `bool`, `text`. A `/` in a name makes a group.
 - Text style: `styles.apply` `{"action":"create","name":"Body","type":"text","value":{"font":"Geist-Regular","fontSize":13,"lineHeight":21}}`.
