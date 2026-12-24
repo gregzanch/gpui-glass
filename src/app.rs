@@ -131,6 +131,13 @@ impl GlassApp {
                 focus,
                 ..Default::default()
             };
+            if focus {
+                // GPUI's window focus makes the window key, but an app
+                // launched from a terminal or an IDE may still be inactive
+                // on macOS. Activate the application separately so the new
+                // window can actually come in front.
+                cx.activate(true);
+            }
             open_main_window(options, cx, build);
             cx.on_window_closed(|cx, _| {
                 if cx.windows().is_empty() {

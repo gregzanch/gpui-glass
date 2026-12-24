@@ -2,6 +2,10 @@
 
 The notes behind each piece of work, newest first. What each release changed for an app is in `CHANGELOG.md`.
 
+- [x] Focused GPUI windows now activate their application before opening, so examples launched from a terminal or IDE come to the front on macOS. `GlassApp::focus(false)` still skips activation for callers that explicitly want a background window, and the examples' screenshot mode keeps that behavior.
+  - Verified: `cargo fmt --all -- --check`, `cargo check --all-targets`, `cargo test --features test-support` (255 library tests, 64 integration tests and 35 doctests passed; 1 timing test ignored), `cargo clippy --all-targets -- -D warnings`, `cargo doc --workspace --no-deps`, `scripts/release.sh check` and `git diff --check`. A normal example was not launched because it intentionally changes application focus.
+  - Commit 8965ac0.
+
 - [x] What fresno's app taught, brought into the crate, and motion for the panels: `feedback`, `player`, `gradient` and `history` modules, and more of `motion`. Fresno (an ocean acoustics app built on this crate) had written each of these for itself.
   - From fresno: its spinner became `feedback::spinner`; its transport (waveform bars, playhead, seek by press and drag, the clock text) became `player::Player` with `Peaks`; its `History` and `Gradient` came over with their tests; its accent Run button became `widgets::primary_button`; its empty state became `feedback::empty_state`.
   - New beside them: three more loaders (`dots`, `bars`, `pulse`), `skeleton` and `skeleton_lines`, `badge` and `live_badge`, `loading_row`, `PlayClock`, `gradient_bar`, and a saved line for a gradient.
