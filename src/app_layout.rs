@@ -49,6 +49,7 @@ use gpui_kit::*;
 
 use super::debug::{Mark, Marked};
 use super::glass::frosted_glass;
+use super::rich_text::RichText;
 use super::theme::{self, pal, pt};
 
 /// How long a child of a [`Layout`] is along the layout's axis, in points.
@@ -254,7 +255,7 @@ enum Look {
 pub struct Section {
     key: SharedString,
     track: Track,
-    title: Option<SharedString>,
+    title: Option<RichText>,
     actions: Option<AnyElement>,
     content: Option<AnyElement>,
     look: Look,
@@ -304,7 +305,7 @@ impl Section {
     }
 
     /// A title in the card's header.
-    pub fn title(mut self, title: impl Into<SharedString>) -> Self {
+    pub fn title(mut self, title: impl Into<RichText>) -> Self {
         self.title = Some(title.into());
         self
     }
@@ -1078,7 +1079,8 @@ fn section_card(section: Section, rect: Rect, cx: &mut App) -> AnyElement {
     let mark = Mark::group(
         section
             .title
-            .clone()
+            .as_ref()
+            .map(RichText::plain_text)
             .unwrap_or_else(|| id.to_string().into()),
     );
     let header = (section.title.is_some() || section.actions.is_some()).then(|| {

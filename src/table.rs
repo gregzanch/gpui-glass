@@ -56,6 +56,7 @@ use gpui_kit::component::{Icon, IconName, Sizable, Size, Theme};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
+use crate::rich_text::RichText;
 use crate::theme::{self, fade, pal, pt};
 
 /// Test selector of the table's outer element.
@@ -76,7 +77,7 @@ pub enum Align {
 /// One column: its header and how its cells sit.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Column {
-    title: SharedString,
+    title: RichText,
     width: f32,
     align: Align,
     sortable: bool,
@@ -84,7 +85,7 @@ pub struct Column {
 }
 
 impl Column {
-    pub fn new(title: impl Into<SharedString>) -> Self {
+    pub fn new(title: impl Into<RichText>) -> Self {
         Column {
             title: title.into(),
             width: 110.0,
@@ -133,7 +134,7 @@ enum Key {
 
 /// One cell: what it shows and what it sorts by.
 pub struct Cell {
-    text: SharedString,
+    text: RichText,
     key: Key,
     color: Option<Rgba>,
     /// Drawn in the theme's caption color unless `color` is set. Kept as
@@ -146,10 +147,10 @@ pub struct Cell {
 
 impl Cell {
     /// A cell of text. It sorts by that text, ignoring case.
-    pub fn text(text: impl Into<SharedString>) -> Self {
+    pub fn text(text: impl Into<RichText>) -> Self {
         let text = text.into();
         Cell {
-            key: Key::Text(text.clone()),
+            key: Key::Text(text.plain_text()),
             text,
             color: None,
             muted: false,
@@ -160,7 +161,7 @@ impl Cell {
 
     /// A number, shown as `text` and sorted by `value`. Drawn in the
     /// monospace face so digits line up down the column.
-    pub fn number(value: f64, text: impl Into<SharedString>) -> Self {
+    pub fn number(value: f64, text: impl Into<RichText>) -> Self {
         Cell {
             text: text.into(),
             key: Key::Number(value),
@@ -181,7 +182,7 @@ impl Cell {
     /// or [`Cell::sort_text`] says otherwise.
     pub fn element(element: impl IntoElement) -> Self {
         Cell {
-            text: SharedString::default(),
+            text: RichText::new(),
             key: Key::Text(SharedString::default()),
             color: None,
             muted: false,
@@ -405,7 +406,7 @@ impl TableDelegate for Rows {
         let Some(column) = self.columns.get(col_ix) else {
             return StockColumn::new(format!("c{col_ix}"), "");
         };
-        let mut stock = StockColumn::new(format!("c{col_ix}"), column.title.clone())
+        let mut stock = StockColumn::new(format!("c{col_ix}"), column.title.plain_text())
             .width(px(self.widths.get(col_ix).copied().unwrap_or(column.width)))
             .resizable(column.resizable)
             .movable(false);
@@ -538,7 +539,7 @@ impl TableDelegate for Rows {
         if source >= self.rows || col_ix >= self.columns.len() {
             return String::new();
         }
-        (self.cell)(source, col_ix).text.to_string()
+        (self.cell)(source, col_ix).text.plain_text().to_string()
     }
 
     fn cell_label(&self, row_ix: usize, col_ix: usize, cx: &App) -> Option<SharedString> {

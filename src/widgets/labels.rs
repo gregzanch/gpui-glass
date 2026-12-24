@@ -1,22 +1,24 @@
 //! Text and rules: captions, notes, field labels and their help forms.
+//! The words can be a string or [`RichText`]: some of them bold, struck
+//! out, highlighted, or math.
 
 use gpui_kit::*;
 
 use crate::help::{Help, HelpExt};
+use crate::rich_text::RichText;
 use crate::theme::{self, pal, pt};
 
 /// Uppercase 11 px muted caption above a section or title.
-pub fn eyebrow(text: impl Into<SharedString>, cx: &App) -> Div {
-    let text: SharedString = text.into();
+pub fn eyebrow(text: impl Into<RichText>, cx: &App) -> Div {
     div()
         .text_size(pt(theme::TEXT_CAPTION, cx))
         .font_weight(FontWeight::MEDIUM)
         .text_color(pal(cx).muted)
-        .child(SharedString::from(text.to_uppercase()))
+        .child(text.into().uppercase())
 }
 
 /// An 11 px muted label.
-pub fn caption(text: impl Into<SharedString>, cx: &App) -> Div {
+pub fn caption(text: impl Into<RichText>, cx: &App) -> Div {
     div()
         .text_size(pt(theme::TEXT_CAPTION, cx))
         .text_color(pal(cx).muted)
@@ -24,12 +26,12 @@ pub fn caption(text: impl Into<SharedString>, cx: &App) -> Div {
 }
 
 /// An 11 px muted line of analysis text.
-pub fn note(text: impl Into<SharedString>, cx: &App) -> Div {
+pub fn note(text: impl Into<RichText>, cx: &App) -> Div {
     caption(text, cx)
 }
 
 /// A warning line, in the warning color.
-pub fn warn_note(text: impl Into<SharedString>, cx: &App) -> Div {
+pub fn warn_note(text: impl Into<RichText>, cx: &App) -> Div {
     div()
         .text_size(pt(theme::TEXT_CAPTION, cx))
         .text_color(pal(cx).warn)
@@ -42,22 +44,22 @@ pub fn hairline(cx: &App) -> Div {
 }
 
 /// A 13 px row label, for a control laid out by hand.
-pub fn field_label(text: impl Into<SharedString>, cx: &App) -> Div {
-    row_label(text.into(), cx)
+pub fn field_label(text: impl Into<RichText>, cx: &App) -> Div {
+    row_label(text, cx)
 }
 
 /// A 13 px row label.
-pub(super) fn row_label(text: SharedString, cx: &App) -> Div {
+pub(super) fn row_label(text: impl Into<RichText>, cx: &App) -> Div {
     div()
         .text_size(pt(theme::TEXT_BODY, cx))
         .text_color(pal(cx).ink_2)
         .truncate()
-        .child(text)
+        .child(text.into())
 }
 
 /// A 13 px row label that shows `help` when the pointer rests on it.
 pub fn help_label(id: impl Into<ElementId>, help: Help, cx: &App) -> Stateful<Div> {
-    row_label(help.label.into(), cx)
+    row_label(help.label, cx)
         .id(id)
         .hover(|s| s.text_color(pal(cx).ink))
         .help(help)

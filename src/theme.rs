@@ -876,17 +876,64 @@ pub fn scaled(v: f32, cx: &App) -> Pixels {
     tokens(cx).scaled(v)
 }
 
+/// The bundled faces: every weight the design uses, and the bold and
+/// italic ones that styled text needs. gpui does not slant or thicken a
+/// face that is missing: it draws the nearest one there is.
+const FACES: [(&str, &[u8]); 11] = [
+    (
+        "Geist-Light",
+        include_bytes!("../assets/fonts/Geist-Light.ttf"),
+    ),
+    (
+        "Geist-Regular",
+        include_bytes!("../assets/fonts/Geist-Regular.ttf"),
+    ),
+    (
+        "Geist-Medium",
+        include_bytes!("../assets/fonts/Geist-Medium.ttf"),
+    ),
+    (
+        "Geist-SemiBold",
+        include_bytes!("../assets/fonts/Geist-SemiBold.ttf"),
+    ),
+    (
+        "Geist-Bold",
+        include_bytes!("../assets/fonts/Geist-Bold.ttf"),
+    ),
+    (
+        "Geist-Italic",
+        include_bytes!("../assets/fonts/Geist-Italic.ttf"),
+    ),
+    (
+        "Geist-BoldItalic",
+        include_bytes!("../assets/fonts/Geist-BoldItalic.ttf"),
+    ),
+    (
+        "GeistMono-Regular",
+        include_bytes!("../assets/fonts/GeistMono-Regular.ttf"),
+    ),
+    (
+        "GeistMono-Bold",
+        include_bytes!("../assets/fonts/GeistMono-Bold.ttf"),
+    ),
+    (
+        "GeistMono-Italic",
+        include_bytes!("../assets/fonts/GeistMono-Italic.ttf"),
+    ),
+    (
+        "GeistMono-BoldItalic",
+        include_bytes!("../assets/fonts/GeistMono-BoldItalic.ttf"),
+    ),
+];
+
 /// Load the bundled fonts, start the tokens at the design's look (tokens
 /// set before this call are kept) and make gpui-component's theme follow
 /// them. Call once at startup, after `gpui_kit::init`.
 pub fn install(cx: &mut App) {
-    let fonts: Vec<Cow<'static, [u8]>> = vec![
-        Cow::Borrowed(include_bytes!("../assets/fonts/Geist-Regular.ttf")),
-        Cow::Borrowed(include_bytes!("../assets/fonts/Geist-Light.ttf")),
-        Cow::Borrowed(include_bytes!("../assets/fonts/Geist-Medium.ttf")),
-        Cow::Borrowed(include_bytes!("../assets/fonts/Geist-SemiBold.ttf")),
-        Cow::Borrowed(include_bytes!("../assets/fonts/GeistMono-Regular.ttf")),
-    ];
+    let fonts = FACES
+        .iter()
+        .map(|(_, bytes)| Cow::Borrowed(*bytes))
+        .collect();
     if let Err(e) = cx.text_system().add_fonts(fonts) {
         eprintln!("could not load the Geist fonts: {e}");
     }
@@ -1197,6 +1244,38 @@ mod tests {
             // panels stand off the background, and both stay dark
             assert!(luminance(panel) > luminance(ground), "{}", t.name());
             assert!(luminance(panel) < 0.03, "{}: every theme is dark", t.name());
+        }
+    }
+
+    /// Reads the faces with the parser the math fonts are read with.
+    #[cfg(feature = "math")]
+    #[test]
+    fn every_bundled_face_is_the_one_it_is_named() {
+        for (name, bytes) in FACES {
+            let face = ttf_parser::Face::parse(bytes, 0).unwrap();
+            let weight = match name.split('-').next_back().unwrap() {
+                "Light" => 300,
+                "Regular" | "Italic" => 400,
+                "Medium" => 500,
+                "SemiBold" => 600,
+                "Bold" | "BoldItalic" => 700,
+                other => panic!("{other}"),
+            };
+            assert_eq!(face.weight().to_number(), weight, "{name}");
+            assert_eq!(face.is_italic(), name.ends_with("Italic"), "{name}");
+            assert_eq!(face.is_monospaced(), name.contains("Mono"), "{name}");
+            // gpui takes no face without one, and the rest is what every
+            // other face has
+            for c in ['m', 'é', '…', '€', '→', '−'] {
+                assert_eq!(
+                    face.glyph_index(c).is_some(),
+                    ttf_parser::Face::parse(FACES[1].1, 0)
+                        .unwrap()
+                        .glyph_index(c)
+                        .is_some(),
+                    "{name}: {c}"
+                );
+            }
         }
     }
 

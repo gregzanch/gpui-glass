@@ -8,6 +8,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::{row_label, ChangeHandler};
+use crate::rich_text::RichText;
 use crate::theme;
 
 /// The text box behind a [`text_row`], kept per field across frames.
@@ -47,7 +48,7 @@ impl TextEditor {
 #[derive(IntoElement)]
 pub struct TextRow {
     id: ElementId,
-    label: SharedString,
+    label: RichText,
     value: String,
     placeholder: Option<SharedString>,
     box_height: Option<f32>,
@@ -71,7 +72,7 @@ impl TextRow {
 
 pub fn text_row(
     id: impl Into<ElementId>,
-    label: impl Into<SharedString>,
+    label: impl Into<RichText>,
     value: &str,
     on_change: impl Fn(String, &mut Window, &mut App) + 'static,
 ) -> TextRow {
@@ -154,7 +155,7 @@ impl AreaEditor {
 #[derive(IntoElement)]
 pub struct TextAreaRow {
     id: ElementId,
-    label: SharedString,
+    label: RichText,
     value: String,
     rows: f32,
     on_change: ChangeHandler<String>,
@@ -162,7 +163,7 @@ pub struct TextAreaRow {
 
 pub fn text_area_row(
     id: impl Into<ElementId>,
-    label: impl Into<SharedString>,
+    label: impl Into<RichText>,
     value: &str,
     rows: usize,
     on_change: impl Fn(String, &mut Window, &mut App) + 'static,
