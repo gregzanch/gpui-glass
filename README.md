@@ -2,6 +2,8 @@
 
 The look and the building blocks of a desktop app whose controls float as dark glass panels over a full-window scene, for [gpui](https://www.gpui.rs) through [gpui-kit](https://crates.io/crates/gpui-kit) 1.1.
 
+**[Read the user guide](https://gregzanch.github.io/gpui-glass/)** for how to use each part, with samples and pictures. The [API reference](https://docs.rs/gpui-glass) is on docs.rs.
+
 It started as the `ui` module of beluga's app (`crates/fdtd-ui`), which now uses it as a dependency. Nothing in it knows about that app: no simulation types, no pane names, no environment variables, no addresses.
 
 ## What is in it
@@ -831,6 +833,8 @@ cargo clippy --all-targets --no-default-features --features test-support -- -D w
 cargo check --all-targets --features driver     # with gpui-kit's driver (macOS job)
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
 ```
+
+The user guide is an [mdBook](https://rust-lang.github.io/mdBook/) in `docs/`: `mdbook serve docs --open` shows it, `cargo test` compiles its samples and checks its links, and `.github/workflows/docs.yml` publishes it from `main`.
 
 `rust-toolchain.toml` installs rustfmt and clippy with the pinned Rust. On Linux the build needs xkbcommon, fontconfig and freetype: `apt install libxkbcommon-dev libxkbcommon-x11-dev libfontconfig-dev libfreetype-dev`.
 

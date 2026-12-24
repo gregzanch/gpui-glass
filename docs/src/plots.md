@@ -1,0 +1,141 @@
+# Plots and waveforms
+
+`Plot` draws numbers against numbers, and lets the user look closer and mark what they find. You give it the data on every draw.
+
+![A filter's response on a log axis, and a two channel recording](images/plots.webp)
+
+```rust,no_run
+# use gpui_glass::prelude::*;
+# fn f(freq: &[f64], measured: &[f64], model: &[f64]) -> impl IntoElement {
+Plot::new("response")
+    .series(Series::xy("Measured", freq, measured))
+    .series(Series::xy("Model", freq, model).dashed())
+    .log_x()
+    .x_label("Frequency (Hz)")
+    .y_label("Level (dB)")
+    .marker_x(1000.0, "f0")
+    .height(260.0)
+# }
+```
+
+## Series
+
+| Constructor | Data |
+| --- | --- |
+| `Series::new(name, points)` | Anything that yields `[x, y]` |
+| `Series::xy(name, xs, ys)` | Two slices |
+| `Series::samples(name, x0, dx, ys)` | Evenly spaced values |
+| `Series::shared(name, points)` | An `Rc<[[f64; 2]]>` you keep, without a copy |
+| `Series::signal(name, signal)` | A long recording; see [below](#long-recordings) |
+
+A series is a line unless you call `.steps()` or `.points()`. `.dashed()`, `.dotted()`, `.width(points)` and `.color(color)` style it. Colors are taken in turn from the theme if you give none.
+
+Large data that does not change belongs in `Series::shared` or a `Signal`, so that a draw does not copy it.
+
+## Axes
+
+| Method | What it does |
+| --- | --- |
+| `.log_x()`, `.log_y()` | A logarithmic axis. Values of zero or less are left out |
+| `.x_range(lo, hi)`, `.y_range(lo, hi)` | Show this instead of fitting the data |
+| `.x_label(text)`, `.y_label(text)` | The axis name with its unit |
+| `.x_format(f)`, `.y_format(f)` | How values read on ticks and at the pointer |
+| `.lock_x()`, `.lock_y()` | Leave the axis alone when the user zooms or drags over the plot |
+| `.link_x(&link)` | Share the span with other plots: an `Entity<AxisLink>` given to each |
+
+`.fill()` takes the height of the container instead of a fixed one. `.legend(on)` shows or hides the legend, which otherwise appears with more than one series. `.interactive(false)` makes a picture of it.
+
+## What the user can do
+
+| On the plot | What it does |
+| --- | --- |
+| Rest the pointer | Reads the nearest sample of every trace |
+| Wheel | Zooms about the pointer. Over an axis, zooms that axis alone |
+| Shift + wheel | Pans along x. Over an axis, pans that axis |
+| Drag | Pans. A callout, its arrow tip or a marker line moves instead |
+| Double click | Fits the data again. On an axis, that axis. On an annotation, opens its editor |
+| Click a legend entry | Hides or shows its trace |
+| Right click a trace or its legend entry | Edits its color, width, stroke and kind |
+| Right click an axis | Linear or logarithmic |
+| Right click the plot | Adds a callout or a line, fits the data, or opens the plot's style |
+
+## Annotations
+
+The user can add them, and so can you:
+
+```rust,no_run
+# use gpui_glass::prelude::*;
+use gpui_glass::plot::Annotation;
+
+# fn f(plot: Plot) -> Plot {
+plot.annotation(Annotation::vertical(707.0, "-3 dB").dotted())
+    .annotation(Annotation::horizontal(-60.0, "Noise floor"))
+    .annotation(Annotation::callout([1000.0, 0.0], "Peak").on_trace("Measured"))
+# }
+```
+
+Yours are drawn like the user's, but the user cannot move or delete them.
+
+## Keep what the user did
+
+Zoom, styles and annotations are a `PlotState`. The plot remembers it under its id while the window is open. To save it, or to change it from code, own it yourself:
+
+```rust,no_run
+# use gpui_glass::prelude::*;
+use gpui_glass::plot::PlotState;
+
+struct Main {
+    response: Entity<PlotState>,
+}
+
+# impl Main {
+# fn new(saved: &str, cx: &mut Context<Self>) -> Self {
+let response = cx.new(|_| PlotState::from_pref(saved).unwrap_or_default());
+# Main { response }
+# }
+# fn f(&self) -> impl IntoElement {
+// in render
+Plot::new("response").state(&self.response)
+# }}
+```
+
+Observe the entity and save `state.to_pref()`. The line leaves out what is only in progress, such as a drag or an open editor. `reset_view()` fits the data again.
+
+Annotations given with `.annotation(..)` are not part of the state. To start the user off with some they can move, put them in the state when you create it.
+
+`.on_zoom(f)` tells you what the user zoomed to, so you can load finer data for it.
+
+## Long recordings
+
+A `Signal` holds a long, evenly sampled recording and an index of its peaks. Every pixel column is drawn from its lowest to its highest sample, so a click one sample long still shows among millions, and drawing costs the same for a second as for an hour.
+
+Build it once, not on every draw:
+
+```rust,no_run
+use std::rc::Rc;
+use gpui_glass::plot::{Signal, Waveform};
+# use gpui_glass::prelude::*;
+
+struct Take {
+    left: Rc<Signal>,
+    right: Rc<Signal>,
+}
+
+impl Take {
+    fn new(left: Vec<f32>, right: Vec<f32>) -> Self {
+        Take {
+            left: Rc::new(Signal::from_rate(left, 48_000.0)),
+            right: Rc::new(Signal::from_rate(right, 48_000.0)),
+        }
+    }
+
+    fn draw(&self, playhead: f64) -> impl IntoElement {
+        Waveform::new("take")
+            .channel("Left", &self.left)
+            .channel("Right", &self.right)
+            .cursor(playhead)
+    }
+}
+```
+
+`Waveform` draws a lane for each channel over one shared time axis. For a signal among other traces, use `Series::signal` in a `Plot`. For a short clip with play buttons, use a [`Player`](player.md).

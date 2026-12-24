@@ -2,6 +2,8 @@
 /dist/
 /tmp/
 /graphify-out/
+# the built user guide
+/docs/book/
 /.env
 /.env.*
 *.rs.bk

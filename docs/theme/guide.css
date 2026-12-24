@@ -1,0 +1,26 @@
+/* room for a line of code at rustfmt's width */
+:root {
+    --content-max-width: 900px;
+}
+
+/* screenshots of the examples */
+.content img {
+    border-radius: 10px;
+    display: block;
+    margin: 1.2em auto;
+}
+
+/* the tables hold names and sentences: left and top aligned, full width */
+.content table {
+    margin: 1.2em 0;
+    width: 100%;
+}
+.content table td,
+.content table th {
+    text-align: left;
+    vertical-align: top;
+}
+/* names in the first column stay whole */
+.content table td:first-child code {
+    white-space: nowrap;
+}

@@ -1,0 +1,35 @@
+# The user guide, built with mdBook 0.5: `mdbook serve docs --open`.
+# .github/workflows/docs.yml publishes it to GitHub Pages from main.
+
+[book]
+title = "gpui-glass"
+description = "The user guide to gpui-glass: dark glass panels, controls and data views for gpui apps."
+authors = ["Greg Zanchelli"]
+language = "en"
+src = "src"
+
+[build]
+build-dir = "book"
+create-missing = false
+
+[rust]
+edition = "2021"
+
+[output.html]
+site-url = "/gpui-glass/"
+git-repository-url = "https://github.com/gregzanch/gpui-glass"
+edit-url-template = "https://github.com/gregzanch/gpui-glass/edit/main/docs/{path}"
+default-theme = "light"
+preferred-dark-theme = "coal"
+no-section-label = true
+additional-css = ["theme/guide.css"]
+
+# the samples need gpui and a window, which the Rust playground has not
+[output.html.playground]
+runnable = false
+
+[output.html.fold]
+enable = false
+
+[output.html.search]
+limit-results = 20

@@ -3,6 +3,9 @@
 //! [gpui](https://www.gpui.rs) through
 //! [gpui-kit](https://crates.io/crates/gpui-kit).
 //!
+//! The [user guide](https://gregzanch.github.io/gpui-glass/) explains how the
+//! parts fit together, with a page for each.
+//!
 //! `use gpui_glass::prelude::*;` is the one import an app needs: gpui and
 //! the names below that an app uses most ([`prelude`]).
 //!
@@ -196,3 +199,48 @@ pub fn init(cx: &mut gpui_kit::App) {
 /// assert_eq!(numbers.len(), 3);
 /// ```
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// The user guide's pages, so that `cargo test --doc` compiles their
+/// samples (`docs/src`; `tests/guide.rs` checks that none is missing).
+#[cfg(doctest)]
+mod guide {
+    macro_rules! pages {
+        ($($name:ident: $file:literal),+ $(,)?) => {
+            $(
+                #[doc = include_str!(concat!("../docs/src/", $file))]
+                mod $name {}
+            )+
+        };
+    }
+
+    pages! {
+        getting_started: "getting-started.md",
+        concepts: "concepts.md",
+        tiled_layouts: "tiled-layouts.md",
+        floating_panels: "floating-panels.md",
+        glass: "glass.md",
+        toolbar: "toolbar.md",
+        binding: "binding.md",
+        numbers: "numbers.md",
+        units: "units.md",
+        expressions: "expressions.md",
+        controls: "controls.md",
+        keyboard: "keyboard.md",
+        plots: "plots.md",
+        tables_and_trees: "tables-and-trees.md",
+        feedback: "feedback.md",
+        player: "player.md",
+        gradients: "gradients.md",
+        history: "history.md",
+        viewport: "viewport.md",
+        run_loop: "run-loop.md",
+        theme: "theme.md",
+        scale_and_density: "scale-and-density.md",
+        settings: "settings.md",
+        icons: "icons.md",
+        motion: "motion.md",
+        saving: "saving.md",
+        testing: "testing.md",
+        reference_expressions: "reference/expressions.md",
+    }
+}

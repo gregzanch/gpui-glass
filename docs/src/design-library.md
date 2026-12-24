@@ -1,0 +1,22 @@
+# Design library
+
+`assets/gpui-glass.free` in the repository is the library as a [Lunacy](https://icons8.com/lunacy) design file, for mockups that look like the coded result. It holds:
+
+- the palette as color variables, with a theme for each color preset
+- the sizes of both densities, and the text styles
+- all the icons
+- every control as a component with its states
+
+Its pages are Foundations, Icons, Widgets, Panels and Toolbar, Feedback and Data, and Mockups. Install the Geist fonts from `assets/fonts` first.
+
+The file is kept in step with the code: a change to how a control looks is made in both.
+
+## For coding agents
+
+`gpui-glass-lunacy` is an agent skill for working on such files, this one or your app's. It covers what Lunacy's MCP server does not document, and brings `lunacyctl`, which saves an open document and checks the result. Lunacy's sandbox keeps the server from saving by itself.
+
+```bash
+scripts/install-skill.sh gpui-glass-lunacy
+```
+
+It needs macOS, Lunacy 16 or later and Python 3.8 or later.
