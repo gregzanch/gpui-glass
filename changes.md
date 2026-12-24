@@ -8,7 +8,7 @@ The notes behind each piece of work, newest first. What each release changed for
   - Decisions: the formulas are the outlines the crate itself draws, and the code's colors come from `code::highlight`, so neither is a guess. A run of text cannot have a background in Lunacy, so code and highlighted words are small frames beside the text.
   - The skill's `REFERENCE.md` has what was learnt: several styles in one text, where a path must start, inserting a child, deleting a variable.
   - Verified on macOS: every changed area looked at in Lunacy beside pictures of the examples taken with the driver; `lunacyctl export --verify` reports 0 differences.
-  - Not released: it changes nothing in the crate.
+  - Commit 8251627. Not released: it changes nothing in the crate.
 
 - [x] A faster CI.
   - Why it was slow: the Linux job's cache alone was 8.8 GB of the 10 GB a repository has, so the caches pushed each other out and nearly every run built every dependency again.
