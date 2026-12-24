@@ -3,13 +3,14 @@
 use std::rc::Rc;
 
 use gpui_kit::component::input::Input;
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::Sizable;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::{
     at_rest, editing_box, set_nudge, tab_stop, trim_number, ChangeHandler, CommitHandler, EditText,
-    Nudge, SliderSpec, ValueEditor,
+    Formula, Nudge, SliderSpec, ValueEditor,
 };
 use crate::focus;
 use crate::pointer::PointerLock;
@@ -23,13 +24,16 @@ const DRAG_THRESHOLD_PT: f64 = 3.0;
 /// How far the hidden cursor may wander before it is put back.
 const RECENTER_PT: f64 = 120.0;
 
-/// How fast a scrub moves, from the keys held: Shift is fine (a tenth),
-/// Cmd/Ctrl coarse (ten times).
+/// How a scrub moves, from the keys held: Shift is fine (a tenth),
+/// Cmd/Ctrl coarse (ten times), and Option/Alt goes at the normal pace
+/// from one mark of a grid to the next.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ScrubPace {
     Fine,
     Normal,
     Coarse,
+    /// On a grid: the field's snap or step, or round numbers.
+    Snap,
 }
 
 impl ScrubPace {
@@ -39,6 +43,8 @@ impl ScrubPace {
             ScrubPace::Fine
         } else if m.control || m.platform {
             ScrubPace::Coarse
+        } else if m.alt {
+            ScrubPace::Snap
         } else {
             ScrubPace::Normal
         }
@@ -48,7 +54,7 @@ impl ScrubPace {
     pub fn factor(self) -> f64 {
         match self {
             ScrubPace::Fine => 0.1,
-            ScrubPace::Normal => 1.0,
+            ScrubPace::Normal | ScrubPace::Snap => 1.0,
             ScrubPace::Coarse => 10.0,
         }
     }
@@ -66,6 +72,20 @@ pub struct Scrub {
     step: Option<f64>,
     /// A coarse scrub also rounds to multiples of this.
     coarse_snap: Option<f64>,
+    /// Results are rounded to what a point of travel is worth.
+    tidy: bool,
+}
+
+/// The numbers 1, 2 and 5 times a power of ten around `v` (above 0), in
+/// order: the marks of a log scale.
+fn log_marks(v: f64) -> impl DoubleEndedIterator<Item = f64> {
+    let decade = v.log10().floor() as i32;
+    (decade - 1..=decade + 1).flat_map(|d| [1.0, 2.0, 5.0].map(|m| m * 10f64.powi(d)))
+}
+
+/// The first of 1, 2 and 5 times a power of ten that is not under `v`.
+fn round_up(v: f64) -> f64 {
+    log_marks(v).find(|m| *m >= v * (1.0 - 1e-9)).unwrap_or(v)
 }
 
 impl Scrub {
@@ -82,6 +102,7 @@ impl Scrub {
             max,
             step: None,
             coarse_snap: None,
+            tidy: false,
         }
     }
 
@@ -113,6 +134,22 @@ impl Scrub {
         self
     }
 
+    /// Round results to what one point of travel is worth (a tenth of it
+    /// at the fine pace), so that a dragged number stays short.
+    pub(crate) fn tidied(mut self) -> Self {
+        self.tidy = true;
+        self
+    }
+
+    /// The spacing of the marks that [`ScrubPace::Snap`] stops at on a
+    /// linear scale: the coarse snap, else the step, else a round number
+    /// about ten points of travel wide.
+    fn grid(&self) -> f64 {
+        self.coarse_snap
+            .or(self.step)
+            .unwrap_or_else(|| round_up(self.rate * 10.0))
+    }
+
     /// The value after `travel` points (already weighted by pace) from
     /// `start`. It stays within the bounds, or within `start` when a typed
     /// value already lies past one, so a scrub never jumps.
@@ -125,6 +162,18 @@ impl Scrub {
         let round = |v: f64, s: f64| (v / s).round() * s;
         if let Some(snap) = self.coarse_snap.filter(|_| pace == ScrubPace::Coarse) {
             v = round(v, snap);
+        } else if pace == ScrubPace::Snap {
+            v = if self.logarithmic && self.coarse_snap.or(self.step).is_none() {
+                // the mark that is nearest on the scale, which is the
+                // smallest ratio
+                log_marks(v)
+                    .min_by(|a, b| (a / v).ln().abs().total_cmp(&(b / v).ln().abs()))
+                    .unwrap_or(v)
+            } else {
+                round(v, self.grid())
+            };
+        } else if self.tidy {
+            v = round(v, self.rate * pace.factor().min(1.0));
         }
         if let Some(step) = self.step {
             v = round(v, step);
@@ -151,6 +200,20 @@ impl Scrub {
             first + dir * (n - 1.0) * grid
         };
         let next = match (self.coarse_snap.filter(|_| coarse), self.step) {
+            _ if pace == ScrubPace::Snap => {
+                if self.logarithmic && self.coarse_snap.or(self.step).is_none() && value > 0.0 {
+                    let past = |m: &f64| (m / value - 1.0) * dir > 1e-9;
+                    let mut marks = log_marks(value);
+                    if dir > 0.0 {
+                        marks.find(past)
+                    } else {
+                        marks.rfind(past)
+                    }
+                    .unwrap_or(value)
+                } else {
+                    along(self.grid(), 1.0)
+                }
+            }
             (Some(snap), _) => along(snap, 1.0),
             (None, Some(step)) => along(step, if coarse { 10.0 } else { 1.0 }),
             (None, None) => return self.value_at(value, dir * points * pace.factor(), pace),
@@ -219,7 +282,9 @@ impl ScrubPress {
 /// A press on a scrubbable number, kept per number across frames.
 #[derive(Default)]
 struct ScrubState {
-    press: Option<ScrubPress>,
+    /// The press, and the scrub as it was when it began: one whose speed
+    /// follows the value must not change speed under the pointer.
+    press: Option<(ScrubPress, Scrub)>,
 }
 
 pub(super) type ClickHandler = Rc<dyn Fn(&mut Window, &mut App)>;
@@ -233,6 +298,11 @@ pub(super) struct ScrubTarget {
     pub(super) on_click: Option<ClickHandler>,
     /// How the field writes a value for typing, for a readout's nudge.
     pub(super) text: Option<EditText>,
+    /// The number cannot be dragged: an expression gives it. A click
+    /// still opens it.
+    pub(super) locked: bool,
+    /// It takes a double click to open.
+    pub(super) double: bool,
 }
 
 /// An invisible layer over a number: a horizontal resize cursor on hover,
@@ -248,14 +318,23 @@ pub(super) fn scrub_layer(
     canvas(
         |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
         move |_, hitbox, window, _| {
-            window.set_cursor_style(CursorStyle::ResizeLeftRight, &hitbox);
             let ScrubTarget {
                 value,
                 scrub,
                 on_scrub,
                 on_click,
+                locked,
+                double,
                 ..
             } = target;
+            window.set_cursor_style(
+                match (locked, double) {
+                    (false, _) => CursorStyle::ResizeLeftRight,
+                    (true, false) => CursorStyle::PointingHand,
+                    (true, true) => CursorStyle::IBeam,
+                },
+                &hitbox,
+            );
             {
                 let state = state.clone();
                 window.on_mouse_event(move |e: &MouseDownEvent, phase, window, cx| {
@@ -265,7 +344,8 @@ pub(super) fn scrub_layer(
                     {
                         let x = f64::from(f32::from(e.position.x));
                         state.update(cx, |s, _| {
-                            s.press = Some(ScrubPress::new(value, x, PointerLock::capture()))
+                            s.press =
+                                Some((ScrubPress::new(value, x, PointerLock::capture()), scrub))
                         });
                         cx.stop_propagation();
                     }
@@ -283,25 +363,31 @@ pub(super) fn scrub_layer(
                         window.refresh();
                         return;
                     }
+                    if locked {
+                        return;
+                    }
                     let x = f64::from(f32::from(e.position.x));
                     let pace = ScrubPace::from_modifiers(&e.modifiers);
                     let next = state.update(cx, |s, _| {
-                        s.press.as_mut().and_then(|p| p.advance(x, pace, &scrub))
+                        s.press
+                            .as_mut()
+                            .and_then(|(press, scrub)| press.advance(x, pace, scrub))
                     });
                     if let (Some(v), Some(f)) = (next, &on_scrub) {
                         f(v, window, cx);
                     }
                 });
             }
-            window.on_mouse_event(move |_: &MouseUpEvent, phase, window, cx| {
+            window.on_mouse_event(move |e: &MouseUpEvent, phase, window, cx| {
                 if phase != DispatchPhase::Bubble {
                     return;
                 }
                 // dropping the press shows the cursor where it began
-                let Some(press) = state.update(cx, |s, _| s.press.take()) else {
+                let Some((press, _)) = state.update(cx, |s, _| s.press.take()) else {
                     return;
                 };
-                if let Some(f) = on_click.as_ref().filter(|_| !press.moved) {
+                let opens = !press.moved && (!double || e.click_count >= 2);
+                if let Some(f) = on_click.as_ref().filter(|_| opens) {
                     f(window, cx);
                 }
                 window.refresh();
@@ -312,20 +398,35 @@ pub(super) fn scrub_layer(
     .inset_0()
 }
 
+/// What a [`value_readout`] shows, opens for typing and does with it.
+pub(super) struct Readout {
+    pub(super) id: ElementId,
+    pub(super) shown: String,
+    pub(super) edit_text: String,
+    pub(super) commit: CommitHandler,
+}
+
 /// The right-hand value of a slider row: shows the formatted value (marked
 /// `=` when it holds a kept expression); drag it sideways to scrub, click
 /// to turn it into a text box.
 pub(super) fn value_readout(
-    id: ElementId,
-    shown: String,
-    edit_text: String,
-    commit: CommitHandler,
+    readout: Readout,
     scrub: ScrubTarget,
+    formula: &Formula,
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
+    let Readout {
+        id,
+        shown,
+        edit_text,
+        commit,
+    } = readout;
     let editor = window.use_keyed_state(id.clone(), cx, ValueEditor::new);
-    editor.update(cx, |e, _| e.on_commit = Some(commit));
+    editor.update(cx, |e, _| {
+        e.on_commit = Some(commit);
+        e.completer.clone_from(&formula.completer);
+    });
     // an arrow press moves a hundredth of what a full scrub covers
     let nudge = Nudge {
         value: scrub.value,
@@ -334,18 +435,22 @@ pub(super) fn value_readout(
         text: scrub.text.clone().unwrap_or_else(|| Rc::new(trim_number)),
         on_change: scrub.on_scrub.clone(),
     };
-    set_nudge(&editor, nudge, window, cx);
+    set_nudge(&editor, (!scrub.locked).then_some(nudge), window, cx);
     let (editing, error, input) = {
         let e = editor.read(cx);
         (e.editing, e.error.clone(), e.input.clone())
     };
     let p = pal(cx);
     if editing {
+        // room to read an expression
+        let long = input.read(cx).value().trim_start().starts_with('=');
+        let width = if long { 180.0 } else { 110.0 };
         return editing_box(
             editor,
             Input::new(&input).small().font_family(theme::FONT_MONO),
+            cx,
         )
-        .w(theme::scaled(110.0, cx))
+        .w(theme::scaled(width, cx))
         .into_any_element();
     }
     let stop = tab_stop(&editor, &edit_text, window, cx);
@@ -363,9 +468,14 @@ pub(super) fn value_readout(
         window,
         cx,
     );
+    let error = error.or_else(|| formula.error.clone());
+    let tip = error.clone().map(SharedString::from).or(formula.tip());
     div()
         .id(id)
         .relative()
+        .when_some(tip, |d, tip| {
+            d.tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+        })
         .font_family(theme::FONT_MONO)
         .text_size(pt(theme::TEXT_BODY, cx))
         .text_color(if error.is_some() { p.danger } else { p.ink })

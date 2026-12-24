@@ -2,11 +2,12 @@
 
 use std::rc::Rc;
 
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::{
-    commit_text_beside, help_label, row_label, value_readout, ChangeHandler, EditHandler,
-    ExprParser, Scrub, ScrubTarget, SliderEdit, SliderSpec,
+    help_label, row_label, value_readout, ChangeHandler, EditHandler, Expressions, Readout, Scrub,
+    ScrubTarget, SliderEdit, SliderSpec,
 };
 use crate::debug::{Mark, Marked};
 use crate::focus::DISABLED_OPACITY;
@@ -21,8 +22,7 @@ pub struct SliderRow {
     label: SharedString,
     value: f64,
     spec: SliderSpec,
-    expression: Option<String>,
-    parse: Option<ExprParser>,
+    expressions: Expressions,
     on_change: Option<EditHandler>,
     help: Option<Help>,
     disabled: bool,
@@ -40,22 +40,43 @@ impl SliderRow {
             label: label.into(),
             value,
             spec,
-            expression: None,
-            parse: None,
+            expressions: Expressions::default(),
             on_change: None,
             help: None,
             disabled: false,
         }
     }
 
-    /// Accept `=expressions`, with the one currently kept (if any).
+    /// Keep `=expressions`, with the one kept now (if any): the crate's
+    /// own language ([`expr`](crate::expr)) with the workspace variables
+    /// ([`variables`](crate::variables)) and the field's unit. While it
+    /// holds one the value cannot be dragged, only typed over, and it
+    /// follows the variables it uses: each new value goes to `on_change`.
+    ///
+    /// The app keeps the text beside the value;
+    /// [`SliderEdit::store`] writes both. Without this a typed expression
+    /// gives its value once and is not kept.
+    pub fn formula(mut self, current: Option<String>) -> Self {
+        self.expressions = Expressions {
+            current,
+            parse: None,
+            kept: true,
+        };
+        self
+    }
+
+    /// Read `=expressions` with a language of the app's own, with the one
+    /// currently kept (if any). For the crate's see [`formula`](Self::formula).
     pub fn expression(
         mut self,
         current: Option<String>,
         parse: impl Fn(&str) -> Result<f64, String> + 'static,
     ) -> Self {
-        self.expression = current;
-        self.parse = Some(Rc::new(parse));
+        self.expressions = Expressions {
+            current,
+            parse: Some(Rc::new(parse)),
+            kept: true,
+        };
         self
     }
 
@@ -81,7 +102,17 @@ impl SliderRow {
 
 impl RenderOnce for SliderRow {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let shown = if self.expression.is_some() {
+        let formula = self.expressions.ready(
+            &self.id,
+            self.value,
+            &self.spec,
+            self.on_change.as_ref(),
+            window,
+            cx,
+        );
+        // an expression gives the value: there is nothing to drag
+        let locked = formula.current().is_some();
+        let shown = if locked {
             format!("= {}", (self.spec.format)(self.value))
         } else {
             (self.spec.format)(self.value)
@@ -128,33 +159,28 @@ impl RenderOnce for SliderRow {
                 ))
                 .into_any_element();
         }
-        let edit_text = self
-            .expression
-            .clone()
-            .unwrap_or_else(|| self.spec.edit_text(self.value));
+        let edit_text = formula
+            .current()
+            .map_or_else(|| self.spec.edit_text(self.value), str::to_string);
         let commit = {
             let spec = self.spec.clone();
             let shown = self.value;
-            let current = self.expression.clone();
-            let parse = self.parse.clone();
+            let formula = formula.clone();
             let f = self.on_change.clone();
             Rc::new(move |text: &str, window: &mut Window, cx: &mut App| {
-                let edit =
-                    commit_text_beside(text, &spec, shown, current.as_deref(), parse.as_ref())?;
+                let edit = formula.commit(text, &spec, shown)?;
                 if let Some(f) = &f {
                     f(edit, window, cx);
                 }
                 Ok(())
             })
         };
-        // dragging drops a kept expression
-        let had_expression = self.expression.is_some();
-        let on_drag = self.on_change.clone().map(|f| {
+        let on_drag = self.on_change.clone().filter(|_| !locked).map(|f| {
             Rc::new(move |v: f64, window: &mut Window, cx: &mut App| {
                 f(
                     SliderEdit {
                         value: v,
-                        expression: had_expression.then_some(None),
+                        expression: None,
                     },
                     window,
                     cx,
@@ -164,12 +190,15 @@ impl RenderOnce for SliderRow {
         let mark = Mark::new(Role::Slider, self.label.clone())
             .id(self.id.clone())
             .value(shown.clone())
-            .numeric(self.value);
+            .numeric(self.value)
+            .disabled(locked);
         let readout = value_readout(
-            ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), "value".into()),
-            shown,
-            edit_text,
-            commit,
+            Readout {
+                id: ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), "value".into()),
+                shown,
+                edit_text,
+                commit,
+            },
             ScrubTarget {
                 value: self.value,
                 scrub: Scrub::for_slider(&self.spec),
@@ -179,7 +208,10 @@ impl RenderOnce for SliderRow {
                     let spec = self.spec.clone();
                     Rc::new(move |v| spec.edit_text(v))
                 }),
+                locked,
+                double: false,
             },
+            &formula,
             window,
             cx,
         );
@@ -209,14 +241,17 @@ impl RenderOnce for SliderRow {
             )
             .child(marked_rail(
                 mark,
-                rail(
-                    ElementId::NamedChild(std::sync::Arc::new(self.id), "rail".into()),
-                    self.value,
-                    self.spec,
-                    on_drag,
-                    window,
-                    cx,
-                ),
+                div()
+                    .when(locked, |d| d.opacity(DISABLED_OPACITY))
+                    .child(rail_canvas(
+                        ElementId::NamedChild(std::sync::Arc::new(self.id), "rail".into()),
+                        self.value,
+                        self.spec,
+                        on_drag,
+                        !locked,
+                        window,
+                        cx,
+                    )),
             ))
             .into_any_element()
     }

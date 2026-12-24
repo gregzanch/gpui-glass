@@ -32,6 +32,8 @@ It started as the `ui` module of beluga's app (`crates/fdtd-ui`), which now uses
 | `settings` | `InterfaceSettings`: the part of the look the user changes (scale, density, colors, glass opacity and blur) as one value, read from and written to the theme's tokens and saved as one line of text; Cmd/Ctrl `+`, `-`, `0` for the scale; `InterfaceSettingsPanel`, the rows that edit it. |
 | `color_picker` | `color_swatch`: a swatch that opens a picker (hex, hue, saturation, lightness, ready colors). |
 | `units` | `Unit`: what a field's number means. It writes the value with its unit ("12.5 mm") and reads typed units back with SI prefixes, so "12 cm" in a millimeter field is 120 and "12 kg" is refused. |
+| `expr` | What `=5+2*6` typed into a field means: arithmetic with `+ - * / % ^`, functions, and values with units (`=2*3 m`, `=1/f`). A result of the wrong kind is refused with the reason. |
+| `variables` | `Variables`: named values (`f = 32 Hz`) that every field's expression can use, kept for the whole app and saved as one line. `VariablesPanel` is the list that edits them: drag a number, double click to type. |
 | `help` | `Help` and `.help(..)`: a tooltip that explains a property and, once `set_docs_base` is called, ends in a `?` button that opens the property's page of your user guide. |
 | `focus` | `Pressable`: `.key_stop(cx)` makes any pressable element a Tab stop that Enter and Space press, with a focus ring; `.disabled(true)` switches it off. Every button of the crate is a key stop already. |
 | `motion` | `eased(id, target, ..)`: a number that eases to its target over `theme::EASE_S` (0.15 s), for state changes that fade or slide instead of jumping; `mix` blends two colors by it. `eased_over` takes its own time, `switched` restarts when a key changes (content that is swapped), `Reveal` opens and closes content by height, and `phase` runs round and round (what turns a spinner). |
@@ -309,6 +311,34 @@ const DEPTH: Unit = Unit::METER.show(Prefix::Kilo); // meters held, km shown
 
 A number typed without a unit is in the unit the field shows. `Unit::si("V")` takes every SI prefix, `.also(&[("in", 0.0254)])` adds other units to read, and `.scaled(..)` puts another unit behind the field (`Unit::RADIANS_AS_DEGREES`, `Unit::FRACTION_AS_PERCENT`). Ranges, steps and drag speeds stay in the model's unit. A field without a `Unit` works as before: its format is a closure and a typed unit is ignored.
 
+### Expressions and variables
+
+Every `SliderRow` and `NumberField` reads an expression typed after `=`. Without anything else it gives its value once. With `.formula(..)` your app keeps the text, and the field follows the variables in it:
+
+```rust
+use gpui_glass::prelude::*;
+
+// the state: a value and the expression that gives it, if one was typed
+struct Main { cutoff: f64, cutoff_text: Option<String> }
+
+variables::change(cx, |v| v.add("f", "32 Hz", "Lowest note"))?;
+
+SliderRow::new("cutoff", "Cutoff", self.cutoff, SliderSpec::with_unit(20.0, 100_000.0, Unit::HERTZ))
+    .formula(self.cutoff_text.clone())                 // "=f*1000" is 32 kHz
+    .on_change(cx.bind(|m, e: SliderEdit| e.store(&mut m.cutoff, &mut m.cutoff_text)))
+
+VariablesPanel::new("variables")                       // the list, in any panel
+```
+
+- **While a field keeps an expression it is locked**: the rail is dimmed and neither a drag nor the arrows move it. Click the value to edit the expression, or type a plain number to have the slider back.
+- **It follows its variables.** When one changes, a field that is drawn gets the new value through `on_change`; one that is not drawn gets it when it next is. A renamed variable is renamed in the text too. An expression that has no value any more turns red, says why on hover, and leaves the last value in place.
+- **Names are offered while you type**, with their values. Tab takes the highlighted one, Up and Down choose and show its note, Escape closes the list.
+- **The language**: `+ - * / %` and `^`, parentheses, `pi`, `tau`, `e`, and `sqrt exp ln log sin cos tan sinc asin acos atan sinh cosh tanh abs sign floor ceil round mod min max sum avg mean random`. `log` is base 10 (`log(x, base)` for others), trigonometry is in radians unless the angle says `deg`, `sinc` is sin(pi x)/(pi x), and `random()` is drawn once, when the text is entered.
+- **Units** belong to the number before them: `32 Hz`, `3 m/s`, `50%`. A name on its own is always a variable, so one may be called `m`. `3 m + 2 s` is refused, `1/f` is a time, and a plain result is in the unit the field shows.
+- **Variables** are named like in a programming language, may use each other, and refuse to go in a circle. `variables::observe` is where to save `to_pref()`.
+
+An app with a language of its own keeps using `.expression(current, parser)`. `expr::eval` works out a text without a field.
+
 ### Toolbar
 
 `Toolbar` holds what it is given, in order, and reports presses; it keeps no state.
@@ -552,6 +582,7 @@ if let Some(state) = history.undo() { self.state = state.clone(); }
 | `layout` | `GlassApp` and `Layout`: a left panel, a middle split into top and bottom, and a right panel, with dividers that drag and sizes that are kept in a `LayoutSizes` and read back (`GLASS_LAYOUT_SIZES`). |
 | `gallery` | A whole small app: three movable panels over a picture, with sliders, a number field, a switch, segmented controls, a color swatch, help tooltips and a theme switch. |
 | `widgets` | Every row: sliders (log, stepped, strict, limits, `=expressions`), number chips, switches, segmented controls, dropdowns, buttons, text boxes, captions and help. Tab through it; the Enabled switch turns the small segments and the round buttons off. |
+| `variables` | `VariablesPanel` beside sliders and chips that hold expressions over it. Drag `f` and watch them follow; the list can be kept in a file (`GLASS_VARIABLES`). |
 | `icons` | Every `Glyph`, and an icon set of the app's own declared with `stroke_icons!`. |
 | `settings` | `InterfaceSettingsPanel` with the scale keys and the density switch, and the saved line read back (`GLASS_SETTINGS`). |
 | `toolbar` | The toolbar over a small 3D scene in a `Viewport`: modes, tools with shortcuts, orbit, pan, zoom and fit, a cube that plays on a `RunLoop`, toggles, at the top or the bottom. |
@@ -626,6 +657,8 @@ Every control can be reached and used without the mouse. Tab is bound by gpui-ki
 | Control | From the keyboard |
 | --- | --- |
 | `SliderRow`, `NumberField` | Tab opens the value for typing. Up and Down nudge it: a hundredth of a slider's range, a chip's step or drag speed; Shift a tenth of that, Cmd/Ctrl ten times (and a chip's `snap`). Enter commits and Escape leaves; either way the keyboard stays on the closed field, where Tab goes on, Enter opens it again and the arrows still nudge. |
+| The same, holding an expression | Tab opens it. While names are offered, Tab takes one, Up and Down choose and Escape closes the list. The arrows do not nudge. |
+| `VariablesPanel` | A Tab stop for every cell. In the value of a plain number, Up and Down nudge as in a `NumberField`. |
 | `Segmented` | One Tab stop. Left and Right (or Up and Down) move the choice, Home and End jump to its ends. |
 | `chip_button`, `icon_button`, `tool_button`, `ToolButton` | A Tab stop each. Enter or Space press it. |
 
@@ -673,8 +706,8 @@ Reveal::new("advanced", open).child(rows);
 - **Your icons.** Declare them with `stroke_icons!` and add the set to `Assets`.
 - **The picture behind the panels.** Offer it to `frost::offer` from the view that draws it.
 - **Your user guide's address** (`help::set_docs_base`). Without one, help tooltips show their text and no `?` button.
-- **Expressions.** `SliderRow::expression` and `NumberField` take a parser callback; the crate has no expression language of its own.
-- **Saving.** `PanelLayout::to_pref`, `LayoutSizes::to_pref`, `InterfaceSettings::to_pref`, `PlotState::to_pref` and `Gradient::to_pref` each give you one line of text to store; where it is stored is yours.
+- **Kept expressions.** A field's `=expression` is stored beside its value (`SliderEdit::store`), so that your undo and your files hold both.
+- **Saving.** `PanelLayout::to_pref`, `LayoutSizes::to_pref`, `InterfaceSettings::to_pref`, `PlotState::to_pref`, `Variables::to_pref` and `Gradient::to_pref` each give you one line of text to store; where it is stored is yours.
 - **Sound.** `Player` shows a clip and asks for play, pause and seek; decoding and playing it is yours.
 - **Shortcuts for tools.** The toolbar shows them; your root view decides when a bare key picks a tool.
 

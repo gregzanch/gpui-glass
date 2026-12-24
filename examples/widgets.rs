@@ -6,8 +6,8 @@
 //!
 //! - Numbers: sliders (linear, logarithmic, stepped, strict, with typed
 //!   limits, with `=expressions`) and number chips. Drag a value sideways
-//!   to scrub it (Shift fine, Cmd/Ctrl coarse), click it to type, Tab to
-//!   the next one, double click a rail for its default.
+//!   to scrub it (Shift fine, Cmd/Ctrl coarse, Option/Alt in round
+//!   numbers), click it to type, Tab to the next one, double click a rail for its default.
 //! - Choices: switches, segmented controls, dropdowns, buttons, a color.
 //!   Tab stops at the segments (the arrow keys move the choice) and at
 //!   each button (Enter or Space press it); the Enabled switch turns the
@@ -56,20 +56,6 @@ enum Align {
     Left,
     Center,
     Right,
-}
-
-/// The example's expression language: `=` then numbers joined by `+` and
-/// `*`, products first. An app plugs its own in the same way.
-fn evaluate(text: &str) -> Result<f64, String> {
-    let body = text.trim().trim_start_matches('=');
-    let number = |term: &str| {
-        term.trim()
-            .parse::<f64>()
-            .map_err(|_| format!("\"{}\" is not a number", term.trim()))
-    };
-    body.split('+')
-        .map(|product| product.split('*').map(number).product::<Result<f64, _>>())
-        .sum()
 }
 
 struct Widgets {
@@ -210,19 +196,16 @@ impl Widgets {
             .child(
                 SliderRow::new(
                     "width",
-                    "Takes =2*3+1",
+                    "Keeps =2*3+1",
                     self.width,
                     SliderSpec::new(0.0, 20.0, |v| format!("{v:.2}")),
                 )
-                .expression(self.width_expression.clone(), evaluate)
-                // the whole edit, for the row that keeps what was typed
-                .on_change(cx.bind(|w, e: SliderEdit| {
-                    w.width = e.value;
-                    // `Some(..)` replaces the kept expression, `None` leaves it
-                    if let Some(expression) = e.expression {
-                        w.width_expression = expression;
-                    }
-                })),
+                // every row takes an expression; this one keeps it, which
+                // holds the slider still until a number is typed
+                .formula(self.width_expression.clone())
+                .on_change(
+                    cx.bind(|w, e: SliderEdit| e.store(&mut w.width, &mut w.width_expression)),
+                ),
             )
             .child(widgets::hairline(cx))
             .child(widgets::eyebrow("Number chips", cx))

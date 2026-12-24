@@ -155,7 +155,7 @@ impl Prefix {
 
     /// The spellings read when typed: the symbol, "u" and the Greek mu
     /// for micro, and a capital "K" for kilo.
-    fn typed(self) -> &'static [&'static str] {
+    pub(crate) fn typed(self) -> &'static [&'static str] {
         match self {
             Prefix::Micro => &["\u{b5}", "\u{3bc}", "u"],
             Prefix::Kilo => &["k", "K"],
@@ -179,6 +179,16 @@ impl Prefix {
             Prefix::Zetta => &["Z"],
             Prefix::Yotta => &["Y"],
         }
+    }
+
+    /// The prefix that keeps `value` between 1 and 1000, femto to tera.
+    pub(crate) fn for_size(value: f64) -> Prefix {
+        if value == 0.0 || !value.is_finite() {
+            return Prefix::None;
+        }
+        // a hair over, so that 1000 is not taken for 999.99..
+        let exponent = (value.abs().log10() + 1e-9).floor() as i32;
+        Prefix::engineering((exponent.div_euclid(3) * 3).clamp(-15, 12)).unwrap_or(Prefix::None)
     }
 
     /// The prefix for ten to the `exponent`, among those that step by
@@ -548,7 +558,7 @@ impl Unit {
 
     /// How many of the unit (as a factor and a power of ten) the typed
     /// unit `text` is.
-    fn scale_of(&self, text: &str) -> Option<(f64, i32)> {
+    pub(crate) fn scale_of(&self, text: &str) -> Option<(f64, i32)> {
         if self.symbol.is_empty() && self.others.is_empty() {
             return None;
         }
@@ -618,6 +628,17 @@ impl Unit {
         shift(number, exponent - self.held.exponent())
     }
 
+    /// The model's number for `number` typed without a unit where nothing
+    /// is shown yet.
+    pub(crate) fn plain_number(&self, number: f64) -> f64 {
+        self.model_number(number, 1.0, self.shown_prefix(f64::NAN).exponent())
+    }
+
+    /// How many of the unit one of the model's number is.
+    pub(crate) fn held_factor(&self) -> f64 {
+        self.scale * pow10(self.held.exponent())
+    }
+
     /// The shown number at the unit's precision.
     fn rounded(&self, number: f64) -> String {
         match self.precision {
@@ -670,7 +691,7 @@ fn ceil3(exponent: i32) -> i32 {
 /// Whether typed `text` names `symbol`. Words such as "Hz" and "rad" are
 /// matched without regard to case; a single letter is matched exactly,
 /// because case tells "m" from "M".
-fn same_symbol(text: &str, symbol: &str) -> bool {
+pub(crate) fn same_symbol(text: &str, symbol: &str) -> bool {
     if symbol.is_empty() {
         return false;
     }
@@ -683,7 +704,7 @@ fn same_symbol(text: &str, symbol: &str) -> bool {
 
 /// Split "12.5e-3 mm" into its leading number and the rest. The exponent
 /// is taken only when digits follow it, so "5 em" is 5 and "em".
-fn split_number(text: &str) -> Option<(f64, &str)> {
+pub(crate) fn split_number(text: &str) -> Option<(f64, &str)> {
     let bytes = text.as_bytes();
     let mut i = 0;
     if matches!(bytes.first(), Some(b'+' | b'-')) {
@@ -736,7 +757,7 @@ fn fixed(value: f64, decimals: usize) -> String {
 }
 
 /// Drop trailing zeros after the decimal point, and the point with them.
-fn trimmed(text: String) -> String {
+pub(crate) fn trimmed(text: String) -> String {
     if !text.contains('.') {
         return text;
     }
@@ -744,7 +765,7 @@ fn trimmed(text: String) -> String {
 }
 
 /// `value` rounded to `digits` significant digits, trailing zeros dropped.
-fn significant(value: f64, digits: usize) -> String {
+pub(crate) fn significant(value: f64, digits: usize) -> String {
     if value == 0.0 || !value.is_finite() {
         return fixed(value, 0);
     }
