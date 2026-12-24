@@ -1,6 +1,5 @@
 //! The text box behind a value readout: [`ValueEditor`], its Tab stop, and the keys that nudge an open value.
 
-use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui_kit::component::input::{Enter, IndentInline, Input, InputEvent, InputState};
@@ -8,7 +7,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::{
-    error_box, offers_box, ChangeHandler, CommitHandler, Completer, Offers, Scrub, ScrubPace,
+    error_box, offers_box, ChangeHandler, CommitHandler, Completer, Offers, Place, Scrub, ScrubPace,
 };
 use crate::expr;
 
@@ -38,8 +37,7 @@ pub struct ValueEditor {
     /// The text as Enter or taking an offer left it. The input can report
     /// a change that leaves it so; what is shown under the box then stays.
     settled: Option<String>,
-    /// Where what floats under the box is.
-    floating: Rc<Cell<Option<Bounds<Pixels>>>>,
+    place: Place,
     _subscription: Subscription,
 }
 
@@ -94,7 +92,7 @@ impl ValueEditor {
             bare: false,
             offers: None,
             settled: None,
-            floating: Rc::default(),
+            place: Place::default(),
             _subscription: subscription,
         }
     }
@@ -403,16 +401,17 @@ pub(super) fn at_rest(editor: &Entity<ValueEditor>, window: &Window, cx: &App) -
 pub(super) fn editing_box(editor: Entity<ValueEditor>, input: Input, cx: &App) -> Div {
     let under = {
         let ed = editor.read(cx);
-        let place = ed.floating.clone();
+        let place = &ed.place;
         match (ed.open_offers(cx), &ed.error) {
             (Some(offers), _) => Some(offers_box(&editor, place, offers, cx)),
             (None, Some(e)) => Some(error_box(place, e.clone(), cx)),
             (None, None) => {
-                place.set(None);
+                place.floating.set(None);
                 None
             }
         }
     };
+    let field = editor.read(cx).place.field.clone();
     let (tabs, enters) = (editor.clone(), editor.clone());
     let keys = editor.clone();
     let keys_for_mac = editor.clone();
@@ -487,13 +486,22 @@ pub(super) fn editing_box(editor: Entity<ValueEditor>, input: Input, cx: &App) -
         )
         .on_mouse_down_out(move |e, window, cx| {
             let ed = editor.read(cx);
-            let floats = ed.floating.get().is_some_and(|b| b.contains(&e.position));
+            let floats = ed
+                .place
+                .floating
+                .get()
+                .is_some_and(|b| b.contains(&e.position));
             if ed.editing && !floats {
                 editor.update(cx, |ed, cx| ed.commit(true, window, cx));
                 window.blur(cx);
             }
         })
         .child(input)
+        .child(
+            canvas(move |bounds, _, _| field.set(bounds), |_, _, _, _| {})
+                .absolute()
+                .inset_0(),
+        )
         .children(under);
     mac_nudge_keys(boxed, keys_for_mac)
 }

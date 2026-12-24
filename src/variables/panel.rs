@@ -137,7 +137,7 @@ impl RenderOnce for VariablesPanel {
                     cx,
                 )
             }))
-            .child(div().flex().child(widgets::chip_button(
+            .child(div().flex().mt(s.space_xs).child(widgets::chip_button(
                 ElementId::NamedChild(std::sync::Arc::new(self.id), "add".into()),
                 "Add variable",
                 move |_, cx| {

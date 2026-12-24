@@ -575,3 +575,31 @@ fn rows_are_added_and_removed(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert!(cx.update(|_, cx| variables::get(cx).is_empty()));
 }
+
+#[gpui_kit::test]
+fn the_list_opens_upwards_where_there_is_no_room_below(cx: &mut TestAppContext) {
+    let list: Vec<(String, &str, &str)> = (0..24).map(|i| (format!("v{i}"), "1", "")).collect();
+    let list: Vec<_> = list.iter().map(|(n, v, d)| (n.as_str(), *v, *d)).collect();
+    let (_, cx) = form(&list, cx);
+    let row = |cx: &mut VisualTestContext, name: &str| {
+        cx.update(|window, _| window.find_by_label(name).bounds())
+    };
+    // a window that ends just under the last row
+    let last = row(cx, "v23 value");
+    cx.simulate_resize(size(px(700.0), last.bottom() + px(20.0)));
+    cx.run_until_parked();
+    let at = center(cx, "v23 value");
+    press_at(cx, at, 2);
+    cx.simulate_input("v1");
+    let rows = cx.update(|window, _| window.find_all_by_role(Role::ListBoxOption));
+    assert_eq!(rows.len(), 8);
+    assert!(rows.iter().all(|r| r.bounds().bottom() <= last.top()));
+
+    // and under the first one
+    cx.simulate_keystrokes("escape escape");
+    let first = row(cx, "v0 value");
+    press_at(cx, first.center(), 2);
+    cx.simulate_input("v1");
+    let rows = cx.update(|window, _| window.find_all_by_role(Role::ListBoxOption));
+    assert!(rows.iter().all(|r| r.bounds().top() >= first.bottom()));
+}

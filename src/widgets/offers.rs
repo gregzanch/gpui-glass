@@ -53,51 +53,59 @@ impl Offers {
     }
 }
 
-/// A box that floats under a value box, over everything else. `place` is
-/// told where it is, for the press outside the value box that lands on it.
-fn floating(place: Rc<Cell<Option<Bounds<Pixels>>>>, content: Div, cx: &App) -> impl IntoElement {
+/// Where a value box and what floats beside it were last drawn.
+#[derive(Default)]
+pub(super) struct Place {
+    pub(super) field: Rc<Cell<Bounds<Pixels>>>,
+    /// Nothing while nothing floats.
+    pub(super) floating: Rc<Cell<Option<Bounds<Pixels>>>>,
+}
+
+/// A box that floats under a value box, over everything else, or above it
+/// where the window has no room below. `place` is told where it is, for
+/// the press outside the value box that lands on it.
+fn floating(place: &Place, content: Div, cx: &App) -> impl IntoElement {
     let p = pal(cx);
     let s = theme::sizes(cx);
-    let here = place.clone();
-    div().absolute().left_0().top_full().child(
+    let here = place.floating.clone();
+    div().absolute().child(
         deferred(
-            anchored().snap_to_window_with_margin(px(8.0)).child(
-                content
-                    .occlude()
-                    .mt(s.space_xs)
-                    .p(s.space_xs)
-                    .rounded(s.r_control)
-                    .border_1()
-                    .border_color(p.glass_stroke)
-                    .bg(Rgba {
-                        a: 1.0,
-                        ..p.glass_rgb
-                    })
-                    .shadow(vec![BoxShadow {
-                        color: p.shadow.into(),
-                        offset: point(px(0.0), px(8.0)),
-                        blur_radius: px(24.0),
-                        spread_radius: px(0.0),
-                        inset: false,
-                    }])
-                    .text_size(pt(theme::TEXT_SMALL, cx))
-                    .child(
-                        canvas(move |bounds, _, _| here.set(Some(bounds)), |_, _, _, _| {})
-                            .absolute()
-                            .inset_0(),
-                    ),
-            ),
+            anchored()
+                .attach(place.field.get(), Anchor::BottomLeft)
+                .offset(point(px(0.0), s.space_xs))
+                .snap_to_window_with_margin(px(8.0))
+                .child(
+                    content
+                        .occlude()
+                        .p(s.space_xs)
+                        .rounded(s.r_control)
+                        .border_1()
+                        .border_color(p.glass_stroke)
+                        .bg(Rgba {
+                            a: 1.0,
+                            ..p.glass_rgb
+                        })
+                        .shadow(vec![BoxShadow {
+                            color: p.shadow.into(),
+                            offset: point(px(0.0), px(8.0)),
+                            blur_radius: px(24.0),
+                            spread_radius: px(0.0),
+                            inset: false,
+                        }])
+                        .text_size(pt(theme::TEXT_SMALL, cx))
+                        .child(
+                            canvas(move |bounds, _, _| here.set(Some(bounds)), |_, _, _, _| {})
+                                .absolute()
+                                .inset_0(),
+                        ),
+                ),
         )
         .with_priority(2),
     )
 }
 
 /// Why the text in the box was not taken.
-pub(super) fn error_box(
-    place: Rc<Cell<Option<Bounds<Pixels>>>>,
-    text: String,
-    cx: &App,
-) -> AnyElement {
+pub(super) fn error_box(place: &Place, text: String, cx: &App) -> AnyElement {
     let content = div()
         .max_w(theme::scaled(260.0, cx))
         .text_color(pal(cx).danger)
@@ -110,7 +118,7 @@ pub(super) fn error_box(
 /// the highlighted one under them.
 pub(super) fn offers_box(
     editor: &Entity<ValueEditor>,
-    place: Rc<Cell<Option<Bounds<Pixels>>>>,
+    place: &Place,
     offers: &Offers,
     cx: &App,
 ) -> AnyElement {

@@ -69,6 +69,11 @@
 //! - [`units`]: [`units::Unit`], what a field's number means: it writes
 //!   the value with its unit and reads typed units back ("12 cm" in a
 //!   millimeter field is 120), with SI prefixes.
+//! - [`expr`]: what `=5+2*6` typed into a field means: arithmetic,
+//!   functions and values with units, checked for their dimension.
+//! - [`variables`]: named values the whole app can use in expressions
+//!   ([`variables::Variables`]), and [`variables::VariablesPanel`], the
+//!   list that edits them.
 //! - [`help`]: tooltips that explain a property and link to its part of
 //!   the app's user guide.
 //! - [`icons`]: stroke icons, a macro to add an app's own, and the asset

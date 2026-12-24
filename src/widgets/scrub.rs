@@ -442,12 +442,15 @@ pub(super) fn value_readout(
     };
     let p = pal(cx);
     if editing {
+        // room to read an expression
+        let long = input.read(cx).value().trim_start().starts_with('=');
+        let width = if long { 180.0 } else { 110.0 };
         return editing_box(
             editor,
             Input::new(&input).small().font_family(theme::FONT_MONO),
             cx,
         )
-        .w(theme::scaled(110.0, cx))
+        .w(theme::scaled(width, cx))
         .into_any_element();
     }
     let stop = tab_stop(&editor, &edit_text, window, cx);
