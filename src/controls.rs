@@ -34,6 +34,7 @@ use gpui_kit::*;
 
 use crate::debug::{Mark, Marked};
 use crate::motion::{self, child_id, Reveal};
+use crate::rich_text::RichText;
 use crate::theme::{self, accent, pal, pt};
 
 /// Test selector of a [`Collapsing`] group's heading.
@@ -45,23 +46,25 @@ pub const COLLAPSING_BODY: &str = "collapsing-body";
 /// the box or on the label changes it.
 pub fn checkbox_row(
     id: impl Into<ElementId>,
-    label: impl Into<SharedString>,
+    label: impl Into<RichText>,
     on: bool,
     on_change: impl Fn(bool, &mut Window, &mut App) + 'static,
     cx: &App,
 ) -> impl IntoElement {
-    let label: SharedString = label.into();
+    let label: RichText = label.into();
+    let checkbox = Checkbox::new(id).checked(on);
+    let checkbox = match label.as_plain() {
+        Some(text) => checkbox.label(text.clone()),
+        None => checkbox
+            .accessibility_label(label.plain_text())
+            .child(label),
+    };
     div()
         .flex()
         .items_center()
         .h(theme::sizes(cx).row_h)
         .text_size(pt(theme::TEXT_BODY, cx))
-        .child(
-            Checkbox::new(id)
-                .checked(on)
-                .label(label)
-                .on_click(move |on: &bool, window, cx| on_change(*on, window, cx)),
-        )
+        .child(checkbox.on_click(move |on: &bool, window, cx| on_change(*on, window, cx)))
 }
 
 type OnToggle = Rc<dyn Fn(bool, &mut Window, &mut App)>;
@@ -74,8 +77,8 @@ type OnToggle = Rc<dyn Fn(bool, &mut Window, &mut App)>;
 #[derive(IntoElement)]
 pub struct Collapsing {
     id: ElementId,
-    title: SharedString,
-    detail: Option<SharedString>,
+    title: RichText,
+    detail: Option<RichText>,
     starts_open: bool,
     open: Option<bool>,
     on_toggle: Option<OnToggle>,
@@ -83,7 +86,7 @@ pub struct Collapsing {
 }
 
 impl Collapsing {
-    pub fn new(id: impl Into<ElementId>, title: impl Into<SharedString>) -> Self {
+    pub fn new(id: impl Into<ElementId>, title: impl Into<RichText>) -> Self {
         Collapsing {
             id: id.into(),
             title: title.into(),
@@ -116,7 +119,7 @@ impl Collapsing {
     }
 
     /// Quiet text at the right end of the heading: a count, a status.
-    pub fn detail(mut self, text: impl Into<SharedString>) -> Self {
+    pub fn detail(mut self, text: impl Into<RichText>) -> Self {
         self.detail = Some(text.into());
         self
     }
@@ -138,7 +141,7 @@ impl RenderOnce for Collapsing {
         let head = div()
             .id(self.id.clone())
             .debug_selector(|| COLLAPSING_HEAD.into())
-            .mark(Mark::button(self.title.clone()).expanded(open))
+            .mark(Mark::button(self.title.plain_text()).expanded(open))
             .flex()
             .items_center()
             .gap(theme::sizes(cx).space_s)
@@ -161,7 +164,7 @@ impl RenderOnce for Collapsing {
                     .truncate()
                     .text_size(pt(theme::TEXT_CAPTION, cx))
                     .font_weight(FontWeight::MEDIUM)
-                    .child(SharedString::from(self.title.to_uppercase())),
+                    .child(self.title.uppercase()),
             )
             .when_some(self.detail, |d, text| {
                 d.child(
@@ -202,7 +205,7 @@ impl RenderOnce for Collapsing {
 #[derive(IntoElement)]
 pub struct ProgressRow {
     id: ElementId,
-    label: SharedString,
+    label: RichText,
     fraction: f32,
     text: Option<SharedString>,
     busy: bool,
@@ -212,7 +215,7 @@ pub struct ProgressRow {
 /// A progress row: `fraction` runs from 0 to 1.
 pub fn progress_row(
     id: impl Into<ElementId>,
-    label: impl Into<SharedString>,
+    label: impl Into<RichText>,
     fraction: f32,
 ) -> ProgressRow {
     ProgressRow {
@@ -272,7 +275,7 @@ impl RenderOnce for ProgressRow {
             (None, true) => None,
             (None, false) => Some(percent_text(self.fraction).into()),
         };
-        let mut mark = Mark::new(Role::ProgressIndicator, self.label.clone())
+        let mut mark = Mark::new(Role::ProgressIndicator, self.label.plain_text())
             .id(self.id.clone())
             // the fraction as written, without the digits a float adds on its
             // way to double precision

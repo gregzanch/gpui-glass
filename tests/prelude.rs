@@ -96,6 +96,11 @@ mod beside_gpui {
                 .into_any_element(),
             InterfaceSettingsPanel::new("interface").into_any_element(),
             Viewport::new("viewport", camera).into_any_element(),
+            RichText::markup("**b**").into_any_element(),
+            widgets::caption("i".italic(), cx).into_any_element(),
+            CodeBlock::new("code", "let x = 1;").into_any_element(),
+            #[cfg(feature = "math")]
+            Math::inline("x").into_any_element(),
             div()
                 .id("pressable")
                 .key_stop(cx)

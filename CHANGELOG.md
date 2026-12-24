@@ -13,9 +13,15 @@ A change that an app can notice gets a line under Unreleased in the pull request
 - `SliderRow::formula` and `NumberField::formula` keep an expression in that language, follow the variables it uses, and offer names while it is typed. `SliderEdit::store` writes a value and its expression.
 - `ScrubPace::Snap`: holding Option/Alt while dragging a number stops at its snap, its step, or round numbers. With the arrows it goes from one to the next.
 - A value box says under itself why the typed text was refused, and a kept expression shows on hover.
+- `rich_text`: `RichText`, text with words in bold, italic, struck out, underlined, highlighted or as code, and math, built by hand or from markup (`RichText::markup("**bold** ~~gone~~ $x^2$")`). `Emphasis` styles one string (`"new".bold()`).
+- `code`: `CodeBlock` shows a snippet in the colors of its language (more than 150), with a title, line numbers, highlighted lines and a copy button. `code::highlight` is the reading alone.
+- `math`: `Math` and `Formula` set LaTeX math as KaTeX does, in a line or on one of its own.
+- `theme`: the bold and italic faces of Geist and Geist Mono are bundled, so `font_weight(FontWeight::BOLD)` and `italic()` show in them.
+- The features `code` and `math`, on by default. Turn them off to leave out the grammars and the KaTeX fonts, and the crates that read them.
 
 ### Changed
 
+- Labels, captions, notes, badges, buttons, table cells and section titles take a `RichText` where they took a string. Strings work as before.
 - A field that keeps an expression, with `.formula` or `.expression`, is locked: it does not drag or nudge, and a slider's rail is dimmed. It used to drop the expression on a drag. Type a plain number to unlock it.
 - A `SliderRow` or `NumberField` without `.expression` now reads `=expressions` and takes their value once.
 - `ScrubPace` has a new variant, `Snap`: a `match` over it needs an arm for it.

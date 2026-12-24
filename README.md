@@ -8,7 +8,7 @@ It started as the `ui` module of beluga's app (`crates/fdtd-ui`), which now uses
 
 | Module | What it gives you |
 | --- | --- |
-| `theme` | Design tokens (colors, radii, type sizes, spacing and control sizes) and the live look, `Tokens`: the palette, the accent, glass opacity and blur, the interface scale and the `Metrics` of a `Density`, kept in one gpui global (`pal(cx)`, `sizes(cx)`, `tokens(cx)`, `update(cx, ..)`). Five color themes, and the bundled Geist fonts (`install`). |
+| `theme` | Design tokens (colors, radii, type sizes, spacing and control sizes) and the live look, `Tokens`: the palette, the accent, glass opacity and blur, the interface scale and the `Metrics` of a `Density`, kept in one gpui global (`pal(cx)`, `sizes(cx)`, `tokens(cx)`, `update(cx, ..)`). Five color themes, and the bundled Geist fonts with their bold and italic faces (`install`). |
 | `glass` | `glass(radius, cx)` and `frosted_glass(radius, cx)` containers, and `GlassPanel`: a floating panel with a header, tabs, pin, minimize and close, a scrolling body, a split lower section and resize grips. |
 | `layout` | `PanelLayout<P>`: where the panels sit and the gestures that change it: move, merge into tabs, split, tear a tab out, resize, pin in place, pin a pane to something. Saved to and read from one line of text. You describe your panes with the `Pane` trait. |
 | `panels` | `Panels`: draws a `PanelLayout`'s panels and connects every gesture on them to it, in one call. You say what each pane holds; a pane can add a caption, header buttons and a close button (`PaneContent`). The steps it takes (`arrange`, `Drawn`, `drags`) are there for an app that needs to do them itself. |
@@ -23,6 +23,9 @@ It started as the `ui` module of beluga's app (`crates/fdtd-ui`), which now uses
 | `controls` | `checkbox_row`, `Collapsing` (a heading whose rows slide away under it) and `progress_row` (its bar glides to a new value). |
 | `feedback` | Loaders for work with no progress to report: `spinner`, `dots`, `bars` and `pulse`. `skeleton` and `skeleton_lines` for content on its way, `empty_state` for a list with nothing in it, `badge` and `live_badge` for a status in a word, `loading_row`. |
 | `player` | `Player`: a clip's waveform as bars with a playhead (bright where it has played, faint where it has not; press or drag to seek), play and pause, stop, the time and room for the app's buttons. It makes no sound: the app owns the audio and says where the playhead is. `Peaks` is the waveform's outline and `PlayClock` a playhead on the wall clock. |
+| `rich_text` | `RichText`: words in bold, italic, struck out, underlined, highlighted or as code, and math, in one line of text. Built by hand or read from markup, and taken by the crate's labels, captions, badges, buttons and table cells in place of a string. `Emphasis` styles one string: `"new".bold()`. |
+| `code` | `CodeBlock`: a snippet in the colors of its language (more than 150), with a title, line numbers, highlighted lines and a copy button. Its text can be selected. `highlight` is the reading alone. |
+| `math` | `Math`: LaTeX math as KaTeX sets it, in a line or on one of its own. `Formula` measures and paints one, and says what is wrong with one that does not parse. |
 | `gradient` | `Gradient`: color stops along 0 to 1 for coloring a picture by a value, with six presets, the edits an editor makes, a color table and one line of text to save. `gradient_bar` draws it. |
 | `history` | `History<S>`: undo, redo and a jump to any change, over whole states. Quick changes of one name are one entry, so a dragged slider is one undo. |
 | `toolbar` | `Toolbar`: a slim one-row frosted bar that floats at the top or bottom of the window, for the app's modes, tools (`ToolButton`, with a tooltip and shortcut) and view controls. It is shorter at the compact density (`toolbar::height(cx)`). |
@@ -537,6 +540,55 @@ history.record(self.state.clone(), |_| "Gain".into(), Instant::now());
 if let Some(state) = history.undo() { self.state = state.clone(); }
 ```
 
+### Styled text, code and math
+
+`RichText` is an element that takes the size, the color and the font of the text around it. Every label, caption, note, badge, button and table cell of the crate takes one where it takes a string:
+
+```rust
+use gpui_glass::prelude::*;
+
+// by hand
+RichText::new().text("Runs are ").bold("not").text(" saved until you press ").code("Export")
+
+// from markup: your own text, or what a user typed
+RichText::markup("The ==peak== is at *f* = $\\frac{1}{2\\pi\\sqrt{LC}}$, ~~not~~ **near** it.")
+
+// one word, wherever a label goes
+widgets::caption("Unsaved".italic(), cx)
+SliderRow::new("gain", RichText::markup("Gain $g_0$"), self.gain, spec)
+```
+
+| Markup | Shows |
+| --- | --- |
+| `**bold**`, `*italic*`, `***both***` (or with `_`) | bold, italic, both |
+| `~~gone~~`, `==marked==`, `++under++` | struck out, highlighted, underlined |
+| `` `code` `` | monospace on a chip |
+| `$x^2$`, `$$x^2$$` | math in the line, or centered on a line of its own |
+| `\*`, `\$` | the character itself |
+
+Only `RichText::markup` reads markup: a plain string given to a label is shown as it is. A mark that is never closed, `2 * 3`, `snake_case` and `$5 or $10` stay plain text. Panel titles and tabs, the toolbar, tree rows, dropdown and segment names, and a plot's texts are plain strings.
+
+```rust
+CodeBlock::new("snippet", source)
+    .language("rust")          // a name, a short name or a file extension
+    .title("wave.rs")
+    .line_numbers()
+    .highlight_lines(5..=6)
+    .max_height(240.0)         // scrolls past that
+
+Math::display(r"\int_{-\infty}^{\infty} e^{-x^2}\,dx = \sqrt{\pi}")
+```
+
+The math is what KaTeX reads: fractions, roots, sums, integrals, limits, matrices, `cases`, `aligned`, accents, the math alphabets, `\text`, `\color` and `\newcommand` within one formula. There are no packages, so no `\ce`, `\SI` or `tikzcd`, and no `\label` or `\ref`. A formula that does not parse is shown as written, in the danger color. Formulas cannot be selected or copied, and neither can `RichText`; the text of a `CodeBlock` can.
+
+Both come from crates that an app can leave out. `math` and `code` are features, on by default:
+
+```toml
+gpui-glass = { version = "0.2", default-features = false, features = ["code"] }
+```
+
+Without `code` a `CodeBlock` shows its text in one color, and without `math` a `$` is a dollar sign.
+
 ## Examples
 
 | Example | What it shows |
@@ -545,6 +597,7 @@ if let Some(state) = history.undo() { self.state = state.clone(); }
 | `layout` | `GlassApp` and `Layout`: a left panel, a middle split into top and bottom, and a right panel, with dividers that drag and sizes that are kept in a `LayoutSizes` and read back (`GLASS_LAYOUT_SIZES`). |
 | `gallery` | A whole small app: three movable panels over a picture, with sliders, a number field, a switch, segmented controls, a color swatch, help tooltips and a theme switch. |
 | `widgets` | Every row: sliders (log, stepped, strict, limits, `=expressions`), number chips, switches, segmented controls, dropdowns, buttons, text boxes, captions and help. Tab through it; the Enabled switch turns the small segments and the round buttons off. |
+| `text` | Styled text in sentences and labels, with a box to try the markup in; code blocks in six languages (`GLASS_TEXT_LANGUAGE`); and math, with a formula that does not parse. |
 | `variables` | `VariablesPanel` beside sliders and chips that hold expressions over it. Drag `f` and watch them follow; the list can be kept in a file (`GLASS_VARIABLES`). |
 | `icons` | Every `Glyph`, and an icon set of the app's own declared with `stroke_icons!`. |
 | `settings` | `InterfaceSettingsPanel` with the scale keys and the density switch, and the saved line read back (`GLASS_SETTINGS`). |
@@ -685,7 +738,7 @@ The numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) as
 
 ```bash
 cargo test -p gpui-glass                           # models, tokens, icons, layout
-cargo test -p gpui-glass --features test-support   # also the widgets, the toolbar, the settings, the viewport, the run loop, the plot, the table and the tree, in gpui's headless windows
+cargo test -p gpui-glass --features test-support   # also the widgets, the toolbar, the settings, the viewport, the run loop, the plot, the table, the tree and styled text, in gpui's headless windows
 ```
 
 `test-support` turns on gpui-kit's feature of the same name. An app that tests its own views in headless windows turns it on the same way.
@@ -699,6 +752,7 @@ cargo fmt --check
 cargo clippy --all-targets --features test-support -- -D warnings
 cargo test --features test-support
 cargo check --all-targets                       # the library and the examples as an app builds them
+cargo clippy --all-targets --no-default-features --features test-support -- -D warnings  # without `code` and `math`
 cargo check --all-targets --features driver     # with gpui-kit's driver (macOS job)
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
 ```
@@ -707,4 +761,4 @@ RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
 
 ## License
 
-Licensed under either of the Apache License, Version 2.0 (`LICENSE-APACHE`) or the MIT license (`LICENSE-MIT`), at your option. The Geist fonts in `assets/fonts` are under the SIL Open Font License (`assets/fonts/OFL.txt`).
+Licensed under either of the Apache License, Version 2.0 (`LICENSE-APACHE`) or the MIT license (`LICENSE-MIT`), at your option. The Geist fonts in `assets/fonts` are under the SIL Open Font License (`assets/fonts/OFL.txt`), as are the KaTeX fonts that the `math` feature brings in with the `ratex-katex-fonts` crate.

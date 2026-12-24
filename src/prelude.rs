@@ -55,11 +55,13 @@
 //!   [`GlassPanel`], [`PanelLayout`], [`Toolbar`], [`ToolButton`],
 //!   [`SliderRow`], [`NumberField`], [`Segmented`], [`color_swatch`],
 //!   [`Plot`], [`Table`], [`Tree`], [`Panels`], [`Viewport`], [`Camera`],
-//!   [`RunLoop`], [`VariablesPanel`], [`InterfaceSettingsPanel`], [`Glyph`], [`Help`] and the
-//!   types they take.
+//!   [`RunLoop`], [`VariablesPanel`], [`RichText`], [`CodeBlock`], `Math`
+//!   (with the `math` feature), [`InterfaceSettingsPanel`], [`Glyph`],
+//!   [`Help`] and the types they take.
 //! - **The traits that add methods**: [`Bind`] (`cx.bind(..)`,
 //!   `cx.bind_value(..)`, `cx.press(..)`), [`Pressable`]
-//!   (`.key_stop(cx)`, `.disabled(..)`) and [`HelpExt`] (`.help(..)`).
+//!   (`.key_stop(cx)`, `.disabled(..)`), [`HelpExt`] (`.help(..)`) and
+//!   [`Emphasis`] (`"word".bold()`).
 //! - **The live look**: [`pal`], [`accent`] and [`pt`]; and [`Unit`] for
 //!   values with units.
 //! - **Ten modules, as namespaces** for their plain functions:
@@ -133,6 +135,12 @@ pub use crate::tree::{Tree, TreeItem};
 // the rows
 pub use crate::color_picker::color_swatch;
 pub use crate::widgets::{ButtonLook, NumberField, Segmented, SliderEdit, SliderRow, SliderSpec};
+
+// styled text, code and math
+pub use crate::code::CodeBlock;
+#[cfg(feature = "math")]
+pub use crate::math::Math;
+pub use crate::rich_text::{Emphasis, RichText};
 
 // what can be heard, what colors a value, and undo
 pub use crate::gradient::{gradient_bar, Gradient, GradientPreset};

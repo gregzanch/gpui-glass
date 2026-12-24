@@ -51,7 +51,12 @@
 //! | `Collapsing` | `button` | its title | `expanded` |
 //! | `progress_row` | `progressindicator` | the row's label | the percentage, `numeric` 0 to 1 |
 //! | `Player` | `group` | its id | "playing 0:01 / 0:10", `numeric` seconds |
+//! | `CodeBlock` | `group` | its title, its language, or "Code" | |
+//! | a code block's copy button | `button` | "Copy" | `selected`: just copied |
+//! | `Math` | `math` | the formula as written | |
 //! | the settings' scale readout | `button` | "Scale" | the percentage |
+//!
+//! A label in styled text is named by its words, without the markup.
 //!
 //! Text boxes, dropdown boxes, color swatches, `Table` (rows, cells,
 //! headers) and `Tree` (rows) are gpui-kit's components and say what they

@@ -39,6 +39,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use crate::motion::{self, child_id};
+use crate::rich_text::RichText;
 use crate::theme::{self, accent, fade, pal, pt};
 
 /// How a [`Loader`] moves.
@@ -316,7 +317,7 @@ impl RenderOnce for Loader {
 }
 
 /// A spinner and a line of text, for a row that waits: "Loading files".
-pub fn loading_row(id: impl Into<ElementId>, label: impl Into<SharedString>, cx: &App) -> Div {
+pub fn loading_row(id: impl Into<ElementId>, label: impl Into<RichText>, cx: &App) -> Div {
     let s = theme::sizes(cx);
     div()
         .flex()
@@ -462,14 +463,14 @@ impl RenderOnce for SkeletonLines {
 /// below.
 #[derive(IntoElement)]
 pub struct EmptyState {
-    title: SharedString,
-    detail: Option<SharedString>,
+    title: RichText,
+    detail: Option<RichText>,
     icon: Option<Icon>,
     action: Option<AnyElement>,
 }
 
 /// An empty state that says `title`.
-pub fn empty_state(title: impl Into<SharedString>) -> EmptyState {
+pub fn empty_state(title: impl Into<RichText>) -> EmptyState {
     EmptyState {
         title: title.into(),
         detail: None,
@@ -480,7 +481,7 @@ pub fn empty_state(title: impl Into<SharedString>) -> EmptyState {
 
 impl EmptyState {
     /// A quieter line under the title: how to put something here.
-    pub fn detail(mut self, text: impl Into<SharedString>) -> Self {
+    pub fn detail(mut self, text: impl Into<RichText>) -> Self {
         self.detail = Some(text.into());
         self
     }
@@ -580,7 +581,7 @@ impl Tone {
 
 /// A small pill that states a status in a word or two: "Live", "3 new",
 /// "Failed".
-pub fn badge(text: impl Into<SharedString>, tone: Tone, cx: &App) -> Div {
+pub fn badge(text: impl Into<RichText>, tone: Tone, cx: &App) -> Div {
     let (fill, ink) = tone.colors(cx);
     let s = theme::sizes(cx);
     // a line of label with the smallest step around it
@@ -604,7 +605,7 @@ pub fn badge(text: impl Into<SharedString>, tone: Tone, cx: &App) -> Div {
 /// live right now: a recording, a stream, a connection.
 pub fn live_badge(
     id: impl Into<ElementId>,
-    text: impl Into<SharedString>,
+    text: impl Into<RichText>,
     tone: Tone,
     cx: &App,
 ) -> Div {
