@@ -125,6 +125,20 @@ pub fn frosted_glass(radius: f32, cx: &mut App) -> Div {
         .when_some(backdrop, |d, b| d.child(frosted(b, radius)))
 }
 
+/// The frosted fill alone, square and with no edge or shadow, for a bar
+/// that runs the window's whole width. A child placed under the bar's
+/// content.
+pub(crate) fn frosted_strip(cx: &mut App) -> AnyElement {
+    match super::frost::backdrop(cx) {
+        Some(backdrop) => frosted(backdrop, 0.0).into_any_element(),
+        None => div()
+            .absolute()
+            .inset_0()
+            .bg(theme::glass_fill(cx))
+            .into_any_element(),
+    }
+}
+
 /// The frosted fill: the blurred picture under the panel (or plain ground
 /// where the picture does not reach) with the glass tint over it. Sits
 /// inside the panel's border, under its content.

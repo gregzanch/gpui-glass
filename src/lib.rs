@@ -49,6 +49,8 @@
 //! - [`gradient`]: [`gradient::Gradient`], color stops along 0 to 1 for
 //!   coloring a picture by a value, and the bar that shows it.
 //! - [`history`]: [`history::History`], undo and redo over whole states.
+//! - [`menu_bar`]: [`menu_bar::MenuBar`], a slim bar of the app's menus
+//!   with their shortcuts, for the platforms whose system has none.
 //! - [`toolbar`]: a slim one-row bar at the top or bottom of the window
 //!   for modes, tools and view controls.
 //! - [`viewport`]: [`viewport::Viewport`], the scene's place in the
@@ -125,6 +127,7 @@ pub mod hide;
 pub mod history;
 pub mod icons;
 pub mod layout;
+pub mod menu_bar;
 pub mod panels;
 pub mod player;
 pub mod plot;

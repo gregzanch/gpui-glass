@@ -25,6 +25,7 @@ It started as the `ui` module of beluga's app (`crates/fdtd-ui`), which now uses
 | `player` | `Player`: a clip's waveform as bars with a playhead (bright where it has played, faint where it has not; press or drag to seek), play and pause, stop, the time and room for the app's buttons. It makes no sound: the app owns the audio and says where the playhead is. `Peaks` is the waveform's outline and `PlayClock` a playhead on the wall clock. |
 | `gradient` | `Gradient`: color stops along 0 to 1 for coloring a picture by a value, with six presets, the edits an editor makes, a color table and one line of text to save. `gradient_bar` draws it. |
 | `history` | `History<S>`: undo, redo and a jump to any change, over whole states. Quick changes of one name are one entry, so a dragged slider is one undo. |
+| `menu_bar` | `MenuBar`: the app's menus in a slim bar along the top of the window, for the platforms whose system has no menu bar; on a Mac the system draws the same menus. Items show the shortcut their action is bound to. |
 | `toolbar` | `Toolbar`: a slim one-row frosted bar that floats at the top or bottom of the window, for the app's modes, tools (`ToolButton`, with a tooltip and shortcut) and view controls. It is shorter at the compact density (`toolbar::height(cx)`). |
 | `viewport` | `Viewport`: the scene's place in the window. It is given a `Camera` (orbit, pan, zoom about the pointer, fit to a box), turns drags, the wheel and a pinch into the camera it reports, and hands the scene a painter for lines, grids and axes. `Camera::clip_matrix` is the same view for a scene drawn on the GPU. |
 | `run` | `RunLoop`: play, pause and step a simulation at a number of steps a second of its own, whatever the display's rate; `drive` connects one to a view and `transport` is its toolbar buttons. `Clock` is the arithmetic alone, and `Pacer` runs `rest`'s timer for you. |
@@ -338,6 +339,41 @@ VariablesPanel::new("variables")                       // the list, in any panel
 
 An app with a language of its own keeps using `.expression(current, parser)`. `expr::eval` works out a text without a field.
 
+### Menu bar
+
+The menus are gpui's own `Menu` and `MenuItem`, said once. On macOS they are in the system's menu bar. Everywhere else `MenuBar` draws them in the window, and on a Mac it draws nothing and takes no room:
+
+```rust
+use gpui_glass::prelude::*;
+
+actions!(notes, [Save, Quit]);
+
+fn main() {
+    GlassApp::new("Notes")
+        .setup(|cx| {
+            cx.bind_keys([KeyBinding::new("ctrl-s", Save, None)]);
+            cx.on_action(|_: &Quit, cx| cx.quit());
+        })
+        .menus([
+            Menu::new("Notes").items([MenuItem::action("Quit Notes", Quit)]),
+            Menu::new("File").items([MenuItem::action("Save", Save)]), // shows Ctrl+S
+        ])
+        .run(|_, _| Main);
+}
+
+// in `render`
+app::root(cx)
+    .on_action(cx.listener(|main, _: &Save, _, cx| main.save(cx)))
+    .child(MenuBar::new("menus"))
+    .child(Layout::row("app").below_menu_bar() /* .child(..) */)
+```
+
+A shortcut is never typed into a menu: it is read from the app's key bindings when the menu opens. An item is dimmed while nothing would answer its action, so Copy is live with a text box in use and dimmed without one. Submenus, separators, `checked` and `disabled` are gpui's; to change one, call `cx.set_menus(..)` with all the menus again.
+
+A press opens a menu and the pointer then moves between them; pressing, dragging to an item and letting go chooses it. F10 opens the first menu from the keyboard, unless something in the app answers that key.
+
+The bar is `menu_bar::height(cx)` points tall, 0 on a Mac. For floating panels add that to the top of the layout's `Insets`, and start anything placed by hand (a `Toolbar` at the top) that much lower. `menu_bar::show_on_macos(cx, true)` draws the bar on a Mac as well, to see how the app looks on the other platforms.
+
 ### Toolbar
 
 `Toolbar` holds what it is given, in order, and reports presses; it keeps no state.
@@ -548,6 +584,7 @@ if let Some(state) = history.undo() { self.state = state.clone(); }
 | `variables` | `VariablesPanel` beside sliders and chips that hold expressions over it. Drag `f` and watch them follow; the list can be kept in a file (`GLASS_VARIABLES`). |
 | `icons` | Every `Glyph`, and an icon set of the app's own declared with `stroke_icons!`. |
 | `settings` | `InterfaceSettingsPanel` with the scale keys and the density switch, and the saved line read back (`GLASS_SETTINGS`). |
+| `menu_bar` | A notes window with its menus: shortcuts, a submenu, a check mark, and an Edit menu that comes alive with the text box. `GLASS_MENU_BAR=1` draws the bar on a Mac as well. |
 | `toolbar` | The toolbar over a small 3D scene in a `Viewport`: modes, tools with shortcuts, orbit, pan, zoom and fit, a cube that plays on a `RunLoop`, toggles, at the top or the bottom. |
 | `simulation` | A wave on a membrane in a `Viewport`, run by `run::drive`: Play, Pause and Step, a speed switch, view tools and Fit. |
 | `plots` | A filter's response on a log axis with marker lines at its -3 dB points and a callout, kept in a saved `PlotState` (`GLASS_PLOT`), and a 1.44 million sample recording as a `Waveform`. |
@@ -685,7 +722,7 @@ The numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) as
 
 ```bash
 cargo test -p gpui-glass                           # models, tokens, icons, layout
-cargo test -p gpui-glass --features test-support   # also the widgets, the toolbar, the settings, the viewport, the run loop, the plot, the table and the tree, in gpui's headless windows
+cargo test -p gpui-glass --features test-support   # also the widgets, the menu bar, the toolbar, the settings, the viewport, the run loop, the plot, the table and the tree, in gpui's headless windows
 ```
 
 `test-support` turns on gpui-kit's feature of the same name. An app that tests its own views in headless windows turns it on the same way.

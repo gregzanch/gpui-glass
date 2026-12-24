@@ -65,6 +65,11 @@ required-features = ["test-support"]
 name = "density"
 required-features = ["test-support"]
 
+# the menu bar, driven with a simulated pointer and keyboard the same way
+[[test]]
+name = "menu_bar"
+required-features = ["test-support"]
+
 # expressions in the fields and the variables panel, the same way
 [[test]]
 name = "variables"

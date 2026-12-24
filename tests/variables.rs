@@ -529,7 +529,11 @@ fn the_list_refuses_circles_and_bad_names(cx: &mut TestAppContext) {
     // without a `=`, names are offered all the same, but not its own
     cx.simulate_input("a");
     assert!(!offered(cx).iter().any(|o| o.starts_with("a ")));
-    cx.simulate_keystrokes("cmd-a");
+    cx.simulate_keystrokes(if cfg!(target_os = "macos") {
+        "cmd-a"
+    } else {
+        "ctrl-a"
+    });
     cx.simulate_input("b+1");
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
