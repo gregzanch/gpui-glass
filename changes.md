@@ -10,6 +10,7 @@ The notes behind each piece of work, newest first. What each release changed for
   - The guide: the pictures of those ten examples and of `frost` are taken again, on Linux, so their shortcuts read Ctrl and not Cmd.
   - Not done: the design library. In `assets/gpui-glass.free` the glass fill is still 80 % (`CC`) and its background blur 12; both need Lunacy on a Mac.
   - Verified on Linux (Ubuntu 24.04, x86-64, Rust 1.100.0): all the commands CI runs, the doctests, a new test of the scene (`tests/backdrop.rs`), and the examples run under Xvfb with software Vulkan at twice the scale, before and after, their pictures looked at. Not run on macOS or Windows.
+  - Commit 6f38f4a. Not released yet.
 
 - [x] A faster CI.
   - Why it was slow: the Linux job's cache alone was 8.8 GB of the 10 GB a repository has, so the caches pushed each other out and nearly every run built every dependency again.
