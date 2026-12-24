@@ -110,6 +110,7 @@ pub mod bind;
 pub mod color_picker;
 pub mod controls;
 pub mod debug;
+pub mod expr;
 pub mod feedback;
 pub mod frost;
 pub mod glass;
