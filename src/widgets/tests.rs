@@ -30,6 +30,59 @@ fn modifiers_choose_the_scrub_pace() {
 }
 
 #[test]
+fn option_snaps_and_gives_way_to_the_other_keys() {
+    let pace = |m: Modifiers| ScrubPace::from_modifiers(&m);
+    assert_eq!(pace(Modifiers::alt()), ScrubPace::Snap);
+    let with_shift = Modifiers {
+        shift: true,
+        ..Modifiers::alt()
+    };
+    assert_eq!(pace(with_shift), ScrubPace::Fine);
+    let with_control = Modifiers {
+        control: true,
+        ..Modifiers::alt()
+    };
+    assert_eq!(pace(with_control), ScrubPace::Coarse);
+}
+
+#[test]
+fn a_snapping_scrub_stops_at_a_grid() {
+    let snap = ScrubPace::Snap;
+    // the field's own snap, then its step, then a round number
+    let angle = Scrub::linear(1.0, -360.0, 360.0)
+        .with_step(Some(0.5))
+        .with_coarse_snap(Some(45.0));
+    assert_eq!(angle.value_at(10.0, 60.0, snap), 90.0);
+    let stepped = Scrub::linear(1.0, 0.0, 100.0).with_step(Some(4.0));
+    assert_eq!(stepped.value_at(0.0, 9.0, snap), 8.0);
+    // 0 to 1 over 200 points: ten points are worth 0.05
+    let gain = Scrub::for_slider(&SliderSpec::new(0.0, 1.0, |v| v.to_string()));
+    assert!((gain.value_at(0.31, 20.0, snap) - 0.4).abs() < 1e-12);
+    assert_eq!(gain.value_at(0.9, 1e4, snap), 1.0, "the range still holds");
+}
+
+#[test]
+fn a_snapping_scrub_on_a_log_scale_stops_at_one_two_and_five() {
+    let hz = Scrub::for_slider(&SliderSpec::new(20.0, 20_000.0, |v| v.to_string()).log());
+    let snap = ScrubPace::Snap;
+    assert_eq!(hz.value_at(440.0, 0.0, snap), 500.0);
+    assert_eq!(hz.value_at(130.0, 0.0, snap), 100.0);
+    assert_eq!(hz.nudged(440.0, 1.0, snap, 1.0), 500.0);
+    assert_eq!(hz.nudged(500.0, 1.0, snap, 1.0), 1000.0);
+    assert_eq!(hz.nudged(500.0, -1.0, snap, 1.0), 200.0);
+}
+
+#[test]
+fn an_edit_is_stored_in_a_value_and_its_expression() {
+    let (mut value, mut text) = (1.0, Some("=1".to_string()));
+    let edit = |value, expression| SliderEdit { value, expression };
+    edit(2.0, None).store(&mut value, &mut text);
+    assert_eq!((value, text.as_deref()), (2.0, Some("=1")));
+    edit(3.0, Some(None)).store(&mut value, &mut text);
+    assert_eq!((value, text), (3.0, None));
+}
+
+#[test]
 fn a_linear_slider_scrubs_its_range_in_a_fixed_travel() {
     let spec = SliderSpec::new(0.0, 30.0, |v| v.to_string());
     let scrub = Scrub::for_slider(&spec);

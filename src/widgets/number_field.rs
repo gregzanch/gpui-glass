@@ -3,14 +3,15 @@
 use std::rc::Rc;
 
 use gpui_kit::component::input::Input;
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::Sizable;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::{
-    at_rest, commit_text_beside, editing_box, scrub_layer, set_nudge, tab_stop, ChangeHandler,
-    ClickHandler, CommitHandler, EditHandler, ExprParser, Nudge, Scrub, ScrubTarget, SliderEdit,
-    SliderSpec, ValueEditor,
+    at_rest, editing_box, scrub_layer, set_nudge, tab_stop, ChangeHandler, ClickHandler,
+    CommitHandler, EditHandler, Expressions, Nudge, Scrub, ScrubTarget, SliderEdit, SliderSpec,
+    ValueEditor,
 };
 use crate::debug::{Mark, Marked};
 use crate::focus::{self, DISABLED_OPACITY};
@@ -34,8 +35,7 @@ pub struct NumberField {
     spec: SliderSpec,
     speed: Option<f64>,
     snap: Option<f64>,
-    expression: Option<String>,
-    parse: Option<ExprParser>,
+    expressions: Expressions,
     number: Option<NumberParser>,
     on_change: Option<EditHandler>,
     disabled: bool,
@@ -59,8 +59,7 @@ impl NumberField {
             spec: SliderSpec::new(f64::MIN, f64::MAX, format),
             speed: None,
             snap: None,
-            expression: None,
-            parse: None,
+            expressions: Expressions::default(),
             number: None,
             on_change: None,
             disabled: false,
@@ -125,14 +124,36 @@ impl NumberField {
         self
     }
 
-    /// Accept `=expressions`, with the one currently kept (if any).
+    /// Keep `=expressions`, with the one kept now (if any): the crate's
+    /// own language ([`expr`](crate::expr)) with the workspace variables
+    /// ([`variables`](crate::variables)) and the field's unit. While it
+    /// holds one the value cannot be dragged, only typed over, and it
+    /// follows the variables it uses: each new value goes to `on_change`.
+    ///
+    /// The app keeps the text beside the value;
+    /// [`SliderEdit::store`] writes both. Without this a typed expression
+    /// gives its value once and is not kept.
+    pub fn formula(mut self, current: Option<String>) -> Self {
+        self.expressions = Expressions {
+            current,
+            parse: None,
+            kept: true,
+        };
+        self
+    }
+
+    /// Read `=expressions` with a language of the app's own, with the one
+    /// currently kept (if any). For the crate's see [`formula`](Self::formula).
     pub fn expression(
         mut self,
         current: Option<String>,
         parse: impl Fn(&str) -> Result<f64, String> + 'static,
     ) -> Self {
-        self.expression = current;
-        self.parse = Some(Rc::new(parse));
+        self.expressions = Expressions {
+            current,
+            parse: Some(Rc::new(parse)),
+            kept: true,
+        };
         self
     }
 
@@ -152,6 +173,16 @@ impl NumberField {
 
 impl RenderOnce for NumberField {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let formula = self.expressions.ready(
+            &self.id,
+            self.value,
+            &self.spec,
+            self.on_change.as_ref(),
+            window,
+            cx,
+        );
+        // an expression gives the value: there is nothing to drag
+        let locked = formula.current().is_some();
         let p = pal(cx);
         // a chip is the metrics' `field_h` tall, padded by `field_pad`
         let s = theme::sizes(cx);
@@ -166,7 +197,7 @@ impl RenderOnce for NumberField {
         } else {
             self.prefix.as_ref()
         };
-        let shown = match (prefix.is_empty(), self.expression.is_some()) {
+        let shown = match (prefix.is_empty(), locked) {
             (true, false) => value_text,
             (true, true) => format!("= {value_text}"),
             (false, false) => format!("{prefix} {value_text}"),
@@ -215,28 +246,21 @@ impl RenderOnce for NumberField {
                 .mark(mark)
                 .into_any_element();
         }
-        let edit_text = self
-            .expression
-            .clone()
-            .unwrap_or_else(|| self.spec.edit_text(self.value));
+        let edit_text = formula
+            .current()
+            .map_or_else(|| self.spec.edit_text(self.value), str::to_string);
         let commit = {
             let spec = self.spec.clone();
             let shown = self.value;
-            let current = self.expression.clone();
-            let (parse, number, f) = (
-                self.parse.clone(),
-                self.number.clone(),
-                self.on_change.clone(),
-            );
+            let (formula, number, f) =
+                (formula.clone(), self.number.clone(), self.on_change.clone());
             Rc::new(move |text: &str, window: &mut Window, cx: &mut App| {
                 let edit = match &number {
                     Some(number) if !text.trim().starts_with('=') => SliderEdit {
                         value: spec.typed_value(number(text).ok_or("expected a number")?),
-                        expression: current.as_ref().map(|_| None),
+                        expression: formula.current().map(|_| None),
                     },
-                    _ => {
-                        commit_text_beside(text, &spec, shown, current.as_deref(), parse.as_ref())?
-                    }
+                    _ => formula.commit(text, &spec, shown)?,
                 };
                 if let Some(f) = &f {
                     f(edit, window, cx);
@@ -245,14 +269,16 @@ impl RenderOnce for NumberField {
             }) as CommitHandler
         };
         let editor = window.use_keyed_state(self.id.clone(), cx, ValueEditor::new);
-        editor.update(cx, |e, _| e.on_commit = Some(commit));
-        let had_expression = self.expression.is_some();
-        let on_scrub = self.on_change.clone().map(|f| {
+        editor.update(cx, |e, _| {
+            e.on_commit = Some(commit);
+            e.completer.clone_from(&formula.completer);
+        });
+        let on_scrub = self.on_change.clone().filter(|_| !locked).map(|f| {
             Rc::new(move |v: f64, window: &mut Window, cx: &mut App| {
                 f(
                     SliderEdit {
                         value: v,
-                        expression: had_expression.then_some(None),
+                        expression: None,
                     },
                     window,
                     cx,
@@ -274,7 +300,7 @@ impl RenderOnce for NumberField {
             },
             on_change: on_scrub.clone(),
         };
-        set_nudge(&editor, nudge, window, cx);
+        set_nudge(&editor, (!locked).then_some(nudge), window, cx);
         let (editing, error, input) = {
             let e = editor.read(cx);
             (e.editing, e.error.clone(), e.input.clone())
@@ -286,6 +312,7 @@ impl RenderOnce for NumberField {
                 Styled::h(Input::new(&input).small(), s.field_h)
                     .rounded(radius)
                     .px(s.field_pad),
+                cx,
             )
             .w_full()
             .h(s.field_h)
@@ -306,14 +333,21 @@ impl RenderOnce for NumberField {
                 on_scrub,
                 on_click: Some(open),
                 text: None,
+                locked,
+                double: false,
             },
             window,
             cx,
         );
         // a quiet box with a hairline edge; the accent is kept for editing
+        let error = error.or_else(|| formula.error.clone());
+        let tip = error.clone().map(SharedString::from).or(formula.tip());
         div()
             .id(self.id)
             .relative()
+            .when_some(tip, |d, tip| {
+                d.tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+            })
             .w_full()
             .h(s.field_h)
             .px(s.field_pad)

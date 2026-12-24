@@ -316,10 +316,7 @@ fn value_of(node: &Node, names: &Names) -> Result<Quantity, ExprError> {
     };
     match result {
         Ok(value) if value.value().is_finite() => Ok(value),
-        Ok(_) => fail(
-            ErrorKind::Domain("the result is too large".into()),
-            at,
-        ),
+        Ok(_) => fail(ErrorKind::Domain("the result is too large".into()), at),
         Err(kind) => fail(kind, at),
     }
 }

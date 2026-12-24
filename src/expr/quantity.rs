@@ -142,7 +142,19 @@ impl Dimension {
     fn symbol(&self) -> String {
         let parts = (0..KINDS)
             // mass first, as it is usually written
-            .map(|k| [MASS, LENGTH, TIME, CURRENT, TEMPERATURE, AMOUNT, LIGHT, ANGLE, LEVEL][k])
+            .map(|k| {
+                [
+                    MASS,
+                    LENGTH,
+                    TIME,
+                    CURRENT,
+                    TEMPERATURE,
+                    AMOUNT,
+                    LIGHT,
+                    ANGLE,
+                    LEVEL,
+                ][k]
+            })
             .map(|k| (BASE[k], self.base[k]))
             .chain(self.own.iter().map(|(s, p)| (s.as_ref(), *p)))
             .filter(|(_, p)| *p != 0)
@@ -237,7 +249,10 @@ const KNOWN: &[Known] = &[
     si(&["S"], &[(MASS, -1), (LENGTH, -2), (TIME, 3), (CURRENT, 2)]),
     si(&["F"], &[(MASS, -1), (LENGTH, -2), (TIME, 4), (CURRENT, 2)]),
     si(&["H"], &[(MASS, 1), (LENGTH, 2), (TIME, -2), (CURRENT, -2)]),
-    si(&["Wb"], &[(MASS, 1), (LENGTH, 2), (TIME, -2), (CURRENT, -1)]),
+    si(
+        &["Wb"],
+        &[(MASS, 1), (LENGTH, 2), (TIME, -2), (CURRENT, -1)],
+    ),
     si(&["T"], &[(MASS, 1), (TIME, -2), (CURRENT, -1)]),
     si(&["rad"], &[(ANGLE, 1)]),
     si_of(&["dB"], 1.0, &[(LEVEL, 1)], false),
@@ -581,7 +596,10 @@ impl Quantity {
         Ok(Quantity {
             value: self.value / other.value,
             dimension: self.dimension.join(&other.dimension, -1)?,
-            shown: self.shown.clone().filter(|_| other.is_plain() && !other.ratio),
+            shown: self
+                .shown
+                .clone()
+                .filter(|_| other.is_plain() && !other.ratio),
             ratio: self.ratio && other.is_plain() && !other.ratio,
         })
     }

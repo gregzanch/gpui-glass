@@ -133,6 +133,7 @@ pub mod theme;
 pub mod toolbar;
 pub mod tree;
 pub mod units;
+pub mod variables;
 pub mod viewport;
 pub mod widgets;
 

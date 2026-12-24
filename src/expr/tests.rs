@@ -6,11 +6,15 @@ fn none(_: &str) -> Option<Result<Quantity, String>> {
 
 /// The value of `text`, in coherent SI units.
 fn v(text: &str) -> f64 {
-    eval(text, &[], &none).unwrap_or_else(|e| panic!("{text}: {e}")).value()
+    eval(text, &[], &none)
+        .unwrap_or_else(|e| panic!("{text}: {e}"))
+        .value()
 }
 
 fn shown(text: &str) -> String {
-    eval(text, &[], &none).unwrap_or_else(|e| panic!("{text}: {e}")).to_string()
+    eval(text, &[], &none)
+        .unwrap_or_else(|e| panic!("{text}: {e}"))
+        .to_string()
 }
 
 fn error(text: &str) -> ErrorKind {
@@ -22,7 +26,10 @@ fn error(text: &str) -> ErrorKind {
 
 fn close(text: &str, want: f64) {
     let got = v(text);
-    assert!((got - want).abs() <= 1e-12 * want.abs().max(1.0), "{text}: {got}, not {want}");
+    assert!(
+        (got - want).abs() <= 1e-12 * want.abs().max(1.0),
+        "{text}: {got}, not {want}"
+    );
 }
 
 #[test]
@@ -156,7 +163,11 @@ fn units_that_do_not_go_together_are_refused() {
         "7 m % 2",
         "(2 m) ^ 0.1234",
     ] {
-        assert!(matches!(error(text), ErrorKind::Units(_)), "{text}: {:?}", error(text));
+        assert!(
+            matches!(error(text), ErrorKind::Units(_)),
+            "{text}: {:?}",
+            error(text)
+        );
     }
 }
 
@@ -200,10 +211,26 @@ fn what_does_not_read_says_so_and_where() {
 #[test]
 fn a_value_that_does_not_exist_is_an_error_and_not_a_nan() {
     for text in [
-        "1/0", "0^-1", "5 % 0", "sqrt(-1)", "(-8)^(1/3)", "ln(0)", "log(-1)", "log(5, 1)",
-        "asin(2)", "acos(-1.1)", "tan(90 deg)", "10^400", "exp(1000)", "round(1, 0.5)",
+        "1/0",
+        "0^-1",
+        "5 % 0",
+        "sqrt(-1)",
+        "(-8)^(1/3)",
+        "ln(0)",
+        "log(-1)",
+        "log(5, 1)",
+        "asin(2)",
+        "acos(-1.1)",
+        "tan(90 deg)",
+        "10^400",
+        "exp(1000)",
+        "round(1, 0.5)",
     ] {
-        assert!(matches!(error(text), ErrorKind::Domain(_)), "{text}: {:?}", error(text));
+        assert!(
+            matches!(error(text), ErrorKind::Domain(_)),
+            "{text}: {:?}",
+            error(text)
+        );
     }
 }
 
@@ -220,9 +247,7 @@ fn text_made_to_run_out_of_stack_is_refused() {
 
 #[test]
 fn a_field_takes_a_result_in_its_own_unit() {
-    let field = |text: &str, unit: Unit| {
-        eval(text, &[unit], &none).unwrap().in_unit(&unit)
-    };
+    let field = |text: &str, unit: Unit| eval(text, &[unit], &none).unwrap().in_unit(&unit);
     assert_eq!(field("2 cm * 3", Unit::METER.milli()), Ok(60.0));
     // a plain number is in the unit shown
     assert_eq!(field("2*6", Unit::METER.milli()), Ok(12.0));
@@ -230,10 +255,16 @@ fn a_field_takes_a_result_in_its_own_unit() {
     assert_eq!(field("2*6", Unit::METER.auto()), Ok(12.0));
     assert_eq!(field("180 deg", Unit::RADIAN), Ok(std::f64::consts::PI));
     assert_eq!(field("pi * 1 rad", Unit::DEGREE), Ok(180.0));
-    assert_eq!(field("90 deg", Unit::RADIANS_AS_DEGREES), Ok(std::f64::consts::FRAC_PI_2));
+    assert_eq!(
+        field("90 deg", Unit::RADIANS_AS_DEGREES),
+        Ok(std::f64::consts::FRAC_PI_2)
+    );
     assert_eq!(field("60 rpm", Unit::HERTZ), Ok(1.0));
     assert_eq!(field("36 km/h", Unit::new("m/s")), Ok(10.0));
-    assert_eq!(field("2*pi*10 Hz", Unit::new("rad/s")).map(f64::round), Ok(63.0));
+    assert_eq!(
+        field("2*pi*10 Hz", Unit::new("rad/s")).map(f64::round),
+        Ok(63.0)
+    );
     // turns a second are not radians a second
     assert!(field("10 rad / 1 s", Unit::HERTZ).is_err());
     assert!(field("3 s", Unit::METER).is_err());
@@ -253,14 +284,27 @@ fn a_field_takes_a_result_in_its_own_unit() {
 
 #[test]
 fn a_literal_is_a_number_with_its_sign_and_unit() {
-    let literal = |t: &str| Expr::parse(t, &[]).unwrap().literal().map(|q| q.edit_text());
+    let literal = |t: &str| {
+        Expr::parse(t, &[])
+            .unwrap()
+            .literal()
+            .map(|q| q.edit_text())
+    };
     assert_eq!(literal("32hz").as_deref(), Some("32 Hz"));
     assert_eq!(literal("-12.5 mm").as_deref(), Some("-12.5 mm"));
     assert_eq!(literal("(5)").as_deref(), Some("5"));
     assert_eq!(literal("5*2"), None);
     assert_eq!(literal("f"), None);
     // what is written reads back the same
-    for text in ["32 Hz", "0.1 \u{b5}m", "9.81 m/s\u{b2}", "3 N\u{b7}m", "50%", "45\u{b0}", "1 cm^-1"] {
+    for text in [
+        "32 Hz",
+        "0.1 \u{b5}m",
+        "9.81 m/s\u{b2}",
+        "3 N\u{b7}m",
+        "50%",
+        "45\u{b0}",
+        "1 cm^-1",
+    ] {
         let q = eval(text, &[], &none).unwrap();
         assert_eq!(q.edit_text(), text);
         assert_eq!(eval(&q.edit_text(), &[], &none).unwrap(), q);
@@ -270,7 +314,10 @@ fn a_literal_is_a_number_with_its_sign_and_unit() {
 #[test]
 fn a_rename_reaches_whole_names_only() {
     assert_eq!(rename("=f*ff + f(2", &[], "f", "g"), "=f*ff + f(2");
-    assert_eq!(rename("=f*ff - 2 F/f", &[], "f", "freq"), "=freq*ff - 2 F/freq");
+    assert_eq!(
+        rename("=f*ff - 2 F/f", &[], "f", "freq"),
+        "=freq*ff - 2 F/freq"
+    );
 }
 
 #[test]
