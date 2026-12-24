@@ -72,7 +72,7 @@ impl SettingsDemo {
         div()
             .flex()
             .flex_col()
-            .gap(px(6.0))
+            .gap(theme::sizes(cx).space_s)
             .child(widgets::eyebrow("Sample rows", cx))
             .child(
                 SliderRow::new(

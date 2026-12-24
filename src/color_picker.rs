@@ -35,8 +35,10 @@ pub fn open_on_start(part: Option<String>) {
         .unwrap_or_else(PoisonError::into_inner) = part;
 }
 
-/// Side of a color swatch, the height of a text box beside it.
-pub const SWATCH: f32 = 28.0;
+/// Side of a color swatch in points at the comfortable density, the
+/// height of a text box beside it. The live side follows the density and
+/// the interface scale: `theme::sizes(cx).swatch`.
+pub const SWATCH: f32 = theme::Metrics::COMFORTABLE.swatch;
 /// Content width of the picker, in points.
 const PICKER_W: f32 = 264.0;
 /// Columns and side of the ready-color grid.
@@ -263,8 +265,8 @@ impl RenderOnce for ColorSwatch {
         let p = pal(cx);
         let trigger = Button::new(SharedString::from(format!("{:?}-swatch", self.id)))
             .ghost()
-            .size(px(SWATCH))
-            .rounded(px(8.0))
+            .size(theme::sizes(cx).swatch)
+            .rounded(theme::sizes(cx).r_control + px(1.0))
             .bg(color)
             .border_1()
             .border_color(p.glass_stroke)
@@ -294,6 +296,8 @@ fn picker(editor: &Entity<ColorEditor>, window: &mut Window, cx: &mut App) -> Di
     let hsl = e.hsl;
     let color = hsl.bytes();
     let hex = e.hex.clone();
+    // a copy of the tokens: the bars below borrow `cx` for themselves
+    let t = theme::tokens(cx);
     let mut bar =
         |name: &str, label: &str, value: f32, track: Track, apply: fn(Hsl, f32) -> Hsl| {
             let editor = editor.clone();
@@ -304,7 +308,7 @@ fn picker(editor: &Entity<ColorEditor>, window: &mut Window, cx: &mut App) -> Di
             div()
                 .flex()
                 .flex_col()
-                .gap(px(4.0))
+                .gap(t.scaled(4.0))
                 .child(
                     div()
                         .flex()
@@ -333,15 +337,21 @@ fn picker(editor: &Entity<ColorEditor>, window: &mut Window, cx: &mut App) -> Di
                     cx,
                 ))
         };
-    let mut grid = div().flex().flex_wrap().gap(px(4.0)).w(px(PICKER_W));
+    // the picker is a popover: it grows with the interface scale and
+    // keeps its spacing at either density. Rounded cells must still fit
+    // twelve to a row.
+    let (cell, gap) = (t.scaled(GRID_CELL), t.scaled(4.0));
+    let grid_w = cell * GRID_COLS as f32 + gap * (GRID_COLS - 1) as f32;
+    let picker_w = t.scaled(PICKER_W).max(grid_w);
+    let mut grid = div().flex().flex_wrap().gap(gap).w(picker_w);
     for (i, c) in grid_colors().into_iter().enumerate() {
         let editor = editor.clone();
         let chosen = c == color;
         grid = grid.child(
             div()
                 .id(("picker-cell", i))
-                .size(px(GRID_CELL))
-                .rounded(px(4.0))
+                .size(cell)
+                .rounded(gap)
                 .bg(rgba_of(c))
                 .border_1()
                 .border_color(if chosen { p.ink } else { p.glass_stroke })
@@ -351,10 +361,10 @@ fn picker(editor: &Entity<ColorEditor>, window: &mut Window, cx: &mut App) -> Di
         );
     }
     div()
-        .w(px(PICKER_W))
+        .w(picker_w)
         .flex()
         .flex_col()
-        .gap(px(12.0))
+        .gap(t.scaled(12.0))
         .text_color(p.ink)
         .font_family(theme::FONT)
         .text_size(body_size)
@@ -362,12 +372,12 @@ fn picker(editor: &Entity<ColorEditor>, window: &mut Window, cx: &mut App) -> Di
             div()
                 .flex()
                 .items_center()
-                .gap(px(10.0))
+                .gap(t.scaled(10.0))
                 .child(
                     div()
-                        .size(px(SWATCH + 4.0))
+                        .size(t.scaled(SWATCH + 4.0))
                         .flex_none()
-                        .rounded(px(8.0))
+                        .rounded(t.scaled(8.0))
                         .bg(rgba_of(color))
                         .border_1()
                         .border_color(p.glass_stroke),
@@ -428,13 +438,17 @@ fn color_bar(
     cx: &mut App,
 ) -> impl IntoElement {
     let state = window.use_keyed_state(id, cx, |_, _| BarState::default());
+    let strip_h = theme::scaled(2.0 * HANDLE_R + 2.0, cx);
     canvas(
         |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
         move |bounds, hitbox, window, cx| {
-            let left = bounds.origin.x + px(HANDLE_R);
-            let width = (bounds.size.width - px(2.0 * HANDLE_R)).max(px(1.0));
+            // the bar and its handle at the interface scale, in points
+            let handle_r = f32::from(theme::scaled(HANDLE_R, cx));
+            let bar_h = f32::from(theme::scaled(BAR_H, cx));
+            let left = bounds.origin.x + px(handle_r);
+            let width = (bounds.size.width - px(2.0 * handle_r)).max(px(1.0));
             let cy = bounds.center().y;
-            let top = cy - px(BAR_H * 0.5);
+            let top = cy - px(bar_h * 0.5);
             // the track: two-stop gradients side by side
             let stops: Vec<[u8; 3]> = match track {
                 Track::Hue => (0..=6)
@@ -460,16 +474,16 @@ fn color_bar(
                 let w = seg + if i + 1 < n { px(0.5) } else { px(0.0) };
                 let mut corners = Corners::all(px(0.0));
                 if i == 0 {
-                    corners.top_left = px(BAR_H * 0.5);
-                    corners.bottom_left = px(BAR_H * 0.5);
+                    corners.top_left = px(bar_h * 0.5);
+                    corners.bottom_left = px(bar_h * 0.5);
                 }
                 if i + 1 == n {
-                    corners.top_right = px(BAR_H * 0.5);
-                    corners.bottom_right = px(BAR_H * 0.5);
+                    corners.top_right = px(bar_h * 0.5);
+                    corners.bottom_right = px(bar_h * 0.5);
                 }
                 window.paint_quad(
                     fill(
-                        Bounds::new(point(x0, top), size(w, px(BAR_H))),
+                        Bounds::new(point(x0, top), size(w, px(bar_h))),
                         linear_gradient(
                             90.0,
                             linear_color_stop(rgba_of(pair[0]), 0.0),
@@ -500,9 +514,9 @@ fn color_bar(
                 )
                 .corner_radii(px(r))
             };
-            window.paint_quad(circle(HANDLE_R + 1.0, theme::black(0.35)));
-            window.paint_quad(circle(HANDLE_R, pal(cx).pure_white));
-            window.paint_quad(circle(HANDLE_R - 2.5, rgba_of(here.bytes())));
+            window.paint_quad(circle(handle_r + 1.0, theme::black(0.35)));
+            window.paint_quad(circle(handle_r, pal(cx).pure_white));
+            window.paint_quad(circle(handle_r - 2.5, rgba_of(here.bytes())));
             window.set_cursor_style(CursorStyle::PointingHand, &hitbox);
 
             let value_at = move |x: Pixels| ((x - left) / width).clamp(0.0, 1.0);
@@ -539,7 +553,7 @@ fn color_bar(
         },
     )
     .w_full()
-    .h(px(2.0 * HANDLE_R + 2.0))
+    .h(strip_h)
 }
 
 #[cfg(test)]

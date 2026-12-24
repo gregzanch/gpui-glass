@@ -25,7 +25,7 @@ use std::rc::Rc;
 
 use gpui_kit::component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
 use gpui_kit::component::switch::Switch;
-use gpui_kit::component::{Icon, IconName, Sizable};
+use gpui_kit::component::{Icon, IconName, Sizable, Size};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
@@ -1056,7 +1056,7 @@ fn value_readout(
             editor,
             Input::new(&input).small().font_family(theme::FONT_MONO),
         )
-        .w(px(110.0))
+        .w(theme::scaled(110.0, cx))
         .into_any_element();
     }
     let stop = tab_stop(&editor, &edit_text, window, cx);
@@ -1162,18 +1162,19 @@ impl RenderOnce for SliderRow {
         };
         if self.disabled {
             // the same row with nothing to press: no editor, no tab stop
+            let s = theme::sizes(cx);
             return div()
                 .flex()
                 .flex_col()
-                .gap(px(2.0))
+                .gap(s.space_xxs)
                 .opacity(DISABLED_OPACITY)
                 .child(
                     div()
                         .flex()
                         .items_center()
                         .justify_between()
-                        .gap(px(8.0))
-                        .h(px(18.0))
+                        .gap(s.space_m)
+                        .h(s.label_h)
                         .child(row_label(self.label.clone(), cx))
                         .child(
                             div()
@@ -1265,17 +1266,18 @@ impl RenderOnce for SliderRow {
             .into_any_element(),
             None => row_label(self.label.clone(), cx).into_any_element(),
         };
+        let s = theme::sizes(cx);
         div()
             .flex()
             .flex_col()
-            .gap(px(2.0))
+            .gap(s.space_xxs)
             .child(
                 div()
                     .flex()
                     .items_center()
                     .justify_between()
-                    .gap(px(8.0))
-                    .h(px(18.0))
+                    .gap(s.space_m)
+                    .h(s.label_h)
                     .child(label)
                     .child(readout),
             )
@@ -1307,9 +1309,10 @@ struct RailState {
     halo: Tween,
 }
 
-/// Just the slider: a 2 px rail, accent fill and a white handle with a halo.
+/// Just the slider: a 2 pt rail, accent fill and a white handle with a halo.
 /// A press jumps to the pointer and drags; a double click resets to the
-/// spec's default, if it has one.
+/// spec's default, if it has one. Its height and its handle are the
+/// metrics' `rail_h` and `handle_r`.
 pub fn rail(
     id: ElementId,
     value: f64,
@@ -1336,24 +1339,24 @@ fn rail_canvas(
         dragging: false,
         halo: Tween::at(0.0),
     });
-    const HANDLE_R: f32 = 7.0;
+    let rail_h = theme::sizes(cx).rail_h;
     canvas(
         |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
         move |bounds, hitbox, window, cx| {
             let p = pal(cx);
-            let left = bounds.origin.x + px(HANDLE_R);
-            let width = (bounds.size.width - px(2.0 * HANDLE_R)).max(px(1.0));
+            let handle_r = theme::sizes(cx).handle_r;
+            // the rail is 2 pt thick, the halo 4 pt wider than the handle
+            let thick = theme::scaled(2.0, cx).max(px(1.0));
+            let left = bounds.origin.x + handle_r;
+            let width = (bounds.size.width - handle_r * 2.0).max(px(1.0));
             let cy = bounds.center().y;
             let t = spec.fraction_of(value);
             let hx = left + width * t;
-            let rail = Bounds::new(point(left, cy - px(1.0)), size(width, px(2.0)));
-            window.paint_quad(fill(rail, p.track).corner_radii(px(1.0)));
+            let rail = Bounds::new(point(left, cy - thick * 0.5), size(width, thick));
+            window.paint_quad(fill(rail, p.track).corner_radii(thick * 0.5));
             window.paint_quad(
-                fill(
-                    Bounds::new(rail.origin, size(hx - left, px(2.0))),
-                    accent(cx),
-                )
-                .corner_radii(px(1.0)),
+                fill(Bounds::new(rail.origin, size(hx - left, thick)), accent(cx))
+                    .corner_radii(thick * 0.5),
             );
             let dragging = state.read(cx).dragging;
             let hot = enabled && (dragging || hitbox.is_hovered(window));
@@ -1365,19 +1368,16 @@ fn rail_canvas(
             if moving {
                 window.request_animation_frame();
             }
-            let halo = HANDLE_R + 4.0 + hot_t;
-            let circle = |r: f32, c: Rgba| {
+            let halo = handle_r + theme::scaled(4.0, cx) + px(hot_t);
+            let circle = |r: Pixels, c: Rgba| {
                 fill(
-                    Bounds::new(
-                        point(hx - px(r), cy - px(r)),
-                        size(px(2.0 * r), px(2.0 * r)),
-                    ),
+                    Bounds::new(point(hx - r, cy - r), size(r * 2.0, r * 2.0)),
                     c,
                 )
-                .corner_radii(px(r))
+                .corner_radii(r)
             };
             window.paint_quad(circle(halo, fade(accent(cx), 0.18 + 0.10 * hot_t)));
-            window.paint_quad(circle(HANDLE_R, p.ink));
+            window.paint_quad(circle(handle_r, p.ink));
             if !enabled {
                 return;
             }
@@ -1442,7 +1442,23 @@ fn rail_canvas(
         },
     )
     .w_full()
-    .h(px(20.0))
+    .h(rail_h)
+}
+
+/// gpui-component's switch comes in three fixed sizes. The one nearest a
+/// row of the live density at the interface scale: small in compact
+/// panels and at small scales, large from about 115%.
+fn switch_size(cx: &App) -> Size {
+    let t = theme::tokens(cx);
+    // the medium switch is 20 pt tall, made for the comfortable row
+    let wanted = 20.0 * t.text_scale * t.metrics.row_h / theme::Metrics::COMFORTABLE.row_h;
+    if wanted <= 17.0 {
+        Size::Small
+    } else if wanted >= 23.0 {
+        Size::Large
+    } else {
+        Size::Medium
+    }
 }
 
 /// A label and a switch.
@@ -1458,10 +1474,12 @@ pub fn switch_row(
         .flex()
         .items_center()
         .justify_between()
-        .h(px(30.0))
+        .gap(theme::sizes(cx).space_m)
+        .h(theme::sizes(cx).row_h)
         .child(row_label(label.clone(), cx))
         .child(
             Switch::new(id)
+                .with_size(switch_size(cx))
                 .checked(on)
                 // the name the tests, the driver and a screen reader ask for
                 .accessibility_label(label)
@@ -1479,7 +1497,11 @@ pub struct Segmented<T: Copy + PartialEq + 'static> {
     id: ElementId,
     value: T,
     options: Vec<(T, SharedString)>,
-    height: f32,
+    /// Item height in design points; `None` is the metrics' `segment_h`.
+    height: Option<f32>,
+    /// On the toolbar: sized to its tool buttons and drawn at 100%
+    /// whatever the interface scale, as the bar is.
+    in_toolbar: bool,
     fill_width: bool,
     on_change: Option<ChangeHandler<T>>,
     help: Option<Help>,
@@ -1510,7 +1532,8 @@ impl<T: Copy + PartialEq + 'static> Segmented<T> {
                 .iter()
                 .map(|(v, l)| (*v, SharedString::from(l.to_string())))
                 .collect(),
-            height: 32.0,
+            height: None,
+            in_toolbar: false,
             fill_width: true,
             on_change: None,
             help: None,
@@ -1531,9 +1554,19 @@ impl<T: Copy + PartialEq + 'static> Segmented<T> {
         self
     }
 
-    /// Item height in points (32 in panels, 36 in the top bar).
+    /// Item height in design points, which grow with the interface scale
+    /// (36 in a top bar). Left alone, items are the metrics' `segment_h`:
+    /// 32 in comfortable panels, 24 in compact ones.
     pub fn height(mut self, height: f32) -> Self {
-        self.height = height;
+        self.height = Some(height);
+        self
+    }
+
+    /// Size the items to the toolbar's tool buttons and draw at 100%
+    /// whatever the interface scale: the bar's height is one the panel
+    /// layout counts on.
+    pub(crate) fn in_toolbar(mut self) -> Self {
+        self.in_toolbar = true;
         self
     }
 
@@ -1552,7 +1585,15 @@ impl<T: Copy + PartialEq + 'static> Segmented<T> {
 impl<T: Copy + PartialEq + 'static> RenderOnce for Segmented<T> {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let p = pal(cx);
-        let h = self.height;
+        let t = theme::tokens(cx);
+        let scale = if self.in_toolbar { 1.0 } else { t.text_scale };
+        let s = t.metrics.at(scale);
+        let h = match self.height {
+            Some(h) => px((h * scale).round()),
+            // on the bar, a little under the tool buttons beside it
+            None if self.in_toolbar => s.control_h - px(6.0),
+            None => s.segment_h,
+        };
         let disabled = self.disabled;
         let chosen = self.options.iter().position(|(v, _)| *v == self.value);
         let values: Vec<T> = self.options.iter().map(|(v, _)| *v).collect();
@@ -1560,11 +1601,12 @@ impl<T: Copy + PartialEq + 'static> RenderOnce for Segmented<T> {
         let mut row = div()
             .id(self.id.clone())
             .flex()
-            // the 2 px around the segments is the focus ring's border
+            // the 2 px around the segments is the focus ring's border, as
+            // wide at every density and scale
             .border(px(RING_W))
             .border_color(transparent_black())
-            .gap(px(2.0))
-            .rounded(px(9.0))
+            .gap(s.space_xxs)
+            .rounded(s.r_group)
             .bg(p.track)
             .when(self.fill_width, |d| d.w_full())
             .when(disabled, |d| d.opacity(DISABLED_OPACITY))
@@ -1607,13 +1649,13 @@ impl<T: Copy + PartialEq + 'static> RenderOnce for Segmented<T> {
             row = row.child(
                 div()
                     .id(i)
-                    .h(px(h))
-                    .px(px(14.0))
+                    .h(h)
+                    .px(s.control_pad)
                     .flex()
                     .items_center()
                     .justify_center()
                     .when(self.fill_width, |d| d.flex_1())
-                    .rounded(px(7.0))
+                    .rounded(s.r_control)
                     .text_size(pt(theme::TEXT_SMALL, cx))
                     .font_weight(FontWeight::MEDIUM)
                     .bg(fade(p.segment_on, t))
@@ -1774,15 +1816,11 @@ impl NumberField {
     }
 }
 
-/// Height of a number chip.
-const CHIP_H: f32 = 26.0;
-
-/// Inner sideways padding of a number chip.
-const CHIP_PAD_X: f32 = 8.0;
-
 impl RenderOnce for NumberField {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let p = pal(cx);
+        // a chip is the metrics' `field_h` tall, padded by `field_pad`
+        let s = theme::sizes(cx);
         let value_text = (self.spec.format)(self.value);
         // a colored prefix is drawn on its own, before the rest
         let lead = match (&self.prefix_color, self.prefix.is_empty()) {
@@ -1800,7 +1838,7 @@ impl RenderOnce for NumberField {
             (false, false) => format!("{prefix} {value_text}"),
             (false, true) => format!("{prefix} = {value_text}"),
         };
-        let radius = px(7.0);
+        let radius = s.r_control;
         // named by its prefix ("x"), or by its id when it has none
         let mark = Mark::new(
             Role::SpinButton,
@@ -1818,8 +1856,8 @@ impl RenderOnce for NumberField {
             // the same chip with nothing to press: no editor, no tab stop
             return div()
                 .w_full()
-                .h(px(CHIP_H))
-                .px(px(CHIP_PAD_X))
+                .h(s.field_h)
+                .px(s.field_pad)
                 .rounded(radius)
                 .border_1()
                 .border_color(p.hairline)
@@ -1831,7 +1869,7 @@ impl RenderOnce for NumberField {
                 .overflow_hidden()
                 .text_size(pt(theme::TEXT_BODY, cx))
                 .text_color(p.ink)
-                .gap(px(5.0))
+                .gap(theme::scaled(5.0, cx))
                 .children(lead.map(|(text, c)| {
                     div()
                         .flex_none()
@@ -1911,12 +1949,12 @@ impl RenderOnce for NumberField {
             return editing_box(
                 editor,
                 // `Input::h` is multi-line only; the frame height is `Styled::h`
-                Styled::h(Input::new(&input).small(), px(CHIP_H))
+                Styled::h(Input::new(&input).small(), s.field_h)
                     .rounded(radius)
-                    .px(px(CHIP_PAD_X)),
+                    .px(s.field_pad),
             )
             .w_full()
-            .h(px(CHIP_H))
+            .h(s.field_h)
             .into_any_element();
         }
 
@@ -1943,8 +1981,8 @@ impl RenderOnce for NumberField {
             .id(self.id)
             .relative()
             .w_full()
-            .h(px(CHIP_H))
-            .px(px(CHIP_PAD_X))
+            .h(s.field_h)
+            .px(s.field_pad)
             .rounded(radius)
             .border_1()
             .border_color(p.hairline)
@@ -1959,7 +1997,7 @@ impl RenderOnce for NumberField {
             .text_size(pt(theme::TEXT_BODY, cx))
             .text_color(if error.is_some() { p.danger } else { p.ink })
             .children(stop)
-            .gap(px(5.0))
+            .gap(theme::scaled(5.0, cx))
             .children(lead.map(|(text, c)| {
                 div()
                     .flex_none()
@@ -2019,7 +2057,8 @@ pub struct TextRow {
 }
 
 impl TextRow {
-    /// Make the box `height` points tall, to line up with controls beside it.
+    /// Make the box `height` design points tall (they grow with the
+    /// interface scale), to line up with controls beside it.
     pub fn box_height(mut self, height: f32) -> Self {
         self.box_height = Some(height);
         self
@@ -2065,10 +2104,11 @@ impl RenderOnce for TextRow {
                 input.update(cx, |state, cx| state.set_placeholder(text, window, cx));
             }
         }
+        let box_height = self.box_height.map(|h| theme::scaled(h, cx));
         div()
             .flex()
             .flex_col()
-            .gap(px(4.0))
+            .gap(theme::sizes(cx).space_xs)
             .when(!self.label.is_empty(), |d| {
                 d.child(row_label(self.label, cx))
             })
@@ -2076,7 +2116,7 @@ impl RenderOnce for TextRow {
                 Input::new(&input)
                     .small()
                     // `Input::h` sizes multi-line boxes only
-                    .when_some(self.box_height, |i, h| Styled::h(i, px(h))),
+                    .when_some(box_height, Styled::h),
             )
     }
 }
@@ -2152,19 +2192,19 @@ impl RenderOnce for TextAreaRow {
         div()
             .flex()
             .flex_col()
-            .gap(px(4.0))
+            .gap(theme::sizes(cx).space_xs)
             .child(row_label(self.label, cx))
-            .child(Textarea::new(&area).h(px(self.rows * 18.0 + 16.0)))
+            // 18 pt a line and the box's own padding; text does not
+            // tighten with the density, so neither does this
+            .child(Textarea::new(&area).h(theme::scaled(self.rows * 18.0 + 16.0, cx)))
     }
 }
 
 pub use super::color_picker::{color_swatch, rgb_bytes, ColorSwatch, SWATCH};
 
-/// Height of a dropdown box.
-const DROPDOWN_H: f32 = 34.0;
-
 /// A filled dropdown box showing the current choice and a caret; a click
-/// opens the options, the current one checked.
+/// opens the options, the current one checked. It is the metrics'
+/// `control_h` tall.
 pub fn dropdown(
     id: impl Into<ElementId>,
     value: usize,
@@ -2175,6 +2215,7 @@ pub fn dropdown(
     use gpui_kit::component::button::{Button, ButtonVariants};
     use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
     let p = pal(cx);
+    let s = theme::sizes(cx);
     let current = options.get(value).cloned().unwrap_or_default();
     let options: Vec<String> = options.to_vec();
     let on_change = Rc::new(on_change);
@@ -2182,10 +2223,10 @@ pub fn dropdown(
         .label(current)
         .ghost()
         .dropdown_caret(true)
-        .rounded(px(DROPDOWN_H / 2.0))
+        .rounded(s.control_h * 0.5)
         .w_full()
-        .h(px(DROPDOWN_H))
-        .px(px(14.0))
+        .h(s.control_h)
+        .px(s.control_pad)
         .bg(p.chip)
         .text_color(p.ink)
         .font_weight(FontWeight::MEDIUM)
@@ -2202,6 +2243,9 @@ pub fn dropdown(
         })
 }
 
+/// Width of the dropdown box beside a label, in design points.
+const CHOICE_W: f32 = 150.0;
+
 /// A label with a dropdown box beside it, for short choices.
 pub fn choice_row(
     id: impl Into<ElementId>,
@@ -2217,12 +2261,12 @@ pub fn choice_row(
         .flex()
         .items_center()
         .justify_between()
-        .gap(px(10.0))
+        .gap(theme::sizes(cx).space_l)
         .child(row_label(label, cx))
         .child(
             div()
                 .flex_none()
-                .w(px(150.0))
+                .w(theme::scaled(CHOICE_W, cx))
                 .child(dropdown(id, value, options, on_change, cx))
                 .mark(mark),
         )
@@ -2254,7 +2298,7 @@ pub fn help_choice_row(
         .flex()
         .items_center()
         .justify_between()
-        .gap(px(10.0))
+        .gap(theme::sizes(cx).space_l)
         .child(help_label(
             ElementId::NamedChild(std::sync::Arc::new(id.clone()), "label".into()),
             help,
@@ -2263,7 +2307,7 @@ pub fn help_choice_row(
         .child(
             div()
                 .flex_none()
-                .w(px(150.0))
+                .w(theme::scaled(CHOICE_W, cx))
                 .child(dropdown(id, value, options, on_change, cx))
                 .mark(mark),
         )
@@ -2283,7 +2327,7 @@ pub fn choice_block(
     div()
         .flex()
         .flex_col()
-        .gap(px(6.0))
+        .gap(theme::sizes(cx).space_s)
         .child(self::caption(caption, cx))
         .child(
             div()
@@ -2303,14 +2347,15 @@ pub fn chip_button(
 ) -> Stateful<Div> {
     let p = pal(cx);
     let label: SharedString = label.into();
+    let s = theme::sizes(cx);
     div()
         .id(id)
-        .h(px(28.0))
-        // with the focus ring's border, 12 from the edge as before
-        .px(px(12.0 - RING_W))
+        .h(s.button_h)
+        // with the focus ring's border, `button_pad` from the edge
+        .px(s.button_pad - px(RING_W))
         .flex()
         .items_center()
-        .rounded(px(14.0))
+        .rounded(s.button_h * 0.5)
         .bg(p.chip)
         .hover(|s| s.bg(p.chip_hover))
         .cursor_pointer()
@@ -2333,17 +2378,18 @@ pub fn primary_button(
     on_click: impl Fn(&mut Window, &mut App) + 'static,
     cx: &App,
 ) -> Stateful<Div> {
+    let s = theme::sizes(cx);
     let label: SharedString = label.into();
     div()
         .id(id)
-        .h(px(34.0))
-        .px(px(16.0 - RING_W))
+        .h(s.control_h)
+        .px(theme::scaled(16.0, cx) - px(RING_W))
         .flex()
         .flex_none()
         .items_center()
         .justify_center()
-        .gap(px(8.0))
-        .rounded(px(9.0))
+        .gap(s.space_m)
+        .rounded(s.r_group)
         .bg(theme::accent(cx))
         .hover(|s| s.opacity(0.9))
         .cursor_pointer()
@@ -2365,9 +2411,11 @@ pub enum ButtonLook {
     Selected,
 }
 
-/// A round icon button. `diameter` is 44 for primary controls, 34-36 in
-/// panels and 28 in card headers. Tab stops at it and Enter or Space
-/// press it; `.disabled(true)` ([`Pressable`]) switches it off.
+/// A round icon button. `diameter` is in design points, which grow with
+/// the interface scale: 44 for primary controls, 34-36 in panels and 28
+/// in card headers. For one that also follows the density, pass a metric:
+/// `theme::tokens(cx).metrics.button_h`. Tab stops at it and Enter or
+/// Space press it; `.disabled(true)` ([`Pressable`]) switches it off.
 pub fn icon_button(
     id: impl Into<ElementId>,
     icon: impl Into<Icon>,
@@ -2380,7 +2428,10 @@ pub fn icon_button(
     let selected = look == ButtonLook::Selected;
     let icon: Icon = icon.into();
     let icon = if diameter >= 32.0 {
-        icon.with_size(px(if diameter >= 40.0 { 18.0 } else { 16.0 }))
+        icon.with_size(theme::scaled(
+            if diameter >= 40.0 { 18.0 } else { 16.0 },
+            cx,
+        ))
     } else {
         icon.small()
     };
@@ -2389,8 +2440,10 @@ pub fn icon_button(
     let mark = Mark::button(id.to_string()).selected(selected);
     div()
         .id(id)
-        .size(px(diameter))
+        .size(theme::scaled(diameter, cx))
         .flex()
+        // round whatever the row's room: a squeezed row does not flatten it
+        .flex_none()
         .items_center()
         .justify_center()
         .rounded_full()
@@ -2415,23 +2468,24 @@ pub fn tool_button(
     cx: &App,
 ) -> Stateful<Div> {
     let p = pal(cx);
+    let s = theme::sizes(cx);
     let icon: Icon = icon.into();
     let id: ElementId = id.into();
     // an icon has no words: the button is named by its id
     let mark = Mark::button(id.to_string()).selected(on);
     div()
         .id(id)
-        .size(px(34.0))
+        .size(s.control_h)
         .flex()
         .flex_none()
         .items_center()
         .justify_center()
-        .rounded(px(9.0))
+        .rounded(s.r_group)
         .cursor_pointer()
         .when(on, |d| d.bg(p.chip_hover))
         .hover(|s| s.bg(p.chip_hover))
         .child(
-            icon.with_size(px(16.0))
+            icon.with_size(theme::scaled(16.0, cx))
                 .text_color(if on { p.ink } else { p.icon }),
         )
         .mark(mark)
@@ -2443,7 +2497,7 @@ pub fn tool_button(
 pub fn toolbar_divider(cx: &App) -> Div {
     div()
         .w(px(1.0))
-        .h(px(22.0))
+        .h((theme::sizes(cx).control_h * 0.65).round())
         .flex_none()
         .bg(pal(cx).bar_track)
 }

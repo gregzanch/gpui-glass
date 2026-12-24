@@ -148,15 +148,15 @@ impl Widgets {
                 .flex()
                 .items_center()
                 .justify_between()
-                .gap(px(10.0))
-                .h(px(30.0))
+                .gap(theme::sizes(cx).space_l)
+                .h(theme::sizes(cx).row_h)
                 .child(widgets::field_label(label, cx))
-                .child(div().w(px(130.0)).flex_none().child(field))
+                .child(div().w(theme::scaled(130.0, cx)).flex_none().child(field))
         };
         div()
             .flex()
             .flex_col()
-            .gap(px(6.0))
+            .gap(theme::sizes(cx).space_s)
             .child(widgets::eyebrow("Sliders", cx))
             .child(
                 SliderRow::new(
@@ -229,7 +229,7 @@ impl Widgets {
             .child(
                 div()
                     .flex()
-                    .gap(px(6.0))
+                    .gap(theme::sizes(cx).space_s)
                     .child(axis(0, "x", cx))
                     .child(axis(1, "y", cx))
                     .child(axis(2, "z", cx)),
@@ -268,7 +268,7 @@ impl Widgets {
         div()
             .flex()
             .flex_col()
-            .gap(px(8.0))
+            .gap(theme::sizes(cx).space_m)
             .child(widgets::eyebrow("Switch and segments", cx))
             .child(widgets::switch_row(
                 "enabled",
@@ -338,7 +338,7 @@ impl Widgets {
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(6.0))
+                    .gap(theme::sizes(cx).space_s)
                     .children(glyphs.into_iter().enumerate().map(|(i, glyph)| {
                         widgets::icon_button(
                             ("transport", i),
@@ -375,7 +375,7 @@ impl Widgets {
                     .flex()
                     .items_center()
                     .justify_between()
-                    .h(px(34.0))
+                    .h(theme::sizes(cx).control_h)
                     .child(widgets::field_label(
                         format!("Tint {}", hex_text(self.tint)),
                         cx,
@@ -396,7 +396,7 @@ impl Widgets {
         div()
             .flex()
             .flex_col()
-            .gap(px(8.0))
+            .gap(theme::sizes(cx).space_m)
             .child(widgets::eyebrow("Text boxes", cx))
             .child(
                 widgets::text_row("name", "Name", &self.name, cx.bind(|w, t| w.name = t))

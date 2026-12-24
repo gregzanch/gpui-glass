@@ -369,14 +369,16 @@ impl RenderOnce for Tree {
                 };
                 div()
                     .id(("row", ix))
-                    .h(px(ROW_HEIGHT))
+                    // a row is as tall as a number chip: `ROW_HEIGHT` when
+                    // comfortable, less when compact, and it grows with the scale
+                    .h(theme::sizes(cx).field_h)
                     .w_full()
                     .flex()
                     .items_center()
-                    .gap(px(6.0))
-                    .pl(px(6.0 + INDENT * entry.depth() as f32))
-                    .pr(px(8.0))
-                    .rounded(px(7.0))
+                    .gap(theme::sizes(cx).space_s)
+                    .pl(theme::scaled(6.0 + INDENT * entry.depth() as f32, cx))
+                    .pr(theme::sizes(cx).space_m)
+                    .rounded(theme::sizes(cx).r_control)
                     .text_size(pt(theme::TEXT_BODY, cx))
                     .text_color(if off { p.faint } else { p.ink })
                     .when(row.is_selected(), |d| d.bg(fade(theme::accent(cx), 0.22)))
@@ -388,7 +390,7 @@ impl RenderOnce for Tree {
                     })
                     .child(
                         div()
-                            .w(px(12.0))
+                            .w(theme::scaled(12.0, cx))
                             .flex_none()
                             .flex()
                             .justify_center()

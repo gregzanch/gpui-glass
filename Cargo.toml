@@ -48,3 +48,8 @@ required-features = ["test-support"]
 [[test]]
 name = "debug"
 required-features = ["test-support"]
+
+# the density and the scale, measured in gpui's headless windows
+[[test]]
+name = "density"
+required-features = ["test-support"]

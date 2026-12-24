@@ -54,7 +54,7 @@ pub fn checkbox_row(
     div()
         .flex()
         .items_center()
-        .h(px(30.0))
+        .h(theme::sizes(cx).row_h)
         .text_size(pt(theme::TEXT_BODY, cx))
         .child(
             Checkbox::new(id)
@@ -141,8 +141,8 @@ impl RenderOnce for Collapsing {
             .mark(Mark::button(self.title.clone()).expanded(open))
             .flex()
             .items_center()
-            .gap(px(6.0))
-            .h(px(28.0))
+            .gap(theme::sizes(cx).space_s)
+            .h(theme::sizes(cx).button_h)
             .cursor_pointer()
             .text_color(p.muted)
             .hover(|s| s.text_color(p.ink))
@@ -190,7 +190,7 @@ impl RenderOnce for Collapsing {
                     .flex()
                     .flex_col()
                     .w_full()
-                    .pb(px(6.0))
+                    .pb(theme::sizes(cx).space_s)
                     .children(self.children),
             ),
         )
@@ -283,8 +283,8 @@ impl RenderOnce for ProgressRow {
         div()
             .flex()
             .items_center()
-            .gap(px(10.0))
-            .h(px(30.0))
+            .gap(theme::sizes(cx).space_l)
+            .h(theme::sizes(cx).row_h)
             .mark(mark)
             .child(
                 div()
@@ -296,7 +296,7 @@ impl RenderOnce for ProgressRow {
                     .child(self.label),
             )
             .child(
-                div().flex_1().min_w(px(24.0)).child(
+                div().flex_1().min_w(theme::scaled(24.0, cx)).child(
                     Progress::new(self.id)
                         .value(shown * 100.0)
                         .loading(self.busy)

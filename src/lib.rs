@@ -6,10 +6,11 @@
 //! `use gpui_glass::prelude::*;` is the one import an app needs: gpui and
 //! the names below that an app uses most ([`prelude`]).
 //!
-//! - [`theme`]: every color, radius and type size as design tokens, the
-//!   live look ([`theme::Tokens`], one gpui global, read with
-//!   [`theme::pal`] and changed with [`theme::update`]), color themes,
-//!   and the bundled Geist fonts.
+//! - [`theme`]: every color, radius, type size and spacing as design
+//!   tokens, the live look ([`theme::Tokens`], one gpui global, read with
+//!   [`theme::pal`] and [`theme::sizes`] and changed with
+//!   [`theme::update`]), color themes, a comfortable and a compact
+//!   [`theme::Density`], and the bundled Geist fonts.
 //! - [`glass`]: the glass container and [`glass::GlassPanel`], a floating
 //!   panel with a header, tabs, a scrolling body, a split lower section
 //!   and resize grips.
@@ -56,9 +57,9 @@
 //! - [`run`]: [`run::RunLoop`], which plays, pauses and steps a
 //!   simulation at a rate of its own, its toolbar buttons, and
 //!   [`run::Pacer`], which looks after [`rest`].
-//! - [`settings`]: the interface's own settings (scale, colors, glass
-//!   opacity and blur), their Cmd/Ctrl `+`, `-`, `0` keys and the rows
-//!   that edit them.
+//! - [`settings`]: the interface's own settings (scale, density, colors,
+//!   glass opacity and blur), their Cmd/Ctrl `+`, `-`, `0` keys and the
+//!   rows that edit them.
 //! - [`focus`]: keyboard reach for pressable elements: Tab stops, the
 //!   focus ring, and a disabled state ([`focus::Pressable`]).
 //! - [`motion`]: state changes that ease instead of jumping

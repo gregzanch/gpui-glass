@@ -144,7 +144,7 @@ pub use crate::toolbar::{tool_for_key, ToolButton, Toolbar, ToolbarEdge};
 
 // the look and the settings that change it
 pub use crate::settings::{InterfaceSettings, InterfaceSettingsPanel};
-pub use crate::theme::{accent, pal, pt, ThemePreset};
+pub use crate::theme::{accent, pal, pt, sizes, Density, ThemePreset};
 
 // help, icons, hold-to-hide
 pub use crate::help::{Help, HelpExt};

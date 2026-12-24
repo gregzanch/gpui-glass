@@ -20,6 +20,9 @@ A change that an app can notice gets a line under Unreleased in the pull request
 - `layout`: `Insets` for the room panels keep from the window's edges, `Anchor::Corner` to dock a group in any corner, and snapping of a moved or resized panel to the insets and its neighbors.
 - `app_layout`: `LayoutSizes` saves the sizes the user dragged as one line.
 - `focus` and `motion`: every button is a Tab stop that Enter and Space press, a `Segmented` moves with the arrow keys, an open value nudges with Up and Down, and a ring shows the keyboard focus. `.disabled(true)` on `SliderRow`, `NumberField`, `Segmented` and any `Pressable`. `motion::eased` eases a number to its target.
+- `theme`: spacing and size tokens. `Metrics` is one table of gaps, paddings, control heights and radii, and `theme::sizes(cx)` hands a view that table at the interface scale, so a row built from it matches the crate's own. `theme::scaled(v, cx)` scales a one-off length.
+- `theme::Density`: `Comfortable` or `Compact`, which has shorter rows, smaller controls and tighter gaps. It is in `InterfaceSettings` (`density`), saved as `density=compact`, and `InterfaceSettingsPanel` has a switch for it.
+- `toolbar::height(cx)`: the bar's height at the live density.
 - `prelude`: `use gpui_glass::prelude::*;` is the one import an app's files need. It brings in gpui and the names an app uses most.
 - `VERSION`: the crate's version, for an app to show or log.
 - `feedback`: loaders for work with no progress to report (`spinner`, `dots`, `bars`, `pulse`), `skeleton` and `skeleton_lines` for content on its way, `empty_state`, `badge`, `live_badge` and `loading_row`.
@@ -40,6 +43,8 @@ A change that an app can notice gets a line under Unreleased in the pull request
 - The license is MIT OR Apache-2.0, in place of GPL-2.0-or-later.
 - **Breaking:** the theme lives in one gpui global, `theme::Tokens`. The readers (`pal`, `accent`, `pt`, `tokens`) and the helpers that draw with theme colors take `cx` as their last argument, as in `pal(cx)` and `widgets::eyebrow("Scene", cx)`. `theme::update` is the one way to change it.
 - **Breaking:** `InterfaceSettings` is no longer a global of its own. Read it with `settings::get`, change it with `settings::change` and observe it with `settings::observe`.
+- **Breaking:** `theme::Tokens` has a new field, `metrics`, and `InterfaceSettings` a new one, `density`. A struct literal of either needs it, or `..Default::default()`.
+- The interface scale grows controls and the gaps between them, not only text, and now runs to 200%. At a scale other than 100% rows are taller or shorter than they were; at 100% nothing moves. `Segmented::height` and `icon_button`'s diameter are sizes at 100% that grow with the scale.
 - The chosen segment, the toolbar's tool in use and a slider's halo fade between states instead of switching at once.
 - A panel folds to its header and back when minimized or restored, instead of jumping. Its body stays drawn for the 0.22 s the fold takes.
 - A panel's chosen tab fades across, and the body of a newly chosen tab fades in.
