@@ -12,6 +12,7 @@ use crate::debug::{Mark, Marked};
 use crate::focus::{self, DISABLED_OPACITY, RING_W};
 use crate::help::{Help, HelpExt};
 use crate::motion;
+use crate::rich_text::RichText;
 use crate::theme::{self, accent, fade, pal, pt};
 
 /// gpui-component's switch comes in three fixed sizes. The one nearest a
@@ -33,25 +34,26 @@ fn switch_size(cx: &App) -> Size {
 /// A label and a switch.
 pub fn switch_row(
     id: impl Into<ElementId>,
-    label: impl Into<SharedString>,
+    label: impl Into<RichText>,
     on: bool,
     on_change: impl Fn(bool, &mut Window, &mut App) + 'static,
     cx: &App,
 ) -> impl IntoElement {
-    let label: SharedString = label.into();
+    let label: RichText = label.into();
+    let words = label.plain_text();
     div()
         .flex()
         .items_center()
         .justify_between()
         .gap(theme::sizes(cx).space_m)
         .h(theme::sizes(cx).row_h)
-        .child(row_label(label.clone(), cx))
+        .child(row_label(label, cx))
         .child(
             Switch::new(id)
                 .with_size(switch_size(cx))
                 .checked(on)
                 // the name the tests, the driver and a screen reader ask for
-                .accessibility_label(label)
+                .accessibility_label(words)
                 .color(accent(cx))
                 .on_click(move |v: &bool, window, cx| on_change(*v, window, cx)),
         )

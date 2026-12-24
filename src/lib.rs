@@ -46,6 +46,13 @@
 //!   way, skeletons for content on its way, an empty state and badges.
 //! - [`player`]: [`player::Player`], a waveform with a playhead to seek
 //!   with and the buttons of a clip that can be heard.
+//! - [`rich_text`]: [`rich_text::RichText`], words in bold, italic,
+//!   struck out, underlined, highlighted or as code, and math, wherever
+//!   the crate takes a label; built by hand or read from markup.
+//! - [`code`]: [`code::CodeBlock`], a snippet in the colors of its
+//!   language, with line numbers and a button that copies it.
+//! - `math`: LaTeX math in a line or on one of its own (the `math`
+//!   feature, on by default).
 //! - [`gradient`]: [`gradient::Gradient`], color stops along 0 to 1 for
 //!   coloring a picture by a value, and the bar that shows it.
 //! - [`history`]: [`history::History`], undo and redo over whole states.
@@ -117,6 +124,7 @@
 pub mod app;
 pub mod app_layout;
 pub mod bind;
+pub mod code;
 pub mod color_picker;
 pub mod command_runner;
 pub mod controls;
@@ -131,6 +139,8 @@ pub mod hide;
 pub mod history;
 pub mod icons;
 pub mod layout;
+#[cfg(feature = "math")]
+pub mod math;
 pub mod menu_bar;
 pub mod panels;
 pub mod player;
@@ -138,6 +148,7 @@ pub mod plot;
 pub mod pointer;
 pub mod prelude;
 pub mod rest;
+pub mod rich_text;
 pub mod run;
 pub mod settings;
 pub mod table;

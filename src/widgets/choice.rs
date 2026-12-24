@@ -7,6 +7,7 @@ use gpui_kit::*;
 use super::{caption, help_label, row_label};
 use crate::debug::{Mark, Marked};
 use crate::help::Help;
+use crate::rich_text::RichText;
 use crate::theme::{self, pal};
 
 /// A filled dropdown box showing the current choice and a caret; a click
@@ -56,14 +57,14 @@ const CHOICE_W: f32 = 150.0;
 /// A label with a dropdown box beside it, for short choices.
 pub fn choice_row(
     id: impl Into<ElementId>,
-    label: impl Into<SharedString>,
+    label: impl Into<RichText>,
     value: usize,
     options: &[String],
     on_change: impl Fn(usize, &mut Window, &mut App) + 'static,
     cx: &App,
 ) -> impl IntoElement {
-    let (id, label): (ElementId, SharedString) = (id.into(), label.into());
-    let mark = choice_mark(&id, label.clone(), value, options);
+    let (id, label): (ElementId, RichText) = (id.into(), label.into());
+    let mark = choice_mark(&id, label.plain_text(), value, options);
     div()
         .flex()
         .items_center()
@@ -123,14 +124,14 @@ pub fn help_choice_row(
 /// A caption over a full-width dropdown box, for long choices.
 pub fn choice_block(
     id: impl Into<ElementId>,
-    caption: impl Into<SharedString>,
+    caption: impl Into<RichText>,
     value: usize,
     options: &[String],
     on_change: impl Fn(usize, &mut Window, &mut App) + 'static,
     cx: &App,
 ) -> impl IntoElement {
-    let (id, caption): (ElementId, SharedString) = (id.into(), caption.into());
-    let mark = choice_mark(&id, caption.clone(), value, options);
+    let (id, caption): (ElementId, RichText) = (id.into(), caption.into());
+    let mark = choice_mark(&id, caption.plain_text(), value, options);
     div()
         .flex()
         .flex_col()

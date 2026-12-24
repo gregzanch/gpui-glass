@@ -19,6 +19,18 @@ exclude = [
 ]
 
 [features]
+default = ["code", "math"]
+# `code::highlight` and the colors in a `CodeBlock`: more than 150
+# languages, for about a megabyte of grammars
+code = ["dep:syntect", "dep:two-face"]
+# LaTeX math: the `math` module and `$..$` in rich text, with KaTeX's fonts
+math = [
+    "dep:ratex-katex-fonts",
+    "dep:ratex-layout",
+    "dep:ratex-parser",
+    "dep:ratex-types",
+    "dep:ttf-parser",
+]
 # gpui's headless test windows, for this crate's widget tests and for apps
 # that test their own views
 test-support = ["gpui-kit/test-support"]
@@ -34,6 +46,18 @@ driver-in-release = ["driver", "gpui-kit/driver-in-release"]
 gpui-kit = "1.1"
 # the frosted backdrop is handed to gpui as an image frame
 image = { version = "0.25", default-features = false }
+# syntax highlighting: the engine and bat's collection of grammars, at the
+# versions gpui-component's own `syntect` feature takes, so that an app
+# with both has one copy
+syntect = { version = "5.3", default-features = false, features = ["parsing", "regex-fancy"], optional = true }
+two-face = { version = "0.4.5", default-features = false, features = ["syntect-fancy"], optional = true }
+# math: KaTeX's parser and layout in Rust, and the fonts it is drawn with
+ratex-katex-fonts = { version = "0.1.16", optional = true }
+ratex-layout = { version = "0.1.16", default-features = false, optional = true }
+ratex-parser = { version = "0.1.16", default-features = false, optional = true }
+ratex-types = { version = "0.1.16", optional = true }
+# reads the outlines of those fonts; gpui's own SVG drawing brings it too
+ttf-parser = { version = "0.25", optional = true }
 
 # the new components driven in gpui's headless windows
 [[test]]
@@ -79,3 +103,13 @@ required-features = ["test-support"]
 [[test]]
 name = "variables"
 required-features = ["test-support"]
+
+# styled text, code blocks and math, laid out and pressed the same way
+[[test]]
+name = "text"
+required-features = ["test-support"]
+
+# styled text, code and math
+[[example]]
+name = "text"
+required-features = ["code", "math"]

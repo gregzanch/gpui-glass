@@ -13,13 +13,14 @@ use crate::debug::{Mark, Marked};
 use crate::focus::DISABLED_OPACITY;
 use crate::help::Help;
 use crate::motion::Tween;
+use crate::rich_text::RichText;
 use crate::theme::{self, accent, fade, pal, pt};
 
 /// A labeled slider with a typed-value readout.
 #[derive(IntoElement)]
 pub struct SliderRow {
     id: ElementId,
-    label: SharedString,
+    label: RichText,
     value: f64,
     spec: SliderSpec,
     expressions: Expressions,
@@ -31,7 +32,7 @@ pub struct SliderRow {
 impl SliderRow {
     pub fn new(
         id: impl Into<ElementId>,
-        label: impl Into<SharedString>,
+        label: impl Into<RichText>,
         value: f64,
         spec: SliderSpec,
     ) -> Self {
@@ -142,7 +143,7 @@ impl RenderOnce for SliderRow {
                         ),
                 )
                 .child(marked_rail(
-                    Mark::new(Role::Slider, self.label)
+                    Mark::new(Role::Slider, self.label.plain_text())
                         .id(self.id.clone())
                         .value(shown.clone())
                         .numeric(self.value)
@@ -187,7 +188,7 @@ impl RenderOnce for SliderRow {
                 )
             }) as ChangeHandler<f64>
         });
-        let mark = Mark::new(Role::Slider, self.label.clone())
+        let mark = Mark::new(Role::Slider, self.label.plain_text())
             .id(self.id.clone())
             .value(shown.clone())
             .numeric(self.value)

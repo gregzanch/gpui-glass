@@ -6,18 +6,20 @@ use gpui_kit::*;
 
 use crate::debug::{Mark, Marked};
 use crate::focus::{Pressable, RING_W};
+use crate::rich_text::RichText;
 use crate::theme::{self, pal, pt};
 
 /// A small pill-shaped text button. Tab stops at it and Enter or Space
 /// press it; `.disabled(true)` ([`Pressable`]) switches it off.
 pub fn chip_button(
     id: impl Into<ElementId>,
-    label: impl Into<SharedString>,
+    label: impl Into<RichText>,
     on_click: impl Fn(&mut Window, &mut App) + 'static,
     cx: &App,
 ) -> Stateful<Div> {
     let p = pal(cx);
-    let label: SharedString = label.into();
+    let label: RichText = label.into();
+    let words = label.plain_text();
     let s = theme::sizes(cx);
     div()
         .id(id)
@@ -33,8 +35,8 @@ pub fn chip_button(
         .text_size(pt(theme::TEXT_SMALL, cx))
         .font_weight(FontWeight::MEDIUM)
         .text_color(p.ink_2)
-        .child(label.clone())
-        .mark(Mark::button(label))
+        .child(label)
+        .mark(Mark::button(words))
         .on_click(move |_, window, cx| on_click(window, cx))
         .key_stop(cx)
 }
@@ -45,12 +47,13 @@ pub fn chip_button(
 /// ([`Pressable`]) switches it off.
 pub fn primary_button(
     id: impl Into<ElementId>,
-    label: impl Into<SharedString>,
+    label: impl Into<RichText>,
     on_click: impl Fn(&mut Window, &mut App) + 'static,
     cx: &App,
 ) -> Stateful<Div> {
     let s = theme::sizes(cx);
-    let label: SharedString = label.into();
+    let label: RichText = label.into();
+    let words = label.plain_text();
     div()
         .id(id)
         .h(s.control_h)
@@ -67,8 +70,8 @@ pub fn primary_button(
         .text_size(pt(theme::TEXT_BODY, cx))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(theme::on_accent(cx))
-        .child(label.clone())
-        .mark(Mark::button(label))
+        .child(label)
+        .mark(Mark::button(words))
         .on_click(move |_, window, cx| on_click(window, cx))
         // the accent ring would not show against the accent fill
         .key_stop_ring(pal(cx).ink)
