@@ -6,6 +6,8 @@ A change that an app can notice gets a line under Unreleased in the pull request
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-24
+
 ### Added
 
 - `command_runner`: `CommandRunner`, a bar that opens over the window (Cmd-Shift-P, or Ctrl-Shift-P off macOS, once `bind_key` is called), suggests the app's commands as the user types, with each one's description and shortcut, and runs the chosen one. A `Command` is an action, whose shortcut is looked up, or a closure. It opens, grows and closes with an animation. `Command` and `CommandRunner` are in the prelude.
@@ -106,6 +108,7 @@ The crate as it left beluga's app and became a repository of its own. It was not
 - `color_picker`, `help`, `icons` (39 glyphs), `hide`, `rest` and `pointer`.
 - Examples: `gallery`, `minimal`, `widgets`, `icons`, `settings`, `toolbar`, `frost`, `workspace` and `layout`.
 
-[Unreleased]: https://github.com/gregzanch/gpui-glass/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/gregzanch/gpui-glass/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/gregzanch/gpui-glass/compare/v0.2.0...v1.0.0
 [0.2.0]: https://github.com/gregzanch/gpui-glass/compare/274951460fb8b232ab06df63f7a34048fb533ff8...v0.2.0
 [0.1.0]: https://github.com/gregzanch/gpui-glass/tree/274951460fb8b232ab06df63f7a34048fb533ff8

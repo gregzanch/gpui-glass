@@ -52,7 +52,7 @@ Add it to your app's `Cargo.toml`, with gpui-kit:
 ```toml
 [dependencies]
 gpui-kit = "1.1"
-gpui-glass = "0.2"
+gpui-glass = "1.0"
 ```
 
 To build against a checkout of this repository instead, for a change you are making to both, add this to your app's `Cargo.toml`. The path is relative to that file:
@@ -657,7 +657,7 @@ The math is what KaTeX reads: fractions, roots, sums, integrals, limits, matrice
 Both come from crates that an app can leave out. `math` and `code` are features, on by default:
 
 ```toml
-gpui-glass = { version = "0.2", default-features = false, features = ["code"] }
+gpui-glass = { version = "1.0", default-features = false, features = ["code"] }
 ```
 
 Without `code` a `CodeBlock` shows its text in one color, and without `math` a `$` is a dollar sign.
@@ -805,7 +805,7 @@ Reveal::new("advanced", open).child(rows);
 
 The version is the `version` line of `Cargo.toml`, and `gpui_glass::VERSION` gives it to your app. Every release is a tag, `vX.Y.Z`, with a GitHub release, and the crate of that version on crates.io is built from that tag. `CHANGELOG.md` lists what each one changed; what is on `main` and not yet released is under its "Unreleased" heading.
 
-The numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) as Cargo reads it. Before 1.0, a release that can break your app (a public name removed or renamed, a signature changed, a saved line that no longer reads) raises the middle number, and one that only adds or fixes raises the last. So `gpui-glass = "0.2"` takes a later 0.2.y without changes to your code, and moving to 0.3 is when to read the changelog first.
+The numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html) as Cargo reads it. A release that can break your app (a public name removed or renamed, a signature changed, a saved line that no longer reads) raises the first number, one that adds raises the middle, and one that only fixes raises the last. So `gpui-glass = "1.0"` takes any later 1.x.y without changes to your code, and moving to 2.0 is when to read the changelog first.
 
 `RELEASING.md` has how a release is cut: `scripts/release.sh prepare` writes it, and the Release workflow tags and publishes it once it is on `main`.
 

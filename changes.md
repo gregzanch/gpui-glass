@@ -14,7 +14,7 @@ The notes behind each piece of work, newest first. What each release changed for
   - Decisions: the bar opens empty and alone, as Spotlight does; `show_all` lists everything at once, as VS Code does. No dimming behind it. The chosen row is the accent at 42% so that white text reads on it. gpui cannot scale an element, so it comes in by width, height and opacity (0.2 s in, 0.14 s out). It is drawn over popovers (deferred at 101) and under gpui-component's dialogs. With no picture behind the glass it is solid. The key is opt-in, since an app may have its own use for it; the `ToggleCommandRunner` action is always heard.
   - Not done: the component in `assets/gpui-glass.free`, which needs Lunacy on a Mac; nested commands that ask for an argument.
   - Verified on Linux (Ubuntu 24.04, x86-64, Rust 1.100.0): `cargo fmt --check`, clippy with warnings as errors, `cargo test --features test-support` (11 unit tests for the matching; `tests/commands.rs` drives the runner with simulated keys, pointer and clock), `cargo check --all-targets`, the docs and `scripts/release.sh check`. `examples/commands.rs` driven under Xvfb with real key events and its pictures looked at: closed, open, suggestions, no match, disabled commands, compact, 150%, no picture behind the glass, and the frames of a video of it opening, growing and closing. Not run on macOS, where the shortcuts show as symbols.
-  - Pull request 18. Not released yet.
+  - Pull request 18. Released with 1.0.0.
 
 - [x] A slim menu bar that works like a Mac's, for the other platforms: `menu_bar` module. `MenuBar::new(id)` in the root view draws the app's menus; on macOS it draws nothing, because the system shows them.
   - One definition: the menus are gpui's `Menu` and `MenuItem`, set with `cx.set_menus` or the new `GlassApp::menus`, which waits for `setup` so that a Mac's menus find the key bindings. `Layout::below_menu_bar` and `menu_bar::height(cx)` give the bar its room, none on macOS.
@@ -25,7 +25,7 @@ The notes behind each piece of work, newest first. What each release changed for
   - Design library: `assets/gpui-glass.free` has no menu bar yet. It is edited in Lunacy, which this was not written beside.
   - Verified on Linux: all the commands CI runs; headless window tests (`tests/menu_bar.rs`) for the mouse, the keyboard, submenus, shortcuts, dimming, where actions go, a window too small for the menu, and the height at both densities and a larger scale; `examples/menu_bar.rs` driven with a real pointer and keys under Xvfb with software Vulkan, and its pictures looked at, at the defaults and at 125% compact. Not run on Windows or macOS.
   - Fixed on the way: the variables test `the_list_refuses_circles_and_bad_names` pressed Cmd+A on every platform and failed on Linux; it presses Ctrl+A there.
-  - Pull request 17.
+  - Pull request 17. Released with 1.0.0.
 
 - [x] Styled text, code blocks and LaTeX math: `rich_text`, `code` and `math` modules, and labels that take styled text.
   - How: `RichText` is spans of text and formulas. Without math it draws as gpui's own `StyledText`; with math an element of its own (`rich_text/flow.rs`) puts words and formulas on one baseline and breaks lines between them. `CodeBlock` reads the language with syntect and bat's grammars and draws gpui-base's `SelectableText`. `math` parses and lays out with RaTeX, a Rust port of KaTeX, and draws the glyphs of KaTeX's fonts as outlines through gpui's SVG painter.
@@ -36,7 +36,7 @@ The notes behind each piece of work, newest first. What each release changed for
   - Design library: not updated. It needs the Lunacy app, which was not at hand: the bold and italic text styles, the highlight and the code block are missing from `assets/gpui-glass.free`.
   - Verified on Linux (X11, software rendering): all the commands CI runs there, also with `code`, `math` or both left out, and with the driver. New tests cover the markup, the grammars' colors, the formulas' sizes, the wrapping of words around math, and the copy button (`tests/text.rs`). `examples/text.rs` driven in a window at 1x, 1.5x and 2x, at the default look and at 125% compact, with its pictures looked at: selecting and copying code, scrolling a block both ways, typing markup. The other examples draw pixel for pixel as they did before, `frost` aside, whose picture moves. Not run on macOS by hand, nor on Windows.
   - Also: `tests/variables.rs` selected all with Cmd+A, which failed on Linux; it uses each platform's own key.
-  - Pull request 19. Not released yet.
+  - Pull request 19. Released with 1.0.0.
 
 - [x] Expressions with units in the value fields, and workspace variables: `expr` and `variables` modules, `.formula(..)` on `SliderRow` and `NumberField`, `VariablesPanel`.
   - How: a hand-written parser and evaluator over a number in SI units with its dimension; `Variables` in one gpui global; a field that keeps an expression works it out each time it is drawn and reports a new value through `on_change`, after the frame and once per value. The text box offers names in a list of the crate's own (`widgets/offers.rs`).
@@ -44,7 +44,7 @@ The notes behind each piece of work, newest first. What each release changed for
   - Not done: units with an offset (degrees C); a list of variables other than the app's one in `.formula` (an app can use `Variables::eval_in` with `.expression`); reordering the rows.
   - Verified on macOS (Apple silicon): unit tests for the language and the list, headless window tests that type, drag, press and tab through sliders, chips and the panel (`tests/variables.rs`), and `examples/variables.rs` driven in a real window (list, errors, dragging with each key, adding and removing, a window too short for the list), its pictures inspected. Not run on Linux or Windows.
   - Design library: a Variables board on the Widgets page, and the slider with an expression has a dimmed rail; `lunacyctl export --verify` reports 0 differences.
-  - Commits b3ac486 (the language), 6d07809 (fields, variables, panel) and 831d439 (design library). Not released yet.
+  - Commits b3ac486 (the language), 6d07809 (fields, variables, panel) and 831d439 (design library). Released with 1.0.0.
 
 - [x] Releases go to crates.io, from the tag of the same version.
   - How: a `crate` job in the Release workflow asks `scripts/release.sh crate` whether the version is on crates.io, checks out its tag if it is not, builds the package, and publishes with a short-lived token (trusted publishing). `RELEASING.md` has the setup.
