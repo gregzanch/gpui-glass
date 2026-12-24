@@ -20,10 +20,12 @@ Lunacy's MCP server edits a document that is open in the app. It cannot save or 
 2. Read before writing: `git log -- <file>` and the document's pages, variables and components. Another person or session may have changed it; never rebuild a page you have not read.
 3. Edit through the MCP tools (`layers`, `components`, `variables`, `styles`, `pages`). Take sizes, radii, colors and type from the source code, not from a guess: see [Matching the code](#matching-the-code).
 4. Look: `lunacyctl shot out.png X Y W H --page Widgets`, then read the PNG. Compare with a screenshot of the real app.
-5. Write the file: `lunacyctl export --out path/to/file.free --verify`. Exit 0 and "0 difference(s)" mean the file on disk reloads to the same layers, variables, styles and components the app holds.
+5. Write the file: `lunacyctl export --out path/to/file.free --verify`. Exit 0 and "0 difference(s)" mean the file on disk reloads to the same layers, variables, styles and components the app holds. With `--reopen` it then swaps the tab for the written file, so the app shows it saved.
 6. Commit the `.free` file with the code change it mirrors.
 
-Do not call `documents.save` or `documents.open` with a path: both return `PermissionDenied`. `save` with `allowDialog` opens a native dialog that waits for a person.
+Do not call `documents.save` or `documents.open` with a path: both return `PermissionDenied`, also for a file that was saved from the app before. `save` with `allowDialog` opens a native dialog that waits for a person.
+
+**Pressing Save for the user is not part of this skill.** A helper that drove Lunacy's Save dialog with AppleScript was tried and taken out: it needs the Accessibility permission, macOS ties that approval to the exact build of the helper, and every change to the script silently voided it (the switch in System Settings stays on, the helper is refused). Saving in place worked once approved; Save As was never seen working. Do not rebuild it with `osascript`, System Events or a daemon; `export` gives the same file with no permission and without taking the screen. If it is revisited, the helper needs a stable signing identity (a certificate, not an ad-hoc signature) and a script that no longer changes.
 
 ## Rules that save hours
 
@@ -60,7 +62,7 @@ The gpui-glass library itself is `assets/gpui-glass.free` in the gpui-glass repo
 ```
 lunacyctl docs
 lunacyctl open FILE.free
-lunacyctl export --out FILE.free [--name TAB] [--verify] [--allow N]
+lunacyctl export --out FILE.free [--name TAB] [--verify] [--reopen] [--allow N]
 lunacyctl shot OUT.png X Y W H [--name TAB] [--page PAGE]
 lunacyctl call TOOL JSON|@FILE
 ```

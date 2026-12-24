@@ -7,7 +7,7 @@ server and fills the gaps.
 
     lunacyctl docs                              list the open tabs
     lunacyctl open FILE.free                    load a file without raising Lunacy
-    lunacyctl export --out FILE.free [--name TAB] [--verify]
+    lunacyctl export --out FILE.free [--name TAB] [--verify] [--reopen]
                                                 write an open document to a file
     lunacyctl shot OUT.png X Y W H [--name TAB] [--page PAGE]
                                                 picture of a canvas rectangle
@@ -18,6 +18,8 @@ and pages/<id>.json (layer trees in the JSON the MCP server reads and writes).
 `export --verify` opens a copy in the background as a second tab, visits each
 page so variable colors resolve, compares every layer, variable, style and
 component with the original, and closes the copy. It exits 1 on a difference.
+`export --reopen` verifies, then closes the tab and loads the written file in
+its place, so the app shows the saved file with no unsaved changes.
 
 Python 3.8 or later, no packages. macOS, with Lunacy running.
 """
@@ -189,7 +191,7 @@ def read_document(l, handle, document_id, pages):
             effect_styles.append({**entry, **style})
         else:
             raise SystemExit(f"style {summary['name']!r} is a {summary['styleType']} style, which this exporter does not write yet")
-    return {"id": document_id, "currentPageIndex": 0, "variableCollections": collections, "textStyles": text_styles,
+    return {"id": document_id, "variableCollections": collections, "textStyles": text_styles,
             "effectStyles": effect_styles, "pages": [p["id"] for p in pages]}
 
 
@@ -197,11 +199,12 @@ def write_free(path, document, pages):
     """Write atomically, so a failed export never leaves a half file behind.
 
     The MCP server does not report a page's canvas settings (background, zoom,
-    origin) or the file's preview image, so those are carried over from the
-    file being replaced when there is one.
+    origin), a variable's `type` and `version`, the order of the variable and
+    style lists, or the file's preview image, so those are carried over from
+    the file being replaced when there is one. So is the document's id.
     """
     dump = lambda v: json.dumps(v, separators=(",", ":"), ensure_ascii=False)
-    kept_pages, preview = {}, None
+    kept_pages, kept_variables, preview, old_document = {}, {}, None, {}
     if os.path.exists(path):
         with zipfile.ZipFile(path) as old:
             for n in old.namelist():
@@ -210,6 +213,28 @@ def write_free(path, document, pages):
                 elif n.startswith("pages/"):
                     page = json.loads(old.read(n))
                     kept_pages[page["id"]] = {k: v for k, v in page.items() if k not in ("id", "name", "layers")}
+                elif n == "document.json":
+                    old_document = json.loads(old.read(n))
+                    for c in old_document.get("variableCollections", []):
+                        for v in c.get("variables", []):
+                            kept_variables[v["id"]] = {k: x for k, x in v.items() if k not in ("_t", "id", "name", "values")}
+    # fields of a variable the server does not report (`type`, `version`)
+    for c in document["variableCollections"]:
+        c["variables"] = [{**v, **kept_variables.get(v["id"], {})} for v in c["variables"]]
+    # the file keeps its identity, and lists keep the order the app's panels
+    # show (the server lists by name); what is new goes last
+    document["id"] = old_document.get("id", document["id"])
+    def in_old_order(new, old):
+        place = {x["id"]: i for i, x in enumerate(old)}
+        return sorted(new, key=lambda x: place.get(x["id"], len(place)))
+    document["textStyles"] = in_old_order(document["textStyles"], old_document.get("textStyles", []))
+    document["effectStyles"] = in_old_order(document["effectStyles"], old_document.get("effectStyles", []))
+    old_collections = old_document.get("variableCollections", [])
+    document["variableCollections"] = in_old_order(document["variableCollections"], old_collections)
+    for c in document["variableCollections"]:
+        before = next((o for o in old_collections if o["id"] == c["id"]), {})
+        c["variables"] = in_old_order(c["variables"], before.get("variables", []))
+        c.update({k: v for k, v in before.items() if k not in ("id", "name", "themes", "variables")})
     tmp = path + ".tmp"
     with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("meta.json", dump(META))
@@ -335,13 +360,10 @@ def cmd_open(l, args):
     # Launch Services hands a sandboxed app the file; -g keeps Lunacy behind
     subprocess.run(["open", "-g", "-a", "Lunacy", path], check=True)
     want = os.path.splitext(os.path.basename(path))[0]
-    for _ in range(40):
-        time.sleep(0.5)
-        hits = [i for i in documents(l) if i["name"] == want and i.get("documentHandle")]
-        if hits:
-            print(f"{want}\t{hits[0]['documentHandle']}")
-            return
-    raise SystemExit(f"Lunacy did not load {path} within 20 s")
+    tab = wait_for_tab(l, want)
+    if not tab:
+        raise SystemExit(f"Lunacy did not load {path} within 20 s")
+    print(f"{want}\t{tab['documentHandle']}")
 
 
 def cmd_export(l, args):
@@ -355,13 +377,44 @@ def cmd_export(l, args):
     print(f"wrote {out}: {len(pages)} pages, {layers} layers, "
           f"{sum(len(c['variables']) for c in document['variableCollections'])} variables, "
           f"{len(document['textStyles']) + len(document['effectStyles'])} styles")
-    if args.verify:
+    if args.verify or args.reopen:
         problems = verify(l, handle, out, pages)
         for p in problems[:40]:
             print("  differs:", p)
         print(f"verify: {len(problems)} difference(s) in {layers} layers")
         if len(problems) > args.allow:
             sys.exit(1)
+    if args.reopen:
+        reopen(l, handle, out)
+
+
+def wait_for_tab(l, name, seconds=20):
+    for _ in range(int(seconds * 2)):
+        time.sleep(0.5)
+        hits = [i for i in documents(l) if i["name"] == name and i.get("documentHandle")]
+        if hits:
+            return hits[0]
+    return None
+
+
+def reopen(l, handle, path):
+    """Swap the exported tab for the file just written.
+
+    The app did not write the file, so its tab still counts as unsaved (or as
+    another file). Everything in it is in the file and verified, so the tab is
+    closed without saving and the file is loaded: the app then shows the saved
+    document, clean. Lunacy would not read a file whose id matches an open
+    tab, hence close first.
+    """
+    tab = [i for i in documents(l) if i.get("documentHandle") == handle][0]
+    l.call("documents", operation="close", tabId=tab["tabId"], documentHandle=handle, expectedRevision=tab["revision"],
+           ifUnsaved="discard", requestId=uuid.uuid4().hex)
+    subprocess.run(["open", "-g", "-a", "Lunacy", path], check=True)
+    name = os.path.splitext(os.path.basename(path))[0]
+    new_tab = wait_for_tab(l, name)
+    if not new_tab:
+        raise SystemExit(f"closed the tab, but Lunacy did not load {path} within 20 s: open it by hand (nothing is lost, the file is written)")
+    print(f"reopened {path} as tab {name!r}")
 
 
 def cmd_shot(l, args):
@@ -405,6 +458,7 @@ def main():
     p.add_argument("--name", help="the tab to export (default: the file name of --out without .free)")
     p.add_argument("--verify", action="store_true", help="reload the written file in Lunacy and compare it with the open document")
     p.add_argument("--allow", type=int, default=0, help="with --verify, how many differences to tolerate (default 0)")
+    p.add_argument("--reopen", action="store_true", help="verify, then close the tab and load the written file in its place, so the app shows it saved")
     p.set_defaults(run=cmd_export)
     p = sub.add_parser("shot", help="write a PNG of a rectangle of the canvas, in document points")
     p.add_argument("out")

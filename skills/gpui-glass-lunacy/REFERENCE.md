@@ -95,11 +95,13 @@ Lunacy treats a file whose `document.json` `id` matches an open tab as that tab,
 ## lunacyctl export
 
 - Reads every page's layers, every local variable, collection, theme and style from the open document and writes the zip atomically.
-- The server does not report a page's `background`, `zoom` and `origin`, or the preview image: they are carried over from the file being replaced. A first export has Lunacy's defaults and no preview until someone saves from the app.
+- The server does not report everything a file holds. Carried over from the file being replaced, when there is one: each page's `background`, `zoom` and `origin`; a variable's `type` and `version` and a collection's `version`; the order of the variable and style lists (the server lists by name, the file keeps the order of the app's panels); the preview image; and the document's `id`, so the file keeps its identity. A first export has Lunacy's defaults and no preview until someone saves from the app.
+- Against a save from the app, the result differs only in how colors are spelled (`F` in the app's file is `FFFFFF` here) - checked on the gpui-glass library, every page file equal.
 - Writes text and effect styles. A color or guide style stops the export with an error rather than being dropped.
 - Images (bitmap fills) have not been tried: check `--verify` and the file by eye before relying on them.
 - `--verify` copies the file under a new document id, opens it with `open -g` (no focus change), visits each page, compares all layers by id (fields and child order), the names of variables, collections, themes, styles and components, then closes the copy. For a paint bound to a variable it compares the binding, not the stored color, which Lunacy refreshes lazily after a load.
-- The open tab keeps showing "unsaved changes": the app did not write the file. Closing the tab without saving loses nothing that was exported.
+- The open tab keeps showing "unsaved changes" (or its old file): the app did not write the file. `--reopen` verifies, closes the tab without saving and loads the written file, which leaves the app showing the saved document. Closing a tab by hand without saving loses nothing that was exported.
+- `--verify` and `--reopen` load a file with `open -g`. "Lunacy did not load the written file" with a correct file on disk means the app is not taking files just now: look for a dialog waiting in Lunacy.
 
 ## Errors
 
@@ -108,6 +110,8 @@ Lunacy treats a file whose `document.json` `id` matches an open tab as that tab,
 | `PermissionDenied: The destination has not been granted filesystem access` | `documents.save` to a path. Use `lunacyctl export`. |
 | `PermissionDenied: The source has not been granted filesystem access` | `documents.open` with a path. Use `lunacyctl open`. |
 | `Cancelled` from `save` with `allowDialog` | Nobody answered the native dialog. |
+| `PermissionDenied: The destination cannot be written` | `documents.save` on a document that has a file. The server cannot write it either. Use `lunacyctl export`. |
+| `... is not allowed assistive access` | Something tried to script Lunacy's windows. Not supported: see "Pressing Save" in SKILL.md. |
 | `InvalidId: The identifier is not a UUID or ShortGuid` on `components.apply` | A component was created without `componentId`. Delete it and create it with one. |
 | `UnsupportedOperation: Generated instances cannot be edited as definitions` | `components.apply` on layers made with `layers.create`. Write the properties as JSON. |
 | `Invalid JSON or unsupported operation properties` | A wrong field name, or a float where an integer is wanted. |
