@@ -18,13 +18,6 @@ use gpui_kit::*;
 // the gpui glob brings its own `test` macro; the gpui tests name theirs in full
 use core::prelude::v1::test;
 
-/// The key that selects all the text of a box, as each platform has it.
-const SELECT_ALL: &str = if cfg!(target_os = "macos") {
-    "cmd-a"
-} else {
-    "ctrl-a"
-};
-
 /// A frequency slider and a length chip that keep expressions, a gain
 /// that does not, and the variables.
 struct Form {
@@ -536,7 +529,11 @@ fn the_list_refuses_circles_and_bad_names(cx: &mut TestAppContext) {
     // without a `=`, names are offered all the same, but not its own
     cx.simulate_input("a");
     assert!(!offered(cx).iter().any(|o| o.starts_with("a ")));
-    cx.simulate_keystrokes(SELECT_ALL);
+    cx.simulate_keystrokes(if cfg!(target_os = "macos") {
+        "cmd-a"
+    } else {
+        "ctrl-a"
+    });
     cx.simulate_input("b+1");
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();

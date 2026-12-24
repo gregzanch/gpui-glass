@@ -626,6 +626,7 @@ pub struct Layout {
     gap: f32,
     margin: f32,
     frame: Option<[f32; 2]>,
+    below_menu_bar: bool,
     sizes: Option<Entity<LayoutSizes>>,
 }
 
@@ -639,6 +640,7 @@ impl Layout {
             gap: theme::GAP,
             margin: theme::EDGE,
             frame: None,
+            below_menu_bar: false,
             sizes: None,
         }
     }
@@ -705,6 +707,15 @@ impl Layout {
     /// the window (under a bar of the app's own, say).
     pub fn frame(mut self, width: f32, height: f32) -> Self {
         self.frame = Some([width, height]);
+        self
+    }
+
+    /// Leave the room a [`MenuBar`](crate::menu_bar::MenuBar) drawn before
+    /// the layout takes at the top of the window: nothing on macOS, where
+    /// the system draws the menus. For the outermost layout; one given a
+    /// [`frame`](Self::frame) keeps that size.
+    pub fn below_menu_bar(mut self) -> Self {
+        self.below_menu_bar = true;
         self
     }
 
@@ -847,7 +858,15 @@ impl RenderOnce for Layout {
         let layout = self;
         let [width, height] = layout.frame.unwrap_or_else(|| {
             let viewport = window.viewport_size();
-            [f32::from(viewport.width), f32::from(viewport.height)]
+            let bar = if layout.below_menu_bar {
+                crate::menu_bar::height(cx)
+            } else {
+                0.0
+            };
+            [
+                f32::from(viewport.width),
+                (f32::from(viewport.height) - bar).max(0.0),
+            ]
         });
         let m = layout.margin;
         let within = [

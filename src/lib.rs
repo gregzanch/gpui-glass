@@ -52,6 +52,8 @@
 //! - [`command_runner`]: [`command_runner::CommandRunner`], a bar that
 //!   opens over the window, suggests the app's commands as the user types
 //!   and runs the chosen one, in the manner of macOS Spotlight.
+//! - [`menu_bar`]: [`menu_bar::MenuBar`], a slim bar of the app's menus
+//!   with their shortcuts, for the platforms whose system has none.
 //! - [`toolbar`]: a slim one-row bar at the top or bottom of the window
 //!   for modes, tools and view controls.
 //! - [`viewport`]: [`viewport::Viewport`], the scene's place in the
@@ -129,6 +131,7 @@ pub mod hide;
 pub mod history;
 pub mod icons;
 pub mod layout;
+pub mod menu_bar;
 pub mod panels;
 pub mod player;
 pub mod plot;

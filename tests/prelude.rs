@@ -90,6 +90,7 @@ mod beside_gpui {
                 .into_any_element(),
             widgets::caption("caption", cx).into_any_element(),
             color_swatch("swatch", [255, 0, 0], |_, _, _| {}).into_any_element(),
+            MenuBar::new("menus").into_any_element(),
             Toolbar::new("toolbar")
                 .edge(ToolbarEdge::Bottom)
                 .tool(ToolButton::new("tool", Glyph::Plus))
