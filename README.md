@@ -25,6 +25,7 @@ It started as the `ui` module of beluga's app (`crates/fdtd-ui`), which now uses
 | `player` | `Player`: a clip's waveform as bars with a playhead (bright where it has played, faint where it has not; press or drag to seek), play and pause, stop, the time and room for the app's buttons. It makes no sound: the app owns the audio and says where the playhead is. `Peaks` is the waveform's outline and `PlayClock` a playhead on the wall clock. |
 | `gradient` | `Gradient`: color stops along 0 to 1 for coloring a picture by a value, with six presets, the edits an editor makes, a color table and one line of text to save. `gradient_bar` draws it. |
 | `history` | `History<S>`: undo, redo and a jump to any change, over whole states. Quick changes of one name are one entry, so a dragged slider is one undo. |
+| `command_runner` | `CommandRunner`: a bar that opens over the window with Cmd-Shift-P (Ctrl-Shift-P off macOS), suggests the app's `Command`s as the user types, with their descriptions and shortcuts, and runs the chosen one, in the manner of macOS Spotlight. |
 | `toolbar` | `Toolbar`: a slim one-row frosted bar that floats at the top or bottom of the window, for the app's modes, tools (`ToolButton`, with a tooltip and shortcut) and view controls. It is shorter at the compact density (`toolbar::height(cx)`). |
 | `viewport` | `Viewport`: the scene's place in the window. It is given a `Camera` (orbit, pan, zoom about the pointer, fit to a box), turns drags, the wheel and a pinch into the camera it reports, and hands the scene a painter for lines, grids and axes. `Camera::clip_matrix` is the same view for a scene drawn on the GPU. |
 | `run` | `RunLoop`: play, pause and step a simulation at a number of steps a second of its own, whatever the display's rate; `drive` connects one to a view and `transport` is its toolbar buttons. `Clock` is the arithmetic alone, and `Pacer` runs `rest`'s timer for you. |
@@ -333,6 +334,42 @@ Toolbar::new("toolbar")
 
 The bar shows a tool's shortcut in its tooltip; `toolbar::tool_for_key` looks a pressed key up, and the app decides when a bare key counts (not while a text box has the keyboard).
 
+### Command runner
+
+`CommandRunner` gives every command of an app one place to be found by name. Keep one per window, draw it as the last child of the root view, and give it the app's commands:
+
+```rust
+use gpui_glass::command_runner::{self, Command, CommandRunner, CommandRunnerEvent};
+
+// at startup, after `gpui_glass::init` (in `GlassApp::setup`, say)
+command_runner::bind_key(cx, command_runner::TOGGLE_KEY); // cmd-shift-p, ctrl-shift-p off macOS
+
+// where the root view is built
+let runner = cx.new(|cx| {
+    CommandRunner::new(window, cx).commands([
+        // an action of the app's: the key it is bound to is shown beside it
+        Command::action("Join bodies", JoinBodies)
+            .description("Merge the selected bodies into one.")
+            .keywords(["union", "combine"])
+            .icon(Glyph::Group)
+            .disabled(selected < 2),
+        // or a closure, with a shortcut to show if it has one
+        Command::new("collapse", "Collapse all layers", collapse_layers)
+            .description("Close every group in the layer list.")
+            .shortcut("cmd-shift-l"),
+    ])
+});
+
+// in `render`, last
+app::root(cx).key_context("MyApp").child(scene).child(self.runner.clone())
+```
+
+It opens as a bar alone. The suggestions come with the first letter, or with Down, which lists everything; `.show_all(true)` lists it at once. A command is found by the start of any word of its name, by initials ("cal" is "Collapse all layers"), by a keyword or a word of its description, and with one wrong letter when nothing else fits. Of those that match about as well, the one that ran last comes first.
+
+Enter or a click closes the runner, gives the keyboard back to the view it came from, and then runs the command there, so an action is heard as if its key had been pressed. Escape or a press beside the bar closes it. `set_commands` replaces the commands when what can be done changes. To keep the recent commands for the next start, save `runner.recent()` on `CommandRunnerEvent::Ran` and hand it back to `.with_recent(..)`.
+
+Bind the app's keys in a `key_context` of its root view, as above. Then a letter or Backspace the app has bound is typed into the runner while it is open. In gpui a binding with no context at all comes before any text box's own keys.
+
 ### Corners, insets and snapping
 
 A `PanelLayout` fits the shape of your window rather than one app's:
@@ -518,6 +555,7 @@ if let Some(state) = history.undo() { self.state = state.clone(); }
 | `icons` | Every `Glyph`, and an icon set of the app's own declared with `stroke_icons!`. |
 | `settings` | `InterfaceSettingsPanel` with the scale keys and the density switch, and the saved line read back (`GLASS_SETTINGS`). |
 | `toolbar` | The toolbar over a small 3D scene in a `Viewport`: modes, tools with shortcuts, orbit, pan, zoom and fit, a cube that plays on a `RunLoop`, toggles, at the top or the bottom. |
+| `commands` | The `CommandRunner` over a small modeling app: layers to collapse, bodies to join, undo, themes, and commands that switch on with the selection. |
 | `simulation` | A wave on a membrane in a `Viewport`, run by `run::drive`: Play, Pause and Step, a speed switch, view tools and Fit. |
 | `plots` | A filter's response on a log axis with marker lines at its -3 dB points and a callout, kept in a saved `PlotState` (`GLASS_PLOT`), and a 1.44 million sample recording as a `Waveform`. |
 | `data` | A sortable `Table` of a few hundred rows, a `Tree`, and an inspector of `Collapsing` groups with checkbox and progress rows. |

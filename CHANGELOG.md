@@ -6,6 +6,11 @@ A change that an app can notice gets a line under Unreleased in the pull request
 
 ## [Unreleased]
 
+### Added
+
+- `command_runner`: `CommandRunner`, a bar that opens over the window (Cmd-Shift-P, or Ctrl-Shift-P off macOS, once `bind_key` is called), suggests the app's commands as the user types, with each one's description and shortcut, and runs the chosen one. A `Command` is an action, whose shortcut is looked up, or a closure. It opens, grows and closes with an animation. `Command` and `CommandRunner` are in the prelude.
+- Example: `commands`.
+
 ## [0.2.0] - 2026-12-24
 
 ### Added

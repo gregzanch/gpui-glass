@@ -49,6 +49,9 @@
 //! - [`gradient`]: [`gradient::Gradient`], color stops along 0 to 1 for
 //!   coloring a picture by a value, and the bar that shows it.
 //! - [`history`]: [`history::History`], undo and redo over whole states.
+//! - [`command_runner`]: [`command_runner::CommandRunner`], a bar that
+//!   opens over the window, suggests the app's commands as the user types
+//!   and runs the chosen one, in the manner of macOS Spotlight.
 //! - [`toolbar`]: a slim one-row bar at the top or bottom of the window
 //!   for modes, tools and view controls.
 //! - [`viewport`]: [`viewport::Viewport`], the scene's place in the
@@ -108,6 +111,7 @@ pub mod app;
 pub mod app_layout;
 pub mod bind;
 pub mod color_picker;
+pub mod command_runner;
 pub mod controls;
 pub mod debug;
 pub mod feedback;
@@ -150,10 +154,12 @@ mod keyboard_tests;
 
 /// Load the bundled fonts, start the theme's tokens at the design's look
 /// and point gpui-component's theme at them. Call once at startup, after
-/// `gpui_kit::init`. This is [`theme::install`], and debug mode if the
-/// environment asks for it ([`debug`]).
+/// `gpui_kit::init`. This is [`theme::install`], the keys inside the
+/// [`command_runner`], and debug mode if the environment asks for it
+/// ([`debug`]).
 pub fn init(cx: &mut gpui_kit::App) {
     theme::install(cx);
+    command_runner::init(cx);
     debug::init(cx);
 }
 

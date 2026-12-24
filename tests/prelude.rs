@@ -138,6 +138,8 @@ mod beside_gpui {
             (None, None, None, None);
         let _tree: (Option<Tree>, Option<TreeItem>) = (None, None);
         let _panels: Option<Panels<OwnPane>> = None;
+        let _runner: Option<Entity<CommandRunner>> = None;
+        let _command = Command::new("quit", "Quit", |_, cx| cx.quit());
         let _progress = controls::progress_row("progress", "Progress", 0.5);
         let _labels = run::TRANSPORT_LABELS;
     }
