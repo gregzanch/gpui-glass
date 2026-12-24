@@ -55,9 +55,9 @@
 //!   [`GlassPanel`], [`PanelLayout`], [`MenuBar`], [`Toolbar`],
 //!   [`ToolButton`], [`SliderRow`], [`NumberField`], [`Segmented`],
 //!   [`color_swatch`], [`Plot`], [`Table`], [`Tree`], [`Panels`],
-//!   [`Viewport`], [`Camera`], [`RunLoop`], [`VariablesPanel`],
-//!   [`InterfaceSettingsPanel`], [`Glyph`], [`Help`] and the types they
-//!   take.
+//!   [`Viewport`], [`Camera`], [`RunLoop`], [`CommandRunner`],
+//!   [`VariablesPanel`], [`InterfaceSettingsPanel`], [`Glyph`],
+//!   [`Help`] and the types they take.
 //! - **The traits that add methods**: [`Bind`] (`cx.bind(..)`,
 //!   `cx.bind_value(..)`, `cx.press(..)`), [`Pressable`]
 //!   (`.key_stop(cx)`, `.disabled(..)`) and [`HelpExt`] (`.help(..)`).
@@ -76,7 +76,8 @@
 //!   stays reachable as `gpui_glass::theme` and so on.
 //!
 //! What an app touches once or rarely is not here and keeps its full
-//! path: `gpui_glass::help::set_docs_base`, `gpui_glass::rest::Rest`,
+//! path: `gpui_glass::help::set_docs_base`,
+//! `gpui_glass::command_runner::bind_key`, `gpui_glass::rest::Rest`,
 //! `gpui_glass::pointer::PointerLock`, the layout's geometry types and
 //! the parsing and formatting helpers in [`widgets`].
 //!
@@ -147,6 +148,9 @@ pub use crate::viewport::{Camera, Viewport};
 // the app's menus, and the toolbar
 pub use crate::menu_bar::MenuBar;
 pub use crate::toolbar::{tool_for_key, ToolButton, Toolbar, ToolbarEdge};
+
+// every command of the app by name
+pub use crate::command_runner::{Command, CommandRunner};
 
 // the look and the settings that change it
 pub use crate::settings::{InterfaceSettings, InterfaceSettingsPanel};

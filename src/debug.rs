@@ -51,6 +51,8 @@
 //! | `Collapsing` | `button` | its title | `expanded` |
 //! | `progress_row` | `progressindicator` | the row's label | the percentage, `numeric` 0 to 1 |
 //! | `Player` | `group` | its id | "playing 0:01 / 0:10", `numeric` seconds |
+//! | `CommandRunner`, while it shows | `dialog` | "Command runner" | |
+//! | a suggestion of the runner | `listboxoption` | the command's name | its description and shortcut, `selected` |
 //! | the settings' scale readout | `button` | "Scale" | the percentage |
 //!
 //! Text boxes, dropdown boxes, color swatches, `Table` (rows, cells,
