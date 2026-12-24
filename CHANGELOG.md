@@ -76,5 +76,5 @@ The crate as it left beluga's app and became a repository of its own. It was not
 - `color_picker`, `help`, `icons` (39 glyphs), `hide`, `rest` and `pointer`.
 - Examples: `gallery`, `minimal`, `widgets`, `icons`, `settings`, `toolbar`, `frost`, `workspace` and `layout`.
 
-[Unreleased]: https://github.com/gregzanch/gpui-glass/compare/8205367f255a509ba730e1f8ce504c5a6de3ea86...HEAD
-[0.1.0]: https://github.com/gregzanch/gpui-glass/tree/8205367f255a509ba730e1f8ce504c5a6de3ea86
+[Unreleased]: https://github.com/gregzanch/gpui-glass/compare/274951460fb8b232ab06df63f7a34048fb533ff8...HEAD
+[0.1.0]: https://github.com/gregzanch/gpui-glass/tree/274951460fb8b232ab06df63f7a34048fb533ff8
