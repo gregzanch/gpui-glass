@@ -10,6 +10,7 @@ The notes behind each piece of work, newest first. What each release changed for
   - Not done: letters that jump to an item, Alt to reach the bar, icons in items (gpui's `MenuItem` has none). A submenu is as clear as the crate's other popups, so words under it show faintly; the menu itself is backed.
   - Design library: `assets/gpui-glass.free` has no menu bar yet. It is edited in Lunacy, which this was not written beside.
   - Verified on Linux: all the commands CI runs; headless window tests (`tests/menu_bar.rs`) for the mouse, the keyboard, submenus, shortcuts, dimming, where actions go, a window too small for the menu, and the height at both densities and a larger scale; `examples/menu_bar.rs` driven with a real pointer and keys under Xvfb with software Vulkan, and its pictures looked at, at the defaults and at 125% compact. Not run on Windows or macOS.
+  - Commit c4a7ec3.
 
 - [x] Releases go to crates.io, from the tag of the same version.
   - How: a `crate` job in the Release workflow asks `scripts/release.sh crate` whether the version is on crates.io, checks out its tag if it is not, builds the package, and publishes with a short-lived token (trusted publishing). `RELEASING.md` has the setup.
