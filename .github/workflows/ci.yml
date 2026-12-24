@@ -2,6 +2,11 @@
 # the tests (the ones that drive gpui's headless windows too), the
 # examples, the build with gpui-kit's driver and the docs, on Linux.
 #
+# The tests are a job of their own beside the rest. Both start from the
+# dependencies that staging's last run built. The repository has 10 GB for
+# these caches, so only staging saves them, and nothing is built with debug
+# info, which was most of their size.
+#
 # Nothing here runs on macOS: GitHub's Macs can be out for hours, which held
 # up releases. RELEASING.md has what to run on a Mac before one.
 #
@@ -24,10 +29,12 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  # a panic still names its file and line without it
+  CARGO_PROFILE_DEV_DEBUG: 0
 
 jobs:
-  linux:
-    name: Linux (format, lint, tests, docs)
+  lint:
+    name: Linux (format, lint, docs)
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
@@ -45,15 +52,16 @@ jobs:
         run: rustup show active-toolchain || rustup toolchain install
 
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/staging' }}
+          # the dependencies are good even when a test is not
+          cache-on-failure: true
 
       - name: Formatting
         run: cargo fmt --check
 
       - name: Lint
         run: cargo clippy --all-targets --features test-support -- -D warnings
-
-      - name: Tests
-        run: cargo test --features test-support
 
       # the way an app builds the crate: without the test feature
       - name: Library and examples without features
@@ -71,3 +79,30 @@ jobs:
         run: cargo doc --no-deps
         env:
           RUSTDOCFLAGS: -D warnings
+
+  linux:
+    name: Linux (tests)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+
+      # gpui links xkbcommon for its keyboard handling, and its font
+      # crates look up fontconfig and freetype when they build
+      - name: Install the libraries gpui needs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libxkbcommon-dev libxkbcommon-x11-dev libfontconfig-dev libfreetype-dev
+
+      # the version and its components come from rust-toolchain.toml
+      - name: Install the pinned Rust toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/staging' }}
+          # the dependencies are good even when a test is not
+          cache-on-failure: true
+
+      - name: Tests
+        run: cargo test --features test-support

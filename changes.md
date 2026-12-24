@@ -2,6 +2,11 @@
 
 The notes behind each piece of work, newest first. What each release changed for an app is in `CHANGELOG.md`.
 
+- [x] A faster CI.
+  - Why it was slow: the Linux job's cache alone was 8.8 GB of the 10 GB a repository has, so the caches pushed each other out and nearly every run built every dependency again.
+  - What: no debug info in CI's builds, and only `staging` saves caches; the tests run in a job beside lint and docs.
+  - Not released: it changes nothing in the crate.
+
 - [x] CI and the Release workflow run on Linux only.
   - Why: the macOS jobs waited 15 minutes for one of GitHub's Macs and were dropped, twice, which held up 1.0.0. They only ran tests: the crate and the GitHub release are made on Linux.
   - The build with the driver is now checked on Linux. The tests, that build and `scripts/test-release.sh` are run on a Mac by hand before a release; `RELEASING.md` says so.
