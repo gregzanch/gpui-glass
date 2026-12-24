@@ -2,6 +2,14 @@
 
 The notes behind each piece of work, newest first. What each release changed for an app is in `CHANGELOG.md`.
 
+- [x] The design library caught up with the code.
+  - What was missing in `assets/gpui-glass.free`: the menu bar (pull request 17), the command runner (18), and styled text, code and math (19). Found on the way: the settings panel still had a switch the crate no longer has and lacked the density row, the split panel and the `copy` and `chevron-up` icons were not drawn, and the metrics list on Foundations stopped at the first 15.
+  - What: sections for the menu bar and the command runner on Panels and Toolbar, a "Text, code and math" board on Widgets, a mockup of each example, 23 variables (the syntax colors, the accent at 42 %, the highlight, the sizes of the bar and the runner) and 9 text styles. The settings panel is redrawn from `settings.rs`, in the workspace mockups too.
+  - Decisions: the formulas are the outlines the crate itself draws, and the code's colors come from `code::highlight`, so neither is a guess. A run of text cannot have a background in Lunacy, so code and highlighted words are small frames beside the text.
+  - The skill's `REFERENCE.md` has what was learnt: several styles in one text, where a path must start, inserting a child, deleting a variable.
+  - Verified on macOS: every changed area looked at in Lunacy beside pictures of the examples taken with the driver; `lunacyctl export --verify` reports 0 differences.
+  - Not released: it changes nothing in the crate.
+
 - [x] A faster CI.
   - Why it was slow: the Linux job's cache alone was 8.8 GB of the 10 GB a repository has, so the caches pushed each other out and nearly every run built every dependency again.
   - What: no debug info in CI's builds, and only `staging` saves caches; the tests run in a job beside lint and docs.
@@ -30,7 +38,7 @@ The notes behind each piece of work, newest first. What each release changed for
   - Focus: the runner takes the keyboard when it opens and gives it back before the command runs, so an action goes to the view that had the focus. Shortcuts are looked up from that view too.
   - Keys: the runner is drawn inside the app's root view, so a key the app has bound there would act on the app while the user types. In the first version Backspace in an empty bar deleted the example's selected bodies. `NoAction` bindings in the runner's key context now put those out for letters and editing keys. A binding with no context is out of reach, as for any text box in gpui; the docs say so.
   - Decisions: the bar opens empty and alone, as Spotlight does; `show_all` lists everything at once, as VS Code does. No dimming behind it. The chosen row is the accent at 42% so that white text reads on it. gpui cannot scale an element, so it comes in by width, height and opacity (0.2 s in, 0.14 s out). It is drawn over popovers (deferred at 101) and under gpui-component's dialogs. With no picture behind the glass it is solid. The key is opt-in, since an app may have its own use for it; the `ToggleCommandRunner` action is always heard.
-  - Not done: the component in `assets/gpui-glass.free`, which needs Lunacy on a Mac; nested commands that ask for an argument.
+  - Not done: nested commands that ask for an argument.
   - Verified on Linux (Ubuntu 24.04, x86-64, Rust 1.100.0): `cargo fmt --check`, clippy with warnings as errors, `cargo test --features test-support` (11 unit tests for the matching; `tests/commands.rs` drives the runner with simulated keys, pointer and clock), `cargo check --all-targets`, the docs and `scripts/release.sh check`. `examples/commands.rs` driven under Xvfb with real key events and its pictures looked at: closed, open, suggestions, no match, disabled commands, compact, 150%, no picture behind the glass, and the frames of a video of it opening, growing and closing. Not run on macOS, where the shortcuts show as symbols.
   - Pull request 18. Released with 1.0.0.
 
@@ -40,7 +48,7 @@ The notes behind each piece of work, newest first. What each release changed for
   - Like a Mac's: items are dimmed when nothing would answer their action from where the keyboard was, and the action goes there; press, drag and let go chooses; the pointer moves between open menus; the first menu's name is heavier. Not like a Mac's: F10 opens the bar, as on Windows and in GTK.
   - Decisions: written over gpui-component's `PopupMenu`, which has the keyboard, the submenus and the screen reader names, and not over its `AppMenuBar`, which shows only the first stroke of a sequence, dims nothing by itself, and keeps a copy of the menus the app must reload. A menu's text is the crate's body size, set through the rem it is drawn with. The bar's height is a constant of the module for each density and not a new field of `theme::Metrics`, which would break an app that spells out all of them. No new dependency.
   - Not done: letters that jump to an item, Alt to reach the bar, icons in items (gpui's `MenuItem` has none). A submenu is as clear as the crate's other popups, so words under it show faintly; the menu itself is backed.
-  - Design library: `assets/gpui-glass.free` has no menu bar yet. It is edited in Lunacy, which this was not written beside.
+  - Design library: added later, see "The design library caught up with the code".
   - Verified on Linux: all the commands CI runs; headless window tests (`tests/menu_bar.rs`) for the mouse, the keyboard, submenus, shortcuts, dimming, where actions go, a window too small for the menu, and the height at both densities and a larger scale; `examples/menu_bar.rs` driven with a real pointer and keys under Xvfb with software Vulkan, and its pictures looked at, at the defaults and at 125% compact. Not run on Windows or macOS.
   - Fixed on the way: the variables test `the_list_refuses_circles_and_bad_names` pressed Cmd+A on every platform and failed on Linux; it presses Ctrl+A there.
   - Pull request 17. Released with 1.0.0.
@@ -51,7 +59,7 @@ The notes behind each piece of work, newest first. What each release changed for
   - New fonts: gpui does not slant or thicken a face, it takes the nearest it has, so bold and italic did not show in Geist. Six faces are added, from the same release as the others and cut to the same characters (156 KB).
   - Decisions: a string given to a label is never read as markup, so a file name with a `*` in it is safe; `$` follows Pandoc's rules, so that prices are not math; the syntax colors come from the theme's palette; formulas are outlines and not text because gpui refuses a font without an `m`, which most of KaTeX's are; code over 16 KB is colored on a worker thread; a formula that does not parse shows as written in the danger color; labels take `impl Into<RichText>`, which every string still is, so no caller changes.
   - Not done: panel titles and tabs, the toolbar, tree rows, dropdown and segment names, help tooltips and a plot's texts are still plain strings; `RichText` and formulas cannot be selected; characters that KaTeX's fonts lack are drawn in Geist with approximate spacing.
-  - Design library: not updated. It needs the Lunacy app, which was not at hand: the bold and italic text styles, the highlight and the code block are missing from `assets/gpui-glass.free`.
+  - Design library: added later, see "The design library caught up with the code".
   - Verified on Linux (X11, software rendering): all the commands CI runs there, also with `code`, `math` or both left out, and with the driver. New tests cover the markup, the grammars' colors, the formulas' sizes, the wrapping of words around math, and the copy button (`tests/text.rs`). `examples/text.rs` driven in a window at 1x, 1.5x and 2x, at the default look and at 125% compact, with its pictures looked at: selecting and copying code, scrolling a block both ways, typing markup. The other examples draw pixel for pixel as they did before, `frost` aside, whose picture moves. Not run on macOS by hand, nor on Windows.
   - Also: `tests/variables.rs` selected all with Cmd+A, which failed on Linux; it uses each platform's own key.
   - Pull request 19. Released with 1.0.0.

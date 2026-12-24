@@ -5,7 +5,8 @@
 - the palette as color variables, with a theme for each color preset
 - the sizes of both densities, and the text styles
 - all the icons
-- every control as a component with its states
+- every control as a component with its states, the menu bar and the command runner included
+- styled text, code blocks and formulas, with the syntax colors
 
 Its pages are Foundations, Icons, Widgets, Panels and Toolbar, Feedback and Data, and Mockups. Install the Geist fonts from `assets/fonts` first.
 

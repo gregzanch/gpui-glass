@@ -9,7 +9,7 @@ Eleven tools: `session, documents, pages, components, styles, variables, librari
 - Mutating calls on `documents`, `pages`, `components`, `styles`, `variables` need `documentHandle`, `expectedRevision` (from `documents.list`, it changes with every edit) and a unique `requestId`.
 - `layers.create` takes `documentHandle`, `pageId` and `layersJson` (a JSON string of a layer array) and answers only "Created N layers successfully".
 - `layers.get` with `ids` returns the full subtree; `layers.area` with `maxDepth: 1` lists what is in a rectangle (top-level layers of a page: a very large rectangle).
-- `layers.update` takes `layersJson` with `_t`, `id` and the fields to change. `layers.delete` takes `ids`.
+- `layers.update` takes `layersJson` with `_t`, `id` and the fields to change. To insert a child at a place, read the parent, put the child into its `layers` and update the parent; `layers.create` with `parentId` puts it first. `layers.delete` takes `ids`.
 - `images.screenshot_area` returns a PNG at 1x of `x, y, width, height` on `pageId`.
 - `apply` batches: at most 100 changes, 2 MiB a request. `clientId` names a created thing so later changes of the same batch can use `{"clientRef": "..."}`; the answer's `data.clientIds` maps them to real ids.
 - `documentation` `topic` (`overview, components, styles, variables, documents, libraries`) has each tool's actions.
@@ -33,7 +33,8 @@ Eleven tools: `session, documents, pages, components, styles, variables, librari
 - **Effects**: `shadows: [{"radius":50,"offset":[0,24],"color":"73000000","colorId":"..."}]` (radius at most 50), `blur: {"type":3,"radius":12}` (3 is background blur, the frosted glass).
 - **Gradient fill**: `{"type":1,"gradient":{"type":0,"from":[0,0.5],"to":[1,0.5],"stops":[{"pos":0,"color":"0C102E"}, ...]}}`; gradient `type` 0 linear, 1 radial (`from` the center, `to` and `side` the two radii, in 0..1 of the layer).
 - **Text**: `font` is a PostScript name; `behavior` 0 hugs, 1 fixed width and growing height (give `size`), 2 fixed; `align` 0 left, 1 right, 2 center; `casing` 1 uppercase; `textStyleId` links a text style. A text style's `lineHeight` wins over the layer's after a reload: keep them equal.
-- **Vector**: `{"_t":"PATH","pathData":"M9 3H15...","frame":[x,y,w,h],"open":true,...}`. `pathData` is SVG path data in the parent's coordinates and `frame` must be its exact bounds. Several subpaths read back as a `SHAPE` of `PATH`s. An SVG icon is its paths scaled into a frame; a stroke width scales with it.
+- **Several styles in one text**: `"inlines":[{"range":[0,5],"font":"Geist-Regular","fontSize":13,"lineHeight":21,"fills":[...]},{"range":[6,9],"font":"Geist-Bold",...}]`. A `range` is `[first, last]` character with **the last one included**. The runs must cover the text from 0 without a gap or an overlap: an overlap draws wrong. `underline` and `strikethrough` are booleans on a run, `colorId` works in its `fills`. The first run becomes the layer's own style on read, so leave `textStyleId` out. A run has no background: put highlighted words in a small filled frame beside the text.
+- **Vector**: `{"_t":"PATH","pathData":"M9 3H15...","frame":[x,y,w,h],"open":true,...}`. `pathData` is SVG path data in the parent's coordinates and `frame` must be its exact bounds. Several subpaths read back as a `SHAPE` of `PATH`s, placed right only when the path starts at 0, 0: put it in a frame of its own and move that. An SVG icon is its paths scaled into a frame; a stroke width scales with it.
 - **Opacity**: `opacity` on any layer (a disabled control: 0.35).
 
 ### Variables on layers
@@ -74,6 +75,7 @@ A component is a frame with `"_t":"COMPONENT"` and a `componentId`. A state set 
  "values":[{"theme":{"clientRef":"t0"},"value":{"kind":"literal","value":"9D8CFF"}}, ...]}
 ```
 
+- Delete a variable: `{"action":"deleteVariable","variable":{"id":...}}`. Rebind the layers that use it first.
 - Variable `type`: `color`, `float`, `bool`, `text`. A `/` in a name makes a group.
 - Text style: `styles.apply` `{"action":"create","name":"Body","type":"text","value":{"font":"Geist-Regular","fontSize":13,"lineHeight":21}}`.
 - Effect style: `create` refuses large shadows; make a layer with the effect and use `{"action":"createFromLayer","type":"effect","layerId":...}`.
