@@ -2,6 +2,13 @@
 
 The notes behind each piece of work, newest first. What each release changed for an app is in `CHANGELOG.md`.
 
+- [x] A user guide in `docs/`, as an mdBook, for GitHub Pages at https://gregzanch.github.io/gpui-glass/.
+  - What: 36 pages (start, windows, controls, data, scenes, the look, working on an app, reference), 14 screenshots taken from the examples, a link in the README and in the crate's docs, and a line in `AGENTS.md` that asks for the guide to be updated with every change.
+  - Decisions: the guide describes `main`, and says on the page what is newer than the last release. Its samples are doctests (`mod guide` at the end of `src/lib.rs`, built only for them), so they cannot go stale unnoticed; `tests/guide.rs` checks the links, the table of contents and that list. The pages are therefore in the crate's package, and the pictures, the theme and that test are not. mdBook is pinned by version and checksum in the workflow.
+  - Two samples are not compiled by the doctests: the order of a root view's children (`concepts.md`), which is a sketch, and the headless test (`testing.md`), which needs `test-support` and was run by hand as a test.
+  - Verified on macOS (Apple silicon): all the commands CI runs (509 tests passed), the package's own copy of the guide's doctests, `mdbook build docs`, and pages looked at in Chrome in the dark theme, wide and narrow.
+  - Not verified: the workflow itself, which first runs when it is pushed. Pages has to be switched on in the repository's settings before that (Settings > Pages > Source: GitHub Actions).
+  - Released with 1.0.0.
 - [x] CI on `staging`, which is where work lands before `main`.
   - `ci.yml` runs on pushes to `staging` as well as `main`. A pull request may be merged into `staging` before its checks finish; `staging` goes into `main` only when CI has passed on it. `RELEASING.md` and the README say so.
   - Released with 1.0.0.
