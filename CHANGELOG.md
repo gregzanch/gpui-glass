@@ -11,6 +11,17 @@ A change that an app can notice gets a line under Unreleased in the pull request
 - `menu_bar`: `MenuBar`, a slim bar of the app's menus along the top of the window, for the platforms whose system has no menu bar. It draws the menus given to `cx.set_menus`, which macOS shows itself, with the shortcut each action is bound to. `menu_bar::height(cx)` is the room it takes, 0 on macOS.
 - `GlassApp::menus` sets the app's menus once its key bindings are made.
 - `Layout::below_menu_bar` leaves the bar's room at the top of the window.
+- `expr`: an expression language for the value fields. `=5+2*6`, `=sqrt(2)*3 m`, `=1/f`: `+ - * / % ^`, functions, constants, and values with units whose dimensions are checked.
+- `variables`: `Variables`, named values that every field's expression can use, saved as one line with `to_pref`, and `VariablesPanel`, the list that edits them. A number in it drags like a slider's; a double click types.
+- `SliderRow::formula` and `NumberField::formula` keep an expression in that language, follow the variables it uses, and offer names while it is typed. `SliderEdit::store` writes a value and its expression.
+- `ScrubPace::Snap`: holding Option/Alt while dragging a number stops at its snap, its step, or round numbers. With the arrows it goes from one to the next.
+- A value box says under itself why the typed text was refused, and a kept expression shows on hover.
+
+### Changed
+
+- A field that keeps an expression, with `.formula` or `.expression`, is locked: it does not drag or nudge, and a slider's rail is dimmed. It used to drop the expression on a drag. Type a plain number to unlock it.
+- A `SliderRow` or `NumberField` without `.expression` now reads `=expressions` and takes their value once.
+- `ScrubPace` has a new variant, `Snap`: a `match` over it needs an arm for it.
 
 ## [0.2.0] - 2026-12-24
 

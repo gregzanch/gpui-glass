@@ -22,10 +22,13 @@
 //! given and reports changes through a callback, which updates the app's model.
 
 mod buttons;
+mod cell;
 mod choice;
 mod editor;
+mod formula;
 mod labels;
 mod number_field;
+mod offers;
 mod scrub;
 mod slider;
 #[cfg(test)]
@@ -35,10 +38,13 @@ mod toggles;
 mod value;
 
 pub use buttons::*;
+pub(crate) use cell::*;
 pub use choice::*;
 pub use editor::*;
+use formula::*;
 pub use labels::*;
 pub use number_field::*;
+pub(crate) use offers::*;
 pub use scrub::*;
 pub use slider::*;
 pub use text::*;

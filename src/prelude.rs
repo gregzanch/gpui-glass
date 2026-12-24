@@ -55,19 +55,21 @@
 //!   [`GlassPanel`], [`PanelLayout`], [`MenuBar`], [`Toolbar`],
 //!   [`ToolButton`], [`SliderRow`], [`NumberField`], [`Segmented`],
 //!   [`color_swatch`], [`Plot`], [`Table`], [`Tree`], [`Panels`],
-//!   [`Viewport`], [`Camera`], [`RunLoop`], [`InterfaceSettingsPanel`],
-//!   [`Glyph`], [`Help`] and the types they take.
+//!   [`Viewport`], [`Camera`], [`RunLoop`], [`VariablesPanel`],
+//!   [`InterfaceSettingsPanel`], [`Glyph`], [`Help`] and the types they
+//!   take.
 //! - **The traits that add methods**: [`Bind`] (`cx.bind(..)`,
 //!   `cx.bind_value(..)`, `cx.press(..)`), [`Pressable`]
 //!   (`.key_stop(cx)`, `.disabled(..)`) and [`HelpExt`] (`.help(..)`).
 //! - **The live look**: [`pal`], [`accent`] and [`pt`]; and [`Unit`] for
 //!   values with units.
-//! - **Nine modules, as namespaces** for their plain functions:
+//! - **Ten modules, as namespaces** for their plain functions:
 //!   [`app`] (`app::root(cx)`), [`widgets`] (`widgets::switch_row(..)`,
 //!   `widgets::caption(..)`), [`controls`] (`controls::checkbox_row(..)`),
 //!   [`theme`] (the tokens), [`settings`] (`settings::init(..)`),
 //!   [`frost`] (`frost::offer(..)`), [`run`] (`run::drive(..)`,
-//!   `run::transport(..)`), [`feedback`] (`feedback::spinner(..)`) and
+//!   `run::transport(..)`), [`variables`] (`variables::change(..)`),
+//!   [`feedback`] (`feedback::spinner(..)`) and
 //!   [`motion`] (`motion::eased(..)`). Their
 //!   names are short enough to meet an app's own; a module or item of the
 //!   app's with the same name wins over a glob import, and the crate's
@@ -104,7 +106,7 @@ pub use gpui_kit::*;
 pub use core::prelude::v1::test;
 
 // namespaces for the plain functions
-pub use crate::{app, controls, feedback, frost, motion, run, settings, theme, widgets};
+pub use crate::{app, controls, feedback, frost, motion, run, settings, theme, variables, widgets};
 
 // starting an app and tiling its window
 pub use crate::app::GlassApp;
@@ -119,6 +121,9 @@ pub use crate::layout::{Anchor as PanelAnchor, Pane, PanelLayout};
 pub use crate::bind::Bind;
 pub use crate::focus::Pressable;
 pub use crate::units::Unit;
+
+// named values for the fields' expressions, and the list that edits them
+pub use crate::variables::{Variables, VariablesPanel};
 
 // the panels of a layout in one call, and the data views
 pub use crate::panels::{Panels, Titled};

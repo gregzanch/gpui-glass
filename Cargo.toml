@@ -69,3 +69,8 @@ required-features = ["test-support"]
 [[test]]
 name = "menu_bar"
 required-features = ["test-support"]
+
+# expressions in the fields and the variables panel, the same way
+[[test]]
+name = "variables"
+required-features = ["test-support"]

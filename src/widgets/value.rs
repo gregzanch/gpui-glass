@@ -161,6 +161,17 @@ pub struct SliderEdit {
     pub expression: Option<Option<String>>,
 }
 
+impl SliderEdit {
+    /// Store the edit in the two values an app keeps for a field that
+    /// takes expressions ([`SliderRow::formula`](super::SliderRow::formula)).
+    pub fn store(self, value: &mut f64, expression: &mut Option<String>) {
+        *value = self.value;
+        if let Some(changed) = self.expression {
+            *expression = changed;
+        }
+    }
+}
+
 /// Parses a typed `=expression` into the field's unit.
 pub type ExprParser = Rc<dyn Fn(&str) -> Result<f64, String>>;
 pub(super) type EditHandler = Rc<dyn Fn(SliderEdit, &mut Window, &mut App)>;
