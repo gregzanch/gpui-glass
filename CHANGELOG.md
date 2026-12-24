@@ -6,6 +6,8 @@ A change that an app can notice gets a line under Unreleased in the pull request
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-24
+
 ### Added
 
 - `viewport`: `Viewport` and `Camera` (orbit, pan, zoom about the pointer, fit a box) with a painter for lines, grids and axes.
@@ -79,5 +81,6 @@ The crate as it left beluga's app and became a repository of its own. It was not
 - `color_picker`, `help`, `icons` (39 glyphs), `hide`, `rest` and `pointer`.
 - Examples: `gallery`, `minimal`, `widgets`, `icons`, `settings`, `toolbar`, `frost`, `workspace` and `layout`.
 
-[Unreleased]: https://github.com/gregzanch/gpui-glass/compare/274951460fb8b232ab06df63f7a34048fb533ff8...HEAD
+[Unreleased]: https://github.com/gregzanch/gpui-glass/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/gregzanch/gpui-glass/compare/274951460fb8b232ab06df63f7a34048fb533ff8...v0.2.0
 [0.1.0]: https://github.com/gregzanch/gpui-glass/tree/274951460fb8b232ab06df63f7a34048fb533ff8
