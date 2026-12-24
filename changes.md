@@ -2,10 +2,16 @@
 
 The notes behind each piece of work, newest first. What each release changed for an app is in `CHANGELOG.md`.
 
+- [x] `feedback`, `player` and `gradient` follow the density and the interface scale, as the rows do. They were written beside the density work and drew at fixed sizes.
+  - Sizes: gaps, paddings and heights come from `theme::sizes`, with no new tokens. Where no token had the size, it is made of ones that do and gives the design's number at the comfortable density: a player's waveform is two `control_h` and a `space_m` (76, compact 58), a badge a `label_h` and a `space_xxs` (20, compact 17).
+  - Decisions: a size the app gives (`Loader::size`, `Skeleton::height`, `Player::wave_height`, `GradientBar::height`) is in design points and grows with the scale only, as `Segmented::height` does. A loader and a skeleton stand in for text, which is the same size at both densities, so their defaults do not shrink. The waveform's bars keep their width at any scale: a larger one shows more of them. `skeleton_lines` returns a `SkeletonLines` element, which reads the theme when it is drawn, so its callers did not have to pass `cx`.
+  - Design library: no change. It has no new token to hold, and the components look as they did at the comfortable density.
+  - Not done: `plot` and `table`, which still have sizes of their own.
+  - Verified on macOS (Apple silicon): all the commands CI runs; a new test in `tests/density.rs` measures the three modules at both densities and five scales, and against the design's numbers. `examples/feedback.rs` at the defaults is the same to the byte as before for the player and the gradient; its pictures at compact and at 150% looked at.
+
 - [x] One branch and a linear history: `main` is one commit per piece of work, with the two branches that were still open (the scale and density, the `widgets` split) merged first.
   - Merging: the debug marks and the size tokens met in the same rows, and both stay. The split was merged module by module, so the marks and tokens that came after it are in `src/widgets/`. `primary_button`, written after the density work, now takes its sizes from the tokens too; at the comfortable density it draws as before.
   - History: the commits that only recorded hashes, the merges and the follow-up fixes are folded into the work they belong to. Each commit's files are those `main` had at that point, dates kept. Hashes in this file and in `CHANGELOG.md` are the new ones; a hash quoted anywhere else from before Dec 23 is gone from `main`.
-  - Not done: `feedback`, `player` and `gradient` still draw at fixed sizes, so they do not follow the compact density.
   - Verified on macOS (Apple silicon): all the commands CI runs, and pictures of `widgets` at both densities, `workspace` at 125% compact and `feedback` looked at.
 
 - [x] An agent skill for testing, driving and inspecting gpui apps, `gpui-glass-verify`, and a debug mode in the crate for it to read: the `debug` module and the `driver` feature.

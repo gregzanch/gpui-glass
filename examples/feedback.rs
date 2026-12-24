@@ -247,7 +247,7 @@ impl Demo {
 
     fn clip_pane(&self, cx: &mut Context<Self>) -> Div {
         let now = Instant::now();
-        let mut column = div().flex().flex_col().gap(px(14.0));
+        let mut column = div().flex().flex_col().gap(theme::scaled(14.0, cx));
         for (index, name) in ["Bursts", "Low bursts"].into_iter().enumerate() {
             let (peaks, clock) = &self.clips[index];
             let loaded = self.loaded == index;
@@ -268,7 +268,7 @@ impl Demo {
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(6.0))
+                    .gap(theme::sizes(cx).space_s)
                     .child(
                         div()
                             .flex()
@@ -289,17 +289,22 @@ impl Demo {
         let p = pal(cx);
         let done = self.work_done();
         let kinds = LoaderKind::ALL.into_iter().fold(
-            div().flex().items_end().justify_between().px(px(6.0)),
+            div()
+                .flex()
+                .items_end()
+                .justify_between()
+                .px(theme::sizes(cx).space_s),
             |row, kind| {
                 row.child(
                     div()
                         .flex()
                         .flex_col()
                         .items_center()
-                        .gap(px(8.0))
+                        .gap(theme::sizes(cx).space_m)
                         .child(
                             div()
-                                .h(px(28.0))
+                                // room for the loader below at any density
+                                .h(theme::scaled(28.0, cx))
                                 .flex()
                                 .items_center()
                                 .child(feedback::Loader::new(kind.label(), kind).size(24.0)),
@@ -331,13 +336,13 @@ impl Demo {
             Some(done) => div()
                 .flex()
                 .flex_col()
-                .gap(px(10.0))
+                .gap(theme::sizes(cx).space_l)
                 .child(progress_row("work", "Solving", done))
                 .child(
                     div()
                         .flex()
                         .items_center()
-                        .gap(px(10.0))
+                        .gap(theme::sizes(cx).space_l)
                         .child(feedback::skeleton("avatar").round(32.0))
                         .child(feedback::skeleton_lines("lines", 2)),
                 )
@@ -351,14 +356,14 @@ impl Demo {
         div()
             .flex()
             .flex_col()
-            .gap(px(12.0))
+            .gap(theme::sizes(cx).space_xl)
             .child(kinds)
             .child(widgets::hairline(cx))
             .child(
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(10.0))
+                    .gap(theme::sizes(cx).space_l)
                     .child(run)
                     .child(status)
                     .child(div().flex_1())
@@ -378,7 +383,7 @@ impl Demo {
                         div()
                             .flex()
                             .flex_wrap()
-                            .gap(px(6.0))
+                            .gap(theme::sizes(cx).space_s)
                             .child(feedback::badge("3 new", Tone::Neutral, cx))
                             .child(feedback::badge("Check units", Tone::Warn, cx))
                             .child(feedback::badge("Failed", Tone::Danger, cx)),
@@ -398,7 +403,7 @@ impl Demo {
         div()
             .flex()
             .flex_col()
-            .gap(px(8.0))
+            .gap(theme::sizes(cx).space_m)
             .child(widgets::eyebrow("Gradient", cx))
             .child(
                 Segmented::new("preset", self.look.preset, &presets[..3]).on_change(cx.bind(pick)),
@@ -428,8 +433,13 @@ impl Demo {
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(8.0))
-                    .child(div().size(px(18.0)).rounded(px(5.0)).bg(swatch))
+                    .gap(theme::sizes(cx).space_m)
+                    .child(
+                        div()
+                            .size(theme::scaled(18.0, cx))
+                            .rounded(theme::pt(5.0, cx))
+                            .bg(swatch),
+                    )
                     .child(widgets::caption("The level's color in the gradient", cx)),
             )
     }
@@ -455,7 +465,7 @@ impl Demo {
         };
         let buttons = div()
             .flex()
-            .gap(px(6.0))
+            .gap(theme::sizes(cx).space_s)
             .child(step("undo", "Undo", self.history.can_undo(), false))
             .child(step("redo", "Redo", self.history.can_redo(), true));
         let at = self.history.at();
@@ -470,12 +480,12 @@ impl Demo {
                 let here = index == at;
                 div()
                     .id(("entry", index))
-                    .h(px(26.0))
-                    .px(px(8.0))
+                    .h(theme::sizes(cx).field_h)
+                    .px(theme::sizes(cx).field_pad)
                     .flex()
                     .items_center()
                     .justify_between()
-                    .rounded(px(6.0))
+                    .rounded(theme::pt(6.0, cx))
                     .cursor_pointer()
                     .text_size(pt(theme::TEXT_SMALL, cx))
                     // what was undone is still there, fainter
@@ -493,9 +503,15 @@ impl Demo {
         div()
             .flex()
             .flex_col()
-            .gap(px(8.0))
+            .gap(theme::sizes(cx).space_m)
             .child(buttons)
-            .child(div().flex().flex_col().gap(px(2.0)).children(entries))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(theme::sizes(cx).space_xxs)
+                    .children(entries),
+            )
     }
 }
 

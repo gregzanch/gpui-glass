@@ -335,16 +335,13 @@ impl Gradient {
     }
 }
 
-/// A bar's height unless told, in points.
-const BAR_HEIGHT: f32 = 10.0;
-
 /// A [`Gradient`] drawn as a bar from its lowest value on the left to its
 /// highest on the right: the key beside a colored picture. See
 /// [`gradient_bar`].
 #[derive(IntoElement)]
 pub struct GradientBar {
     stops: Vec<Stop>,
-    height: f32,
+    height: Option<f32>,
     radius: Option<f32>,
 }
 
@@ -352,19 +349,21 @@ pub struct GradientBar {
 pub fn gradient_bar(gradient: &Gradient) -> GradientBar {
     GradientBar {
         stops: gradient.stops.clone(),
-        height: BAR_HEIGHT,
+        height: None,
         radius: None,
     }
 }
 
 impl GradientBar {
-    /// The bar's height in points. 10 unless told.
+    /// The bar's height in design points, which grow with the interface
+    /// scale. Unless told it also follows the density: 10 when
+    /// comfortable, 8 when compact.
     pub fn height(mut self, height: f32) -> Self {
-        self.height = height.max(1.0);
+        self.height = Some(height.max(1.0));
         self
     }
 
-    /// The corner radius, in points. Half the height unless told.
+    /// The corner radius, in design points. Half the height unless told.
     pub fn radius(mut self, radius: f32) -> Self {
         self.radius = Some(radius.max(0.0));
         self
@@ -389,8 +388,12 @@ fn stretches(stops: &[Stop]) -> Vec<([f64; 2], [[u8; 3]; 2])> {
 }
 
 impl RenderOnce for GradientBar {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
-        let radius = self.radius.unwrap_or(self.height / 2.0);
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let height = match self.height {
+            Some(height) => theme::scaled(height, cx),
+            None => theme::sizes(cx).space_l,
+        };
+        let radius = self.radius.map_or(height * 0.5, |r| theme::pt(r, cx));
         let stretches = stretches(&self.stops);
         canvas(
             |_, _, _| {},
@@ -404,7 +407,7 @@ impl RenderOnce for GradientBar {
                     let place =
                         Bounds::from_corners(point(x0, bounds.top()), point(x1, bounds.bottom()));
                     // only the bar's own ends are round
-                    let round = |at_end: bool| if at_end { px(radius) } else { px(0.0) };
+                    let round = |at_end: bool| if at_end { radius } else { px(0.0) };
                     let (start, end) = (round(index == 0), round(index + 1 == count));
                     let blend = linear_gradient(
                         90.0,
@@ -421,7 +424,7 @@ impl RenderOnce for GradientBar {
             },
         )
         .w_full()
-        .h(px(self.height))
+        .h(height)
     }
 }
 

@@ -45,6 +45,7 @@ A change that an app can notice gets a line under Unreleased in the pull request
 - **Breaking:** `InterfaceSettings` is no longer a global of its own. Read it with `settings::get`, change it with `settings::change` and observe it with `settings::observe`.
 - **Breaking:** `theme::Tokens` has a new field, `metrics`, and `InterfaceSettings` a new one, `density`. A struct literal of either needs it, or `..Default::default()`.
 - The interface scale grows controls and the gaps between them, not only text, and now runs to 200%. At a scale other than 100% rows are taller or shorter than they were; at 100% nothing moves. `Segmented::height` and `icon_button`'s diameter are sizes at 100% that grow with the scale.
+- `feedback`, `player` and `gradient_bar` follow the density and the interface scale. Sizes given to them (`Loader::size`, `Skeleton::height`, `Player::wave_height`, `GradientBar::height`) are design points that grow with the scale. At 100% and the comfortable density nothing moves. `skeleton_lines` returns a `SkeletonLines` element in place of a `Div`.
 - The chosen segment, the toolbar's tool in use and a slider's halo fade between states instead of switching at once.
 - A panel folds to its header and back when minimized or restored, instead of jumping. Its body stays drawn for the 0.22 s the fold takes.
 - A panel's chosen tab fades across, and the body of a newly chosen tab fades in.

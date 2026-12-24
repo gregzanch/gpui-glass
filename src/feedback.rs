@@ -7,15 +7,21 @@
 //! frame, so draw one only while the work is under way. When the system
 //! asks for less motion the loaders stand still.
 //!
+//! Gaps, paddings and heights come from the theme's metrics, so they
+//! follow the density and the interface scale. A size the app gives (a
+//! loader's, a skeleton's) is in design points: it grows with the scale,
+//! like the text beside it, and is the same at every density.
+//!
 //! ```no_run
 //! use gpui_glass::feedback::{self, Tone};
+//! use gpui_glass::theme;
 //! use gpui_kit::*;
 //!
 //! fn status(running: bool, cx: &App) -> Div {
 //!     div()
 //!         .flex()
 //!         .items_center()
-//!         .gap(px(8.0))
+//!         .gap(theme::sizes(cx).space_m)
 //!         .children(running.then(|| feedback::spinner("run").size(14.0)))
 //!         .child(feedback::badge(
 //!             if running { "Running" } else { "Ready" },
@@ -117,7 +123,7 @@ const BAR_FLOOR: f32 = 0.3;
 /// The pulse's steady dot, as a share of its size.
 const PULSE_DOT: f32 = 0.36;
 
-/// A loader's size unless told, in points.
+/// A loader's size unless told, in design points.
 const DEFAULT_SIZE: f32 = 16.0;
 
 /// How strongly dot `index` shows at `phase` of the cycle, 0..1: each
@@ -158,7 +164,8 @@ impl Loader {
         }
     }
 
-    /// The loader's height in points (a spinner and a pulse are as wide;
+    /// The loader's height in design points, which grow with the
+    /// interface scale (a spinner and a pulse are as wide;
     /// dots and bars are a little wider). 16 unless told; at least 4.
     pub fn size(mut self, size: f32) -> Self {
         if size.is_finite() {
@@ -292,10 +299,11 @@ impl RenderOnce for Loader {
         let kind = self.kind;
         let color = self.color.unwrap_or_else(|| accent(cx));
         let phase = motion::phase(self.id.clone(), kind.period(), window, cx);
+        let height = theme::scaled(self.size, cx);
         div()
             .id(self.id)
-            .w(px(kind.width(self.size)))
-            .h(px(self.size))
+            .w(px(kind.width(f32::from(height))))
+            .h(height)
             .flex_none()
             .child(
                 canvas(
@@ -309,11 +317,12 @@ impl RenderOnce for Loader {
 
 /// A spinner and a line of text, for a row that waits: "Loading files".
 pub fn loading_row(id: impl Into<ElementId>, label: impl Into<SharedString>, cx: &App) -> Div {
+    let s = theme::sizes(cx);
     div()
         .flex()
         .items_center()
-        .gap(px(8.0))
-        .h(px(30.0))
+        .gap(s.space_m)
+        .h(s.row_h)
         .text_size(pt(theme::TEXT_BODY, cx))
         .text_color(pal(cx).muted)
         .child(spinner(id).size(14.0))
@@ -355,25 +364,26 @@ pub fn skeleton(id: impl Into<ElementId>) -> Skeleton {
 }
 
 impl Skeleton {
-    /// A width in points, in place of the container's.
+    /// A width in design points, in place of the container's. It grows
+    /// with the interface scale, as the height and the radius do.
     pub fn width(mut self, width: f32) -> Self {
         self.width = Some(width.max(0.0));
         self
     }
 
-    /// A height in points. 12 unless told.
+    /// A height in design points. 12 unless told.
     pub fn height(mut self, height: f32) -> Self {
         self.height = height.max(1.0);
         self
     }
 
-    /// The corner radius, in points. 4 unless told.
+    /// The corner radius, in design points. 4 unless told.
     pub fn radius(mut self, radius: f32) -> Self {
         self.radius = radius.max(0.0);
         self
     }
 
-    /// A circle `diameter` points across: a picture or an icon to come.
+    /// A circle `diameter` design points across: a picture or an icon to come.
     pub fn round(mut self, diameter: f32) -> Self {
         let diameter = diameter.max(1.0);
         self.width = Some(diameter);
@@ -386,14 +396,21 @@ impl Skeleton {
 impl RenderOnce for Skeleton {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let phase = motion::phase(self.id.clone(), BREATH, window, cx);
+        let height = theme::scaled(self.height, cx);
+        // the height is rounded to a whole point: a round end stays round
+        let radius = if self.radius * 2.0 >= self.height {
+            height * 0.5
+        } else {
+            pt(self.radius, cx)
+        };
         div()
             .id(self.id)
             .flex_none()
-            .h(px(self.height))
-            .rounded(px(self.radius))
+            .h(height)
+            .rounded(radius)
             .bg(fade(pal(cx).chip_hover, breath(phase)))
             .map(|d| match self.width {
-                Some(width) => d.w(px(width)),
+                Some(width) => d.w(theme::scaled(width, cx)),
                 None => d.w_full(),
             })
     }
@@ -405,21 +422,39 @@ const LINE_WIDTHS: [f32; 4] = [1.0, 0.92, 0.78, 0.6];
 
 /// `lines` skeleton lines of uneven widths, in the place of a paragraph
 /// or a list that is loading.
-pub fn skeleton_lines(id: impl Into<ElementId>, lines: usize) -> Div {
-    let id = id.into();
-    let mut column = div().flex().flex_col().gap(px(8.0)).w_full();
-    for line in 0..lines {
-        let share = LINE_WIDTHS[line % LINE_WIDTHS.len()];
-        column = column.child(
-            div()
-                .w(relative(share))
-                .child(skeleton(ElementId::NamedChild(
-                    std::sync::Arc::new(id.clone()),
-                    format!("line-{line}").into(),
-                ))),
-        );
+pub fn skeleton_lines(id: impl Into<ElementId>, lines: usize) -> SkeletonLines {
+    SkeletonLines {
+        id: id.into(),
+        lines,
     }
-    column
+}
+
+/// Lines of skeleton, as wide as their container. Made by
+/// [`skeleton_lines`].
+#[derive(IntoElement)]
+pub struct SkeletonLines {
+    id: ElementId,
+    lines: usize,
+}
+
+impl RenderOnce for SkeletonLines {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let id = std::sync::Arc::new(self.id);
+        div()
+            .flex()
+            .flex_col()
+            .gap(theme::sizes(cx).space_m)
+            .w_full()
+            .children((0..self.lines).map(|line| {
+                let share = LINE_WIDTHS[line % LINE_WIDTHS.len()];
+                div()
+                    .w(relative(share))
+                    .child(skeleton(ElementId::NamedChild(
+                        id.clone(),
+                        format!("line-{line}").into(),
+                    )))
+            }))
+    }
 }
 
 /// What a list or a panel says when it has nothing to show: a title, a
@@ -467,14 +502,15 @@ impl EmptyState {
 impl RenderOnce for EmptyState {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let p = pal(cx);
+        let s = theme::sizes(cx);
         div()
             .w_full()
             .flex()
             .flex_col()
             .items_center()
-            .gap(px(6.0))
-            .px(px(12.0))
-            .py(px(18.0))
+            .gap(s.space_s)
+            .px(s.space_xl)
+            .py(s.space_xl * 1.5)
             .rounded(px(theme::R_CARD))
             .border_1()
             .border_color(p.hairline)
@@ -482,14 +518,14 @@ impl RenderOnce for EmptyState {
             .when_some(self.icon, |d, icon| {
                 d.child(
                     div()
-                        .size(px(36.0))
-                        .mb(px(2.0))
+                        .size(s.control_h + s.space_xxs)
+                        .mb(s.space_xxs)
                         .flex()
                         .items_center()
                         .justify_center()
                         .rounded_full()
                         .bg(p.chip)
-                        .child(icon.with_size(px(16.0)).text_color(p.muted)),
+                        .child(icon.with_size(theme::scaled(16.0, cx)).text_color(p.muted)),
                 )
             })
             .child(
@@ -508,7 +544,7 @@ impl RenderOnce for EmptyState {
                 )
             })
             .when_some(self.action, |d, action| {
-                d.child(div().mt(px(6.0)).child(action))
+                d.child(div().mt(s.space_s).child(action))
             })
     }
 }
@@ -546,13 +582,16 @@ impl Tone {
 /// "Failed".
 pub fn badge(text: impl Into<SharedString>, tone: Tone, cx: &App) -> Div {
     let (fill, ink) = tone.colors(cx);
+    let s = theme::sizes(cx);
+    // a line of label with the smallest step around it
+    let height = s.label_h + s.space_xxs;
     div()
         .flex_none()
-        .h(px(20.0))
-        .px(px(8.0))
+        .h(height)
+        .px(s.field_pad)
         .flex()
         .items_center()
-        .rounded(px(10.0))
+        .rounded(height * 0.5)
         .bg(fill)
         .text_size(pt(theme::TEXT_CAPTION, cx))
         .font_weight(FontWeight::MEDIUM)
@@ -572,8 +611,8 @@ pub fn live_badge(
     let id = id.into();
     let (_, ink) = tone.colors(cx);
     badge(text, tone, cx)
-        .gap(px(5.0))
-        .pl(px(6.0))
+        .gap(theme::scaled(5.0, cx))
+        .pl(theme::sizes(cx).space_s)
         .child(pulse(child_id(&id, "pulse")).size(10.0).color(ink))
         // the pulse leads the text
         .flex_row_reverse()

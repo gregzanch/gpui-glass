@@ -57,14 +57,10 @@ pub const PLAYER_PLAY: &str = "player-play";
 /// Test selector of a [`Player`]'s stop button.
 pub const PLAYER_STOP: &str = "player-stop";
 
-const PLAY_SIZE: f32 = 34.0;
-const BUTTON_SIZE: f32 = 28.0;
-/// The waveform's height unless told, in points.
-const WAVE_HEIGHT: f32 = 76.0;
 /// The waveform is drawn as bars this wide, this far apart.
 const BAR_WIDTH: f32 = 2.0;
 const BAR_GAP: f32 = 1.0;
-/// Room kept above and below the tallest bar.
+/// Room kept above and below the tallest bar, in design points.
 const WAVE_PADDING: f32 = 7.0;
 /// A bar is never shorter than this either side of the middle, so silence
 /// still draws a line.
@@ -74,6 +70,7 @@ const AHEAD_ALPHA: f32 = 0.32;
 /// The part already played is tinted this strongly behind its bars.
 const PLAYED_TINT: f32 = 0.10;
 const PLAYHEAD_WIDTH: f32 = 1.5;
+/// The knob's radius and the waveform's corners, in design points.
 const PLAYHEAD_KNOB: f32 = 3.5;
 const WAVE_RADIUS: f32 = 6.0;
 /// A waveform's outline is kept at this many levels: more than a wide
@@ -277,7 +274,7 @@ pub struct Player {
     playing: bool,
     loaded: bool,
     color: Option<Rgba>,
-    wave_height: f32,
+    wave_height: Option<f32>,
     marks: bool,
     on_seek: Option<SeekHandler>,
     on_toggle: Option<PressHandler>,
@@ -301,7 +298,7 @@ impl Player {
             playing: false,
             loaded: true,
             color: None,
-            wave_height: WAVE_HEIGHT,
+            wave_height: None,
             marks: true,
             on_seek: None,
             on_toggle: None,
@@ -341,10 +338,12 @@ impl Player {
         self
     }
 
-    /// The waveform's height in points. 76 unless told; at least 24.
+    /// The waveform's height in design points, at least 24; it grows with
+    /// the interface scale. Unless told it also follows the density: 76
+    /// when comfortable, 58 when compact.
     pub fn wave_height(mut self, height: f32) -> Self {
         if height.is_finite() {
-            self.wave_height = height.max(24.0);
+            self.wave_height = Some(height.max(24.0));
         }
         self
     }
@@ -407,21 +406,22 @@ fn paint_wave(
 ) {
     let palette = pal(cx);
     let color = wave.color;
+    let (corner, knob_r) = (pt(WAVE_RADIUS, cx), pt(PLAYHEAD_KNOB, cx));
     // the playhead moves every frame while the clip plays
     if wave.playing {
         window.request_animation_frame();
     }
     let width = bounds.size.width.max(px(1.0));
     let head_x = bounds.left() + width * progress(wave.position_s, wave.duration_s);
-    window.paint_quad(fill(bounds, palette.chip).corner_radii(px(WAVE_RADIUS)));
+    window.paint_quad(fill(bounds, palette.chip).corner_radii(corner));
     if wave.loaded && head_x > bounds.left() {
         let played = Bounds::from_corners(bounds.origin, point(head_x, bounds.bottom()));
-        window.paint_quad(fill(played, fade(color, PLAYED_TINT)).corner_radii(px(WAVE_RADIUS)));
+        window.paint_quad(fill(played, fade(color, PLAYED_TINT)).corner_radii(corner));
     }
     let pitch = BAR_WIDTH + BAR_GAP;
     let count = (f32::from(width) / pitch).floor().max(1.0) as usize;
     let middle = bounds.center().y;
-    let tallest = (f32::from(bounds.size.height) / 2.0 - WAVE_PADDING).max(1.0);
+    let tallest = f32::from(bounds.size.height * 0.5 - pt(WAVE_PADDING, cx)).max(1.0);
     let ahead = fade(color, AHEAD_ALPHA);
     for bar in 0..count {
         let level = wave
@@ -464,10 +464,10 @@ fn paint_wave(
     if wave.loaded {
         window.paint_quad(line(head_x, palette.ink));
         let knob = Bounds::new(
-            point(head_x - px(PLAYHEAD_KNOB), bounds.top() - px(PLAYHEAD_KNOB)),
-            size(px(2.0 * PLAYHEAD_KNOB), px(2.0 * PLAYHEAD_KNOB)),
+            point(head_x - knob_r, bounds.top() - knob_r),
+            size(knob_r * 2.0, knob_r * 2.0),
         );
-        window.paint_quad(fill(knob, palette.ink).corner_radii(px(PLAYHEAD_KNOB)));
+        window.paint_quad(fill(knob, palette.ink).corner_radii(knob_r));
     }
     window.set_cursor_style(CursorStyle::PointingHand, hitbox);
 
@@ -524,6 +524,13 @@ fn paint_wave(
 impl RenderOnce for Player {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let p = pal(cx);
+        let s = theme::sizes(cx);
+        // in design points: the buttons scale the diameter they are given
+        let metrics = theme::tokens(cx).metrics;
+        let wave_height = match self.wave_height {
+            Some(height) => theme::scaled(height, cx),
+            None => s.control_h * 2.0 + s.space_m,
+        };
         let (duration_s, position_s) = (self.duration_s, self.position_s.min(self.duration_s));
         let scrubbing = window
             .use_keyed_state(child_id(&self.id, "scrub"), cx, |_, _| {
@@ -544,7 +551,7 @@ impl RenderOnce for Player {
         let waveform = div()
             .debug_selector(|| PLAYER_WAVE.into())
             .w_full()
-            .h(px(self.wave_height))
+            .h(wave_height)
             .child(
                 canvas(
                     |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
@@ -575,7 +582,7 @@ impl RenderOnce for Player {
                 } else {
                     Glyph::Play
                 },
-                PLAY_SIZE,
+                metrics.control_h,
                 if self.playing {
                     ButtonLook::Selected
                 } else {
@@ -591,7 +598,7 @@ impl RenderOnce for Player {
             widgets::icon_button(
                 child_id(&self.id, "stop"),
                 Glyph::Stop,
-                BUTTON_SIZE,
+                metrics.button_h,
                 ButtonLook::Chip,
                 move |window, cx| f(window, cx),
                 cx,
@@ -622,14 +629,14 @@ impl RenderOnce for Player {
             .w_full()
             .flex()
             .flex_col()
-            .gap(px(6.0))
+            .gap(s.space_s)
             .child(waveform)
             .children(marks)
             .child(
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(6.0))
+                    .gap(s.space_s)
                     .children(play)
                     .children(stop)
                     .child(time)
@@ -759,7 +766,7 @@ mod tests {
         assert_eq!(Player::new("p", &peaks, f64::INFINITY).duration_s, 0.0);
         assert_eq!(
             Player::new("p", &peaks, 10.0).wave_height(2.0).wave_height,
-            24.0
+            Some(24.0)
         );
     }
 }

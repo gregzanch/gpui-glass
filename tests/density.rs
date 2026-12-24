@@ -10,8 +10,11 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use gpui_glass::controls;
+use gpui_glass::feedback::{self, Tone};
 use gpui_glass::focus::RING_W;
+use gpui_glass::gradient::{gradient_bar, Gradient, GradientPreset};
 use gpui_glass::icons::Glyph;
+use gpui_glass::player::{Peaks, Player, PLAYER_PLAY, PLAYER_STOP, PLAYER_WAVE};
 use gpui_glass::settings::{self, InterfaceSettings, InterfaceSettingsPanel, DENSITY_SWITCH};
 use gpui_glass::theme::{self, Density, Metrics, Sizes};
 use gpui_glass::toolbar::{self, ToolButton, Toolbar, TOOLBAR_HEIGHT};
@@ -321,4 +324,121 @@ fn an_app_can_set_metrics_of_its_own(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!(height(cx, "switch"), px(60.0));
     assert_eq!(cx.update(|_, cx| theme::tokens(cx).metrics.row_h), 40.0);
+}
+
+/// What the feedback, the player and the gradient modules draw, at their
+/// own sizes and at sizes the app gives.
+struct Feedback;
+
+impl Render for Feedback {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let peaks = Rc::new(Peaks::of(&[0.2, 1.0, 0.4]));
+        let gradient = Gradient::preset(GradientPreset::Thermal);
+        // a flex row keeps an element at its own size
+        let own = |name, element: AnyElement| div().flex().child(named(name, element));
+        div()
+            .w(px(320.0))
+            .flex()
+            .flex_col()
+            .child(own(
+                "badge",
+                feedback::badge("Ready", Tone::Good, cx).into_any_element(),
+            ))
+            .child(own(
+                "live",
+                feedback::live_badge("live", "Live", Tone::Good, cx).into_any_element(),
+            ))
+            .child(named(
+                "loading",
+                feedback::loading_row("row", "Reading", cx),
+            ))
+            .child(own(
+                "spinner",
+                feedback::spinner("spinner").size(24.0).into_any_element(),
+            ))
+            .child(own(
+                "avatar",
+                feedback::skeleton("avatar").round(32.0).into_any_element(),
+            ))
+            .child(named("lines", feedback::skeleton_lines("lines", 2)))
+            .child(named("bar", gradient_bar(&gradient)))
+            .child(named("tall-bar", gradient_bar(&gradient).height(14.0)))
+            .child(named(
+                "short-wave",
+                // before the other player, whose waveform the test finds by
+                // its selector; no buttons or times: the wave, a gap and the clock's line
+                Player::new("short", &peaks, 20.0)
+                    .wave_height(40.0)
+                    .no_marks(),
+            ))
+            .child(
+                Player::new("clip", &peaks, 20.0)
+                    .on_toggle(|_, _| {})
+                    .on_stop(|_, _| {}),
+            )
+    }
+}
+
+#[gpui_kit::test]
+fn feedback_the_player_and_gradients_follow_the_density_and_the_scale(cx: &mut TestAppContext) {
+    start(cx);
+    let (_, cx) = cx.add_window_view(|_, _| Feedback);
+    // room for every row at 200%, so none is pressed short
+    cx.simulate_resize(size(px(800.0), px(2400.0)));
+    let width = |cx: &mut VisualTestContext, name: &'static str| {
+        cx.debug_bounds(name).expect("drawn").size.width
+    };
+    let mut short_waves = Vec::new();
+    for density in Density::ALL {
+        for scale in [0.75, 1.0, 1.25, 1.5, 2.0] {
+            cx.update(|_, cx| {
+                settings::change(cx, |s| {
+                    s.density = density;
+                    s.scale = scale;
+                })
+            });
+            cx.run_until_parked();
+            let what = format!("{} {:.0}%", density.label(), scale * 100.0);
+            let s = cx.update(|_, cx| theme::sizes(cx));
+            let given = |v: f32| px((v * scale).round());
+
+            // their own sizes come from the metrics
+            assert_eq!(height(cx, "badge"), s.label_h + s.space_xxs, "{what}");
+            assert_eq!(height(cx, "live"), s.label_h + s.space_xxs, "{what}");
+            assert_eq!(height(cx, "loading"), s.row_h, "{what}");
+            assert_eq!(height(cx, "lines"), given(12.0) * 2.0 + s.space_m, "{what}");
+            assert_eq!(height(cx, "bar"), s.space_l, "{what}");
+            let wave = s.control_h * 2.0 + s.space_m;
+            assert_eq!(height(cx, PLAYER_WAVE), wave, "{what}");
+            assert_eq!(height(cx, PLAYER_PLAY), s.control_h, "{what}");
+            assert_eq!(height(cx, PLAYER_STOP), s.button_h, "{what}");
+
+            // sizes the app gives follow the scale and not the density
+            assert_eq!(height(cx, "spinner"), given(24.0), "{what}");
+            assert_eq!(width(cx, "spinner"), given(24.0), "{what}");
+            assert_eq!(height(cx, "avatar"), given(32.0), "{what}");
+            assert_eq!(width(cx, "avatar"), given(32.0), "{what}");
+            assert_eq!(height(cx, "tall-bar"), given(14.0), "{what}");
+            short_waves.push((density, scale, height(cx, "short-wave") - s.space_s));
+        }
+    }
+    let (comfortable, compact) = short_waves.split_at(short_waves.len() / 2);
+    for (a, b) in comfortable.iter().zip(compact) {
+        assert_eq!((a.1, a.2), (b.1, b.2), "a wave height the app gives");
+    }
+
+    // the design, to the point
+    cx.update(|_, cx| settings::change(cx, |s| *s = InterfaceSettings::default()));
+    cx.run_until_parked();
+    for (name, design) in [
+        ("badge", 20.0),
+        ("loading", 30.0),
+        ("lines", 32.0),
+        ("bar", 10.0),
+        (PLAYER_WAVE, 76.0),
+        (PLAYER_PLAY, 34.0),
+        (PLAYER_STOP, 28.0),
+    ] {
+        assert_eq!(height(cx, name), px(design), "{name}");
+    }
 }

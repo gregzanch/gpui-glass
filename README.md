@@ -254,7 +254,7 @@ settings::change(cx, |s| {
 // saved as "1|scale=1.25 opacity=0.8 blur=12 density=compact"
 ```
 
-Behind both is one table, `theme::Metrics`: spacing steps (`space_xxs` to `space_xl`), paddings, control heights (`row_h`, `control_h`, `field_h`, ..) and corner radii, in design points, with one set of values per density. Every row of the crate draws from it, and a row of your own that does the same follows the scale and the density without knowing either. `theme::sizes(cx)` is the table at the live scale, as gpui lengths:
+Behind both is one table, `theme::Metrics`: spacing steps (`space_xxs` to `space_xl`), paddings, control heights (`row_h`, `control_h`, `field_h`, ..) and corner radii, in design points, with one set of values per density. Every row of the crate draws from it, the loaders, badges, player and gradient bar included, and a row of your own that does the same follows the scale and the density without knowing either. `theme::sizes(cx)` is the table at the live scale, as gpui lengths:
 
 ```rust
 use gpui_glass::theme;
@@ -280,6 +280,8 @@ fn readout(label: &'static str, value: String, cx: &App) -> Div {
 | Text | `theme::pt(theme::TEXT_BODY, cx)` |
 | The table in design points (to pass a metric to `icon_button` or `Segmented::height`) | `theme::tokens(cx).metrics` |
 | Metrics of your own | `theme::update(cx, \|t\| t.metrics.row_h = 22.0)` |
+
+A size you give an element (`Loader::size`, `Skeleton::height`, `Player::wave_height`, `GradientBar::height`, `Segmented::height`) is in design points too: it grows with the scale and is the same at both densities.
 
 Metrics an app sets itself outlive a change of scale, and give way when the user picks the other density. Three things follow the density but not the scale, because the floating panel layout counts on their sizes: the toolbar's height, a floating panel's padding, and the gaps between panels and the window's edge.
 
