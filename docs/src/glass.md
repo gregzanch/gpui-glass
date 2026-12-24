@@ -42,6 +42,8 @@ A minimize, close or pin button appears when you give the panel its handler (`on
 
 ## The frosted backdrop
 
+![A panel over a moving picture](images/frost.webp)
+
 gpui cannot blur what lies under an element. So the view that draws the scene offers its picture on every frame, and each panel paints a blurred copy of the part under itself:
 
 ```rust,no_run
