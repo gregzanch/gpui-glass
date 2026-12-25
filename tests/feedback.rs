@@ -55,6 +55,7 @@ fn click(cx: &mut VisualTestContext, at: Point<Pixels>) {
 /// What a player told its app.
 #[derive(Default)]
 struct Heard {
+    looping: Cell<bool>,
     seeks: RefCell<Vec<f64>>,
     toggles: Cell<u32>,
     stops: Cell<u32>,
@@ -74,10 +75,16 @@ const CLIP_S: f64 = 20.0;
 impl Render for Deck {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let (seeks, toggles, stops) = (self.heard.clone(), self.heard.clone(), self.heard.clone());
+        let repeat = self.heard.clone();
         div().w(px(400.0)).child(
             Player::new("clip", &self.peaks, CLIP_S)
                 .position(self.position_s)
                 .playing(self.playing)
+                .looping(repeat.looping.get())
+                .on_loop(move |value, window, _| {
+                    repeat.looping.set(value);
+                    window.refresh();
+                })
                 .on_seek(move |seconds, _, _| seeks.seeks.borrow_mut().push(seconds))
                 .on_toggle(move |_, _| toggles.toggles.set(toggles.toggles.get() + 1))
                 .on_stop(move |_, _| stops.stops.set(stops.stops.get() + 1)),
@@ -99,6 +106,55 @@ fn deck(cx: &mut TestAppContext) -> (Entity<Deck>, &mut VisualTestContext, Rc<He
     });
     redraw(cx);
     (view, cx, heard)
+}
+
+#[gpui_kit::test]
+fn player_menu_loops_and_switches_between_time_and_frequency(cx: &mut TestAppContext) {
+    let (_, cx, heard) = deck(cx);
+    let at = bounds(cx, PLAYER_WAVE).center();
+    let menu = |cx: &mut VisualTestContext, keys: &str| {
+        cx.simulate_mouse_move(at, None, Modifiers::none());
+        cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::none());
+        cx.simulate_mouse_up(at, MouseButton::Right, Modifiers::none());
+        redraw(cx);
+        cx.simulate_keystrokes(keys);
+        redraw(cx);
+    };
+    menu(cx, "down enter");
+    assert!(heard.looping.get());
+    menu(cx, "down enter");
+    assert!(!heard.looping.get());
+    menu(cx, "down down down down enter");
+    click(cx, at);
+    assert!(heard.seeks.borrow().is_empty(), "FFT x is frequency");
+    menu(cx, "down down down enter");
+    click(cx, at);
+    assert_eq!(*heard.seeks.borrow(), [10.0]);
+    menu(cx, "down down enter");
+    click(cx, at);
+    assert_eq!(*heard.seeks.borrow(), [10.0, 10.0]);
+}
+
+#[gpui_kit::test]
+fn wheel_zooms_time_around_the_pointer_and_alt_only_changes_gain(cx: &mut TestAppContext) {
+    let (_, cx, heard) = deck(cx);
+    let at = bounds(cx, PLAYER_WAVE).center();
+    for alt in [true, false] {
+        let modifiers = Modifiers {
+            alt,
+            ..Modifiers::none()
+        };
+        cx.simulate_mouse_move(at, None, modifiers);
+        cx.simulate_event(ScrollEvent {
+            position: at,
+            delta: ScrollDelta::Pixels(point(px(0.0), px(120.0))),
+            modifiers,
+            ..Default::default()
+        });
+        redraw(cx);
+        click(cx, point(at.x + px(100.0), at.y));
+    }
+    assert_eq!(*heard.seeks.borrow(), [15.0, 12.5]);
 }
 
 #[gpui_kit::test]

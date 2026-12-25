@@ -9,7 +9,8 @@
 //! While `playing` the player keeps the window drawing, so the playhead
 //! moves without the app running a timer.
 //!
-//! [`Peaks`] is the waveform's outline, built once from the samples.
+//! Right-click for the waveform, spectrogram, live FFT and zoom controls.
+//! [`Peaks`] holds the outline and the samples for those views.
 //! [`PlayClock`] is a playhead that runs on the wall clock, for an app
 //! whose audio backend does not report a position (and for the example).
 //!
@@ -30,6 +31,8 @@
 //!         Player::new("clip", &self.peaks, self.clock.duration_s())
 //!             .position(self.clock.position_s(now))
 //!             .playing(self.clock.is_playing(now))
+//!             .looping(self.clock.looping())
+//!             .on_loop(cx.bind(|clip, repeat| clip.clock.set_looping(repeat, Instant::now())))
 //!             // start, pause and seek the audio in these too
 //!             .on_toggle(cx.press(|clip| clip.clock.toggle(Instant::now())))
 //!             .on_seek(cx.bind(|clip, seconds| clip.clock.seek(seconds, Instant::now())))
@@ -37,10 +40,15 @@
 //! }
 //! ```
 
+mod spectrum;
+
 use std::cell::Cell;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Instant;
 
+use gpui_kit::component::menu::{ContextMenuExt, PopupMenu, PopupMenuItem};
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use crate::debug::{Mark, Marked};
@@ -76,6 +84,8 @@ const WAVE_RADIUS: f32 = 6.0;
 /// A waveform's outline is kept at this many levels: more than a wide
 /// window has bars.
 const PEAK_BUCKETS: usize = 2048;
+/// Each successive zoom level holds one maximum per 64 entries.
+const PEAK_BLOCK: usize = 64;
 /// The times written under the waveform, as shares of its length.
 const TIME_MARKS: [f64; 5] = [0.0, 0.25, 0.5, 0.75, 1.0];
 /// A clip shorter than this shows hundredths of a second (s).
@@ -84,19 +94,44 @@ const SHORT_CLIP_S: f64 = 10.0;
 /// The outline of a waveform: its loudest sample in each of a row of
 /// equal stretches, as a share of the loudest of all. Built once from the
 /// samples and shared with the [`Player`] by `Rc`.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct Peaks {
     levels: Vec<f32>,
+    blocks: Arc<[Vec<f32>]>,
+    samples: Arc<[f32]>,
+    loudest: f32,
+}
+
+fn maximum(samples: &[f32]) -> f32 {
+    samples
+        .iter()
+        .filter(|v| v.is_finite())
+        .fold(0.0f32, |peak, v| peak.max(v.abs()))
+}
+
+impl std::fmt::Debug for Peaks {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Peaks")
+            .field("samples", &self.samples.len())
+            .field("levels", &self.levels.len())
+            .field("loudest", &self.loudest)
+            .finish()
+    }
 }
 
 impl Peaks {
     /// The outline of `samples` (one channel). Samples that are not
-    /// numbers count as silence.
+    /// finite count as silence. Keeps a copy for zoom and spectrum views.
     pub fn of(samples: &[f32]) -> Self {
+        Self::from_shared(samples.into())
+    }
+
+    /// Share one channel of PCM with the player without copying it.
+    pub fn from_shared(samples: Arc<[f32]>) -> Self {
         let buckets = samples.len().min(PEAK_BUCKETS);
         let mut levels = vec![0.0f32; buckets];
         for (index, sample) in samples.iter().enumerate() {
-            let bucket = index * buckets / samples.len();
+            let bucket = (index as u64 * buckets as u64 / samples.len() as u64) as usize;
             if sample.is_finite() {
                 levels[bucket] = levels[bucket].max(sample.abs());
             }
@@ -107,7 +142,47 @@ impl Peaks {
                 *level /= loudest;
             }
         }
-        Self { levels }
+        // The overview alone would show the same bar repeatedly when
+        // zoomed into a long clip. Keep just absolute peaks (no RMS).
+        let mut blocks: Vec<Vec<f32>> = Vec::new();
+        loop {
+            let source = blocks.last().map_or(samples.as_ref(), Vec::as_slice);
+            if source.len() <= PEAK_BLOCK {
+                break;
+            }
+            blocks.push(source.chunks(PEAK_BLOCK).map(maximum).collect());
+        }
+        Self {
+            levels,
+            blocks: blocks.into(),
+            samples,
+            loudest,
+        }
+    }
+
+    fn detail(&self, from: f64, to: f64) -> f32 {
+        let n = self.samples.len();
+        if n == 0 || self.loudest == 0.0 {
+            return 0.0;
+        }
+        let mut first = ((from * n as f64) as usize).min(n - 1);
+        let mut end = ((to * n as f64).ceil() as usize).clamp(first + 1, n);
+        let mut values = self.samples.as_ref();
+        let mut peak = 0.0f32;
+        for blocks in self.blocks.iter() {
+            let a = first.div_ceil(PEAK_BLOCK);
+            let b = end / PEAK_BLOCK;
+            if a >= b {
+                break;
+            }
+            // Only the two partial blocks require this resolution.
+            peak = peak
+                .max(maximum(&values[first..a * PEAK_BLOCK]))
+                .max(maximum(&values[b * PEAK_BLOCK..end]));
+            values = blocks;
+            (first, end) = (a, b);
+        }
+        peak.max(maximum(&values[first..end])) / self.loudest
     }
 
     /// The levels, first stretch to last, each 0 to 1.
@@ -168,6 +243,7 @@ pub fn progress(position_s: f64, duration_s: f64) -> f32 {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PlayClock {
     duration_s: f64,
+    looping: bool,
     /// Where the playhead was when it last stopped moving or was moved.
     at_s: f64,
     /// When it began to run from there; `None` while paused.
@@ -185,6 +261,7 @@ impl PlayClock {
         };
         PlayClock {
             duration_s,
+            looping: false,
             at_s: 0.0,
             since: None,
         }
@@ -195,12 +272,29 @@ impl PlayClock {
         self.duration_s
     }
 
-    /// Seconds from the start at `now`; it stops at the end.
+    /// Whether playback repeats the whole clip.
+    pub fn looping(&self) -> bool {
+        self.looping
+    }
+
+    /// Change repeat mode without moving the playhead or restarting an ended clip.
+    pub fn set_looping(&mut self, looping: bool, now: Instant) {
+        let playing = self.is_playing(now);
+        self.at_s = self.position_s(now);
+        self.since = playing.then_some(now);
+        self.looping = looping;
+    }
+
+    /// Seconds from the start at `now`; wraps while playing in loop mode.
     pub fn position_s(&self, now: Instant) -> f64 {
         let run = self.since.map_or(0.0, |since| {
             now.saturating_duration_since(since).as_secs_f64()
         });
-        (self.at_s + run).min(self.duration_s)
+        if self.looping && self.since.is_some() && self.duration_s > 0.0 {
+            (self.at_s + run) % self.duration_s
+        } else {
+            (self.at_s + run).min(self.duration_s)
+        }
     }
 
     /// Whether it has played to its end.
@@ -261,6 +355,7 @@ impl PlayClock {
 
 type SeekHandler = Rc<dyn Fn(f64, &mut Window, &mut App)>;
 type PressHandler = Rc<dyn Fn(&mut Window, &mut App)>;
+type LoopHandler = Rc<dyn Fn(bool, &mut Window, &mut App)>;
 
 /// The controls of one clip: its waveform to seek in, the times along it,
 /// and a row with play and pause, stop, the time and the app's buttons.
@@ -272,6 +367,8 @@ pub struct Player {
     duration_s: f64,
     position_s: f64,
     playing: bool,
+    looping: bool,
+    on_loop: Option<LoopHandler>,
     loaded: bool,
     color: Option<Rgba>,
     wave_height: Option<f32>,
@@ -296,6 +393,8 @@ impl Player {
             },
             position_s: 0.0,
             playing: false,
+            looping: false,
+            on_loop: None,
             loaded: true,
             color: None,
             wave_height: None,
@@ -321,6 +420,19 @@ impl Player {
     /// and the player keeps the window drawing.
     pub fn playing(mut self, playing: bool) -> Self {
         self.playing = playing;
+        self
+    }
+
+    /// Show the backend's current whole-clip repeat setting.
+    pub fn looping(mut self, looping: bool) -> Self {
+        self.looping = looping;
+        self
+    }
+
+    /// Offer "Loop clip" in the context menu. Apply the requested setting
+    /// to the audio backend and report it back with [`Self::looping`].
+    pub fn on_loop(mut self, f: impl Fn(bool, &mut Window, &mut App) + 'static) -> Self {
+        self.on_loop = Some(Rc::new(f));
         self
     }
 
@@ -382,8 +494,112 @@ impl Player {
     }
 }
 
+#[derive(Clone, Copy, Default, PartialEq)]
+enum View {
+    #[default]
+    Waveform,
+    Spectrogram,
+    Fft,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Zoom {
+    start: f64,
+    span: f64,
+    gain: f32,
+}
+
+impl Default for Zoom {
+    fn default() -> Self {
+        Self {
+            start: 0.0,
+            span: 1.0,
+            gain: 1.0,
+        }
+    }
+}
+
+impl Zoom {
+    fn at(self, fraction: f64) -> f64 {
+        (self.start + fraction * self.span).clamp(0.0, 1.0)
+    }
+
+    fn time(&mut self, factor: f64, anchor: f64) {
+        let before = self.at(anchor);
+        self.span = (self.span / factor).clamp(1.0 / 1024.0, 1.0);
+        self.start = (before - anchor * self.span).clamp(0.0, 1.0 - self.span);
+    }
+
+    fn amplitude(&mut self, factor: f64) {
+        self.gain = (self.gain * factor as f32).clamp(1.0 / 16.0, 256.0);
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+struct Display {
+    view: View,
+    zoom: Zoom,
+}
+
+fn menu_item(
+    label: &'static str,
+    state: &Entity<Display>,
+    edit: impl Fn(&mut Display) + 'static,
+) -> PopupMenuItem {
+    let state = state.clone();
+    PopupMenuItem::new(label).on_click(move |_, _, cx| {
+        state.update(cx, |display, cx| {
+            edit(display);
+            cx.notify();
+        });
+    })
+}
+
+fn player_menu(
+    mut menu: PopupMenu,
+    state: &Entity<Display>,
+    looping: bool,
+    on_loop: Option<&LoopHandler>,
+    cx: &App,
+) -> PopupMenu {
+    if let Some(toggle) = on_loop.cloned() {
+        menu = menu
+            .item(
+                PopupMenuItem::new("Loop clip")
+                    .checked(looping)
+                    .on_click(move |_, window, cx| toggle(!looping, window, cx)),
+            )
+            .separator();
+    }
+    let display = *state.read(cx);
+    for (label, view) in [
+        ("Waveform", View::Waveform),
+        ("Spectrogram", View::Spectrogram),
+        ("Live FFT", View::Fft),
+    ] {
+        menu = menu
+            .item(menu_item(label, state, move |s| s.view = view).checked(display.view == view));
+    }
+    menu = menu.separator();
+    if display.view != View::Fft {
+        menu = menu
+            .item(menu_item("Zoom time in", state, |s| s.zoom.time(2.0, 0.5)))
+            .item(menu_item("Zoom time out", state, |s| s.zoom.time(0.5, 0.5)));
+    }
+    menu.item(menu_item("Increase amplitude", state, |s| {
+        s.zoom.amplitude(2.0)
+    }))
+    .item(menu_item("Decrease amplitude", state, |s| {
+        s.zoom.amplitude(0.5)
+    }))
+    .item(menu_item("Reset zoom", state, |s| s.zoom = Zoom::default()))
+}
+
 /// What the waveform is drawn from.
 struct Wave {
+    display: Entity<Display>,
+    spectrogram: Option<Arc<RenderImage>>,
+    fft: Option<Entity<spectrum::Live>>,
     peaks: Rc<Peaks>,
     duration_s: f64,
     position_s: f64,
@@ -406,28 +622,113 @@ fn paint_wave(
 ) {
     let palette = pal(cx);
     let color = wave.color;
-    let (corner, knob_r) = (pt(WAVE_RADIUS, cx), pt(PLAYHEAD_KNOB, cx));
+    let corner = pt(WAVE_RADIUS, cx);
     // the playhead moves every frame while the clip plays
     if wave.playing {
         window.request_animation_frame();
     }
     let width = bounds.size.width.max(px(1.0));
-    let head_x = bounds.left() + width * progress(wave.position_s, wave.duration_s);
+    let Display { view, zoom } = *wave.display.read(cx);
+    let display = wave.display.clone();
+    let scrubbing = wave.scrubbing.clone();
+    let scroll_box = hitbox.clone();
+    window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
+        if phase != DispatchPhase::Bubble || !scroll_box.is_hovered(window) || scrubbing.get() {
+            return;
+        }
+        let delta = event.delta.pixel_delta(px(16.0));
+        let (x, y) = (delta.x.as_f32(), delta.y.as_f32());
+        let turn = if x.abs() > y.abs() { x } else { y };
+        if turn == 0.0 || !turn.is_finite() {
+            return;
+        }
+        let anchor = ((event.position.x - bounds.left()) / width).clamp(0.0, 1.0);
+        let factor = 2.0f64.powf((turn as f64 / 120.0).clamp(-1.0, 1.0));
+        display.update(cx, |display, cx| {
+            let zoom = &mut display.zoom;
+            if event.modifiers.alt || view == View::Fft {
+                zoom.amplitude(factor);
+            } else if event.modifiers.shift || x.abs() > y.abs() {
+                zoom.start = (zoom.start - zoom.span * f64::from(turn / width.as_f32()))
+                    .clamp(0.0, 1.0 - zoom.span);
+            } else {
+                zoom.time(factor, anchor.into());
+            }
+            cx.notify();
+        });
+        cx.stop_propagation();
+    });
     window.paint_quad(fill(bounds, palette.chip).corner_radii(corner));
+    if let Some(fft) = &wave.fft {
+        let bars = width.as_f32().ceil() as usize;
+        for (i, level) in fft.read(cx).bars(bars, zoom.gain).enumerate() {
+            let height = bounds.size.height * level;
+            if height > px(0.0) {
+                let rect = Bounds::new(
+                    point(bounds.left() + px(i as f32), bounds.bottom() - height),
+                    size(px(1.0), height),
+                );
+                window.paint_quad(fill(rect, color));
+            }
+        }
+        return;
+    }
+    let fraction = if wave.duration_s > 0.0 {
+        wave.position_s / wave.duration_s
+    } else {
+        0.0
+    };
+    let head = (fraction - zoom.start) / zoom.span;
+    let show_head = wave.loaded && (0.0..=1.0).contains(&head);
+    let head_x = bounds.left() + width * head.clamp(0.0, 1.0) as f32;
     if wave.loaded && head_x > bounds.left() {
         let played = Bounds::from_corners(bounds.origin, point(head_x, bounds.bottom()));
         window.paint_quad(fill(played, fade(color, PLAYED_TINT)).corner_radii(corner));
     }
+    if view == View::Waveform {
+        paint_bars(wave, bounds, head_x, zoom, window, cx);
+    } else if let Some(image) = &wave.spectrogram {
+        let _ = window.paint_image(
+            bounds,
+            bounds,
+            Corners::all(corner),
+            image.clone(),
+            0,
+            false,
+        );
+    }
+    paint_cursor(
+        wave,
+        bounds,
+        hitbox,
+        show_head.then_some(head_x),
+        zoom,
+        window,
+        cx,
+    );
+}
+
+fn paint_bars(
+    wave: &Wave,
+    bounds: Bounds<Pixels>,
+    head_x: Pixels,
+    zoom: Zoom,
+    window: &mut Window,
+    cx: &App,
+) {
+    let color = wave.color;
+    let width = bounds.size.width;
     let pitch = BAR_WIDTH + BAR_GAP;
     let count = (f32::from(width) / pitch).floor().max(1.0) as usize;
     let middle = bounds.center().y;
     let tallest = f32::from(bounds.size.height * 0.5 - pt(WAVE_PADDING, cx)).max(1.0);
     let ahead = fade(color, AHEAD_ALPHA);
     for bar in 0..count {
-        let level = wave
-            .peaks
-            .level(bar as f32 / count as f32, (bar + 1) as f32 / count as f32);
-        let half = (level * tallest).max(QUIET_BAR);
+        let level = wave.peaks.detail(
+            zoom.at(bar as f64 / count as f64),
+            zoom.at((bar + 1) as f64 / count as f64),
+        );
+        let half = ((level * zoom.gain).min(1.0) * tallest).max(QUIET_BAR);
         let x = bounds.left() + px(bar as f32 * pitch);
         let place = Bounds::new(
             point(x, middle - px(half)),
@@ -436,6 +737,20 @@ fn paint_wave(
         let played = wave.loaded && x + px(BAR_WIDTH) <= head_x;
         window.paint_quad(fill(place, if played { color } else { ahead }));
     }
+}
+
+fn paint_cursor(
+    wave: &Wave,
+    bounds: Bounds<Pixels>,
+    hitbox: &Hitbox,
+    head: Option<Pixels>,
+    zoom: Zoom,
+    window: &mut Window,
+    cx: &App,
+) {
+    let palette = pal(cx);
+    let knob_r = pt(PLAYHEAD_KNOB, cx);
+    let width = bounds.size.width.max(px(1.0));
     let line = |x: Pixels, color: Rgba| {
         fill(
             Bounds::new(
@@ -447,7 +762,7 @@ fn paint_wave(
     };
     let Some(on_seek) = wave.on_seek.clone() else {
         // a waveform that only shows still marks where it is
-        if wave.loaded {
+        if let Some(head_x) = head {
             window.paint_quad(line(head_x, palette.ink));
         }
         return;
@@ -461,7 +776,7 @@ fn paint_wave(
             .clamp(bounds.left(), bounds.right());
         window.paint_quad(line(x, fade(palette.ink, 0.3)));
     }
-    if wave.loaded {
+    if let Some(head_x) = head {
         window.paint_quad(line(head_x, palette.ink));
         let knob = Bounds::new(
             point(head_x - knob_r, bounds.top() - knob_r),
@@ -474,7 +789,7 @@ fn paint_wave(
     let (left, duration_s) = (bounds.left(), wave.duration_s);
     let seconds_at = move |x: Pixels| {
         let fraction = f64::from(((x - left) / width).clamp(0.0, 1.0));
-        fraction * duration_s
+        zoom.at(fraction) * duration_s
     };
     {
         let (scrubbing, on_seek, hitbox) = (scrubbing.clone(), on_seek.clone(), hitbox.clone());
@@ -532,6 +847,43 @@ impl RenderOnce for Player {
             None => s.control_h * 2.0 + s.space_m,
         };
         let (duration_s, position_s) = (self.duration_s, self.position_s.min(self.duration_s));
+        let display =
+            window.use_keyed_state(child_id(&self.id, "display"), cx, |_, _| Display::default());
+        let Display { view, zoom } = *display.read(cx);
+        let color = self.color.unwrap_or_else(|| accent(cx));
+        let samples = &self.peaks.samples;
+        let nyquist = if duration_s > 0.0 {
+            samples.len() as f64 * 0.5 / duration_s
+        } else {
+            0.0
+        };
+        let fft = (view == View::Fft).then(|| {
+            let fft = window.use_keyed_state(child_id(&self.id, "fft"), cx, |_, _| {
+                spectrum::Live::new(samples)
+            });
+            let position = if duration_s > 0.0 {
+                position_s / duration_s
+            } else {
+                0.0
+            };
+            fft.update(cx, |fft, _| fft.update(samples, position));
+            fft
+        });
+        let spectrogram = if view == View::Spectrogram {
+            let cache = window.use_keyed_state(child_id(&self.id, "stft"), cx, |_, cx| {
+                cx.on_release(spectrum::Spectrogram::clear).detach();
+                spectrum::Spectrogram::default()
+            });
+            cache.update(cx, |cache, cx| cache.load(samples, zoom, color, cx))
+        } else {
+            None
+        };
+        let caption = match view {
+            View::Spectrogram if spectrogram.is_none() => Some("Analyzing…".to_string()),
+            View::Spectrogram => Some(format!("{nyquist:.0} Hz")),
+            View::Fft => fft.as_ref().map(|fft| fft.read(cx).caption(nyquist)),
+            View::Waveform => None,
+        };
         let scrubbing = window
             .use_keyed_state(child_id(&self.id, "scrub"), cx, |_, _| {
                 Rc::new(Cell::new(false))
@@ -539,16 +891,21 @@ impl RenderOnce for Player {
             .read(cx)
             .clone();
         let wave = Wave {
+            display: display.clone(),
+            spectrogram,
+            fft,
             peaks: self.peaks,
             duration_s,
             position_s,
             playing: self.playing,
             loaded: self.loaded,
-            color: self.color.unwrap_or_else(|| accent(cx)),
+            color,
             scrubbing,
             on_seek: self.on_seek,
         };
         let waveform = div()
+            .id(child_id(&self.id, "area"))
+            .relative()
             .debug_selector(|| PLAYER_WAVE.into())
             .w_full()
             .h(wave_height)
@@ -560,7 +917,23 @@ impl RenderOnce for Player {
                     },
                 )
                 .size_full(),
-            );
+            )
+            .children(caption.map(|label| {
+                div()
+                    .absolute()
+                    .top(s.space_xxs)
+                    .when(view == View::Fft, |d| d.right(s.space_xs))
+                    .when(view != View::Fft, |d| d.left(s.space_xs))
+                    .px(s.space_xs)
+                    .rounded(s.space_xs)
+                    .bg(fade(p.ground, 0.8))
+                    .text_size(pt(theme::TEXT_CAPTION, cx))
+                    .text_color(p.ink)
+                    .child(label)
+            }))
+            .context_menu(move |menu, _, cx| {
+                player_menu(menu, &display, self.looping, self.on_loop.as_ref(), cx)
+            });
         let mono = |color: Rgba| {
             div()
                 .font_family(theme::FONT_MONO)
@@ -568,11 +941,26 @@ impl RenderOnce for Player {
                 .text_color(color)
         };
         let marks = self.marks.then(|| {
-            TIME_MARKS
-                .iter()
-                .fold(mono(p.muted).flex().justify_between(), |row, share| {
-                    row.child(clock_text(share * duration_s, duration_s))
-                })
+            let visible_s = zoom.span * duration_s;
+            let precise = view != View::Fft && visible_s < 0.1;
+            TIME_MARKS.iter().step_by(if precise { 2 } else { 1 }).fold(
+                mono(p.muted).flex().justify_between(),
+                |row, share| {
+                    let label = if view == View::Fft {
+                        let hz = share * nyquist;
+                        if hz >= 1000.0 {
+                            format!("{:.2}k", hz / 1000.0)
+                        } else {
+                            format!("{hz:.0} Hz")
+                        }
+                    } else if precise {
+                        crate::plot::time_text_to(zoom.at(*share) * duration_s, visible_s * 0.5)
+                    } else {
+                        clock_text(zoom.at(*share) * duration_s, visible_s)
+                    };
+                    row.child(label)
+                },
+            )
         });
         let play = self.on_toggle.map(|f| {
             widgets::icon_button(
@@ -640,6 +1028,7 @@ impl RenderOnce for Player {
                     .children(play)
                     .children(stop)
                     .child(time)
+                    .children(self.looping.then(|| mono(p.ink).child("Loop")))
                     .children(self.actions),
             )
     }
@@ -750,6 +1139,79 @@ mod tests {
         let empty = PlayClock::new(f64::NAN);
         assert_eq!(empty.duration_s(), 0.0);
         assert!(empty.ended(t0));
+    }
+
+    #[test]
+    fn looping_wraps_and_can_be_changed_mid_playback() {
+        let start = Instant::now();
+        let at = |seconds| start + Duration::from_secs(seconds);
+        let mut clock = PlayClock::new(4.0);
+        clock.set_looping(true, start);
+        assert!(clock.looping());
+        assert!(!clock.is_playing(start));
+        clock.play(start);
+        assert_eq!(clock.position_s(at(4)), 0.0);
+        assert_eq!(clock.position_s(at(13)), 1.0);
+        clock.pause(at(13));
+        assert_eq!(clock.position_s(at(19)), 1.0);
+        clock.play(at(20));
+        clock.set_looping(false, at(26));
+        assert_eq!(clock.position_s(at(26)), 3.0);
+        assert!(clock.ended(at(27)));
+        clock.set_looping(true, at(28));
+        assert!(clock.ended(at(28)));
+        clock.play(at(29));
+        clock.seek(4.0, at(30));
+        assert_eq!(clock.position_s(at(30)), 0.0);
+        clock.stop();
+        assert!(clock.looping() && !clock.is_playing(at(31)));
+        let mut empty = PlayClock::new(0.0);
+        empty.set_looping(true, start);
+        empty.play(start);
+        assert!(empty.ended(at(1)));
+    }
+
+    #[test]
+    fn zoomed_bars_match_samples_across_block_boundaries() {
+        let samples: Vec<_> = (0..65536).map(|i| ((i * 13) % 997) as f32).collect();
+        let peaks = Peaks::of(&samples);
+        for (a, b) in [
+            (0, 65536),
+            (13, 105),
+            (250, 512),
+            (4095, 4100),
+            (28, 65531),
+            (65535, 65536),
+        ] {
+            assert_eq!(
+                peaks.detail(a as f64 / 65536.0, b as f64 / 65536.0),
+                maximum(&samples[a..b]) / 996.0
+            );
+        }
+    }
+
+    #[test]
+    fn zoom_preserves_the_anchor_and_exposes_sub_bucket_peaks() {
+        let mut z = Zoom::default();
+        z.time(2.0, 0.75);
+        assert_eq!(z.at(0.75), 0.75);
+        assert_eq!((z.start, z.span), (0.375, 0.5));
+        z.amplitude(4.0);
+        z.time(0.25, 1.0);
+        assert_eq!(
+            z,
+            Zoom {
+                gain: 4.0,
+                ..Zoom::default()
+            }
+        );
+        let mut data = vec![0.0; PEAK_BUCKETS * 2];
+        data[0] = -0.5;
+        data[1] = f32::NAN;
+        let peaks = Peaks::of(&data);
+        let sample = 1.0 / data.len() as f64;
+        assert_eq!(peaks.detail(0.0, sample), 1.0);
+        assert_eq!(peaks.detail(sample, 2.0 * sample), 0.0);
     }
 
     #[test]

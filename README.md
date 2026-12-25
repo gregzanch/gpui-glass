@@ -576,12 +576,16 @@ let peaks = Rc::new(Peaks::of(&samples));
 Player::new("clip", &peaks, duration_s)
     .position(audio.position_s())
     .playing(audio.is_playing())
+    .looping(audio.looping())
+    .on_loop(cx.bind(|view, repeat| view.audio.set_looping(repeat)))
     .on_toggle(cx.press(|view| view.audio.toggle()))
     .on_seek(cx.bind(|view, seconds| view.audio.seek(seconds)))
     .on_stop(cx.press(|view| view.audio.stop()))
     // your own buttons sit at the right end of the row
     .action(widgets::icon_button("save", Glyph::Camera, 28.0, ButtonLook::Chip, save, cx));
 ```
+
+Right-click to switch between waveform, spectrogram and live FFT, zoom or toggle whole-clip looping (with `.on_loop`). `Peaks::of` keeps the samples; `Peaks::from_shared` shares an `Arc<[f32]>`. See the [player guide](docs/src/player.md) for gestures and analysis settings.
 
 In a list of clips of which one plays at a time, give the others `.loaded(false)`: they show no playhead. `PlayClock` is a playhead that runs on the wall clock, for a backend that plays but does not say where it is.
 

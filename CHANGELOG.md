@@ -6,6 +6,10 @@ A change that an app can notice gets a line under Unreleased in the pull request
 
 ## [Unreleased]
 
+### Added
+
+- Right-click `Player` for waveform, spectrogram and live FFT views, time and amplitude zoom and optional whole-clip looping. `PlayClock` can repeat a clip. `Peaks::of` now keeps the samples; `Peaks::from_shared` accepts an `Arc<[f32]>` without copying.
+
 ## [1.1.0] - 2026-12-24
 
 ### Added
