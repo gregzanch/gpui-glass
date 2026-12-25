@@ -6,6 +6,8 @@ A change that an app can notice gets a line under Unreleased in the pull request
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-24
+
 ### Added
 
 - Right-click `Player` for waveform, spectrogram and live FFT views, time and amplitude zoom and optional whole-clip looping. `PlayClock` can repeat a clip. `Peaks::of` now keeps the samples; `Peaks::from_shared` accepts an `Arc<[f32]>` without copying.
@@ -124,7 +126,8 @@ The crate as it left beluga's app and became a repository of its own. It was not
 - `color_picker`, `help`, `icons` (39 glyphs), `hide`, `rest` and `pointer`.
 - Examples: `gallery`, `minimal`, `widgets`, `icons`, `settings`, `toolbar`, `frost`, `workspace` and `layout`.
 
-[Unreleased]: https://github.com/gregzanch/gpui-glass/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/gregzanch/gpui-glass/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/gregzanch/gpui-glass/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/gregzanch/gpui-glass/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/gregzanch/gpui-glass/compare/v0.2.0...v1.0.0
 [0.2.0]: https://github.com/gregzanch/gpui-glass/compare/274951460fb8b232ab06df63f7a34048fb533ff8...v0.2.0

@@ -2820,7 +2820,7 @@ dependencies = [
 
 [[package]]
 name = "gpui-glass"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "gpui-kit",
  "image",
