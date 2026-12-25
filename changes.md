@@ -2,6 +2,12 @@
 
 The notes behind each piece of work, newest first. What each release changed for an app is in `CHANGELOG.md`.
 
+- [x] Loop a clip, zoom in time and amplitude, or inspect its spectrogram and live FFT from the player's context menu.
+  - `PlayClock` wraps at the clip end. Apps with audio backends handle `on_loop` and report `looping`. `Peaks` retains one channel, optionally shared, for zoom and analysis.
+  - Both frequency views use 4096-sample Hann windows, rounding frame centers for 90% average overlap. The spectrogram runs in the background. The live view reads the nearest frame and reuses the FFT plan and buffers.
+  - Verified on macOS: 620 tests passed, 3 ignored, Clippy with and without default features, formatting, driver build, rustdoc, mdBook and release checks. Inspected the feedback example at two window sizes and verified the Lunacy export with zero differences. The demo uses a silent clock; no external audio backend was tested.
+  - Commit 0ade6c3, unreleased after 1.1.0.
+
 - [x] The design library caught up with the code.
   - What was missing in `assets/gpui-glass.free`: the menu bar (pull request 17), the command runner (18), and styled text, code and math (19). Found on the way: the settings panel still had a switch the crate no longer has and lacked the density row, the split panel and the `copy` and `chevron-up` icons were not drawn, and the metrics list on Foundations stopped at the first 15.
   - What: sections for the menu bar and the command runner on Panels and Toolbar, a "Text, code and math" board on Widgets, a mockup of each example, 23 variables (the syntax colors, the accent at 42 %, the highlight, the sizes of the bar and the runner) and 9 text styles. The settings panel is redrawn from `settings.rs`, in the workspace mockups too.
