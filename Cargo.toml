@@ -64,6 +64,8 @@ ratex-parser = { version = "0.1.16", default-features = false, optional = true }
 ratex-types = { version = "0.1.16", optional = true }
 # reads the outlines of those fonts; gpui's own SVG drawing brings it too
 ttf-parser = { version = "0.25", optional = true }
+# Real-input transforms for the player's spectrum and spectrogram.
+realfft = "3.5"
 
 # the new components driven in gpui's headless windows
 [[test]]

@@ -6,7 +6,8 @@
 //! cargo run -p gpui-glass --example feedback
 //! ```
 //!
-//! Press play and drag in the waveform. Press Run to see work under way.
+//! Press play and drag in the waveform. Right-click for looping, views
+//! and zoom. Press Run to see work under way.
 //! Minimize a panel, switch between the Clip and Loaders tabs, fold the
 //! "While loading" group. Drag the level, then step back through History.
 //!
@@ -254,6 +255,10 @@ impl Demo {
             let player = Player::new(("clip", index), peaks, clock.duration_s())
                 .position(clock.position_s(now))
                 .playing(clock.is_playing(now))
+                .looping(clock.looping())
+                .on_loop(cx.bind(move |demo, repeat| {
+                    demo.clips[index].1.set_looping(repeat, Instant::now())
+                }))
                 .loaded(loaded)
                 .on_toggle(cx.press(move |demo| demo.toggle_clip(index)))
                 .on_seek(cx.bind(move |demo, seconds| demo.seek_clip(index, seconds)))
