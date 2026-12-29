@@ -2,6 +2,10 @@
 
 The notes behind each piece of work, newest first. What each release changed for an app is in `CHANGELOG.md`.
 
+- [x] Add ten workbench controls and follow system motion preferences for 1.7.0.
+  - Commit 413aa53: measurements, navigator and range slider, node, curve and timeline editors, grid editing, searchable multi-select, live console and animated notifications. Direct manipulation tracks the pointer. Reduced motion finishes transitions immediately.
+  - macOS: 671 tests passed, 3 ignored. Checked formatting, Clippy with and without default features, rustdoc, mdBook and the workbench driver at two sizes, including notification entry and exit. Verified the design library with zero differences. Other platform preference changes have not been exercised locally.
+
 - [x] Add a top-right zoom and pan lock to interactive plots, waveform lanes and the player.
   - Hover reveals the button. Locking keeps it visible and blocks zoom, pan and fit while keeping readouts, annotations and seeking available. `PlotState` saves the lock. Linked axes still follow other plots. Polar plots have no zoom or pan.
   - Verified on macOS: 659 tests passed, 3 ignored. Formatting, Clippy with and without default features, all-target checks with and without the driver, rustdoc, mdBook, guide and release checks passed.
