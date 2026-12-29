@@ -24,6 +24,7 @@
 - [Units](units.md)
 - [Expressions and variables](expressions.md)
 - [Switches, choices, text and buttons](controls.md)
+- [Split button](split-button.md)
 - [Styled text, code and math](styled-text.md)
 - [Keyboard and disabled controls](keyboard.md)
 

@@ -22,7 +22,7 @@ div()
 
 ## Disabled
 
-A disabled control is dimmed, ignores the mouse and the keyboard, and leaves the tab order. `SliderRow`, `NumberField`, `Segmented` and `ToolButton` have a `.disabled(on)` of their own. The buttons and your own elements get it from `Pressable`:
+A disabled control is dimmed, ignores the mouse and the keyboard, and leaves the tab order. `SliderRow`, `NumberField`, `Segmented`, `SplitButton` and `ToolButton` have a `.disabled(on)` of their own. The other buttons and your own elements get it from `Pressable`:
 
 ```rust,no_run
 # use gpui_glass::prelude::*;

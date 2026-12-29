@@ -45,6 +45,7 @@
 //! | a segment of `Segmented` | `radiobutton` | its words | `selected` |
 //! | `choice_row`, `choice_block` | `combobox` | the row's label | the choice |
 //! | `chip_button`, `primary_button` | `button` | its words | |
+//! | `SplitButton` | two `button`s | its words and `More options for {label}` or `menu_label` | `expanded` on the menu button, `disabled` on both |
 //! | `icon_button`, `tool_button` | `button` | its id | `selected` |
 //! | `ToolButton` | `button` | its label, or its id | `selected`, `checked` while toggled |
 //! | `Toolbar` | `toolbar` | its id | |

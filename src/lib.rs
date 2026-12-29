@@ -229,6 +229,7 @@ mod guide {
         units: "units.md",
         expressions: "expressions.md",
         controls: "controls.md",
+        split_button: "split-button.md",
         #[cfg(feature = "math")]
         styled_text: "styled-text.md",
         keyboard: "keyboard.md",

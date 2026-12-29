@@ -11,6 +11,10 @@ Cmd is the key on macOS. Elsewhere it is Ctrl.
 | Cmd `+`, Cmd `-`, Cmd `0` | Larger, smaller, 100%. After [`settings::init`](../settings.md) |
 | Hold `\`, hold Shift+`\` | Only the scene; the scene and the readouts. In apps that use [hold to hide](../glass.md#hold-to-hide) |
 
+## Split button
+
+Tab stops first on the [primary action](../split-button.md), then on the arrow. Enter or Space presses the focused half. In the menu, Up and Down move between actions, Enter runs one and Escape closes the menu.
+
 ## Menu bar
 
 Where the app [draws its own menus](../menu-bar.md), which is everywhere but on macOS.

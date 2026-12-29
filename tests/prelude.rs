@@ -86,6 +86,10 @@ mod beside_gpui {
             .into_any_element(),
             NumberField::new("number", "x", 1.0, |v| format!("{v:.1}")).into_any_element(),
             Segmented::new("segmented", 0, &[(0, "Off"), (1, "On")]).into_any_element(),
+            SplitButton::new("save", "Save", |_, _| {})
+                .item("Save all", |_, _| {})
+                .menu_icon(Glyph::Plus)
+                .into_any_element(),
             widgets::icon_button("button", Glyph::Plus, 28.0, ButtonLook::Chip, |_, _| {}, cx)
                 .into_any_element(),
             widgets::caption("caption", cx).into_any_element(),

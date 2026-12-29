@@ -109,6 +109,7 @@ The fourth argument of `text_area_row` is how many lines it shows.
 | Function | For |
 | --- | --- |
 | `widgets::primary_button(id, label, on_click, cx)` | The one thing a panel is there to do: Run, Save. Filled with the accent |
+| [`SplitButton::new(id, label, on_click)`](split-button.md) | A primary action with an arrow for related commands |
 | `widgets::chip_button(id, label, on_click, cx)` | Any other command in words |
 | `widgets::icon_button(id, icon, diameter, look, on_click, cx)` | A round icon button. `ButtonLook::Selected` fills it |
 | `widgets::tool_button(id, icon, on, on_click, cx)` | A square icon button that is quiet until hovered |

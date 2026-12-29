@@ -8,6 +8,7 @@
 //! - [`Segmented`]: a segmented control over a few values
 //! - [`NumberField`]: a value with units, typed like the slider readout
 //! - [`icon_button`]: a round icon button, chip or selected look
+//! - [`SplitButton`]: a primary action with a menu of alternatives
 //! - [`help_label`], [`help_caption`], [`help_choice_row`], `SliderRow::help`,
 //!   `Segmented::help`: the same rows with a help tooltip on the name
 //!
@@ -31,6 +32,7 @@ mod number_field;
 mod offers;
 mod scrub;
 mod slider;
+mod split_button;
 #[cfg(test)]
 mod tests;
 mod text;
@@ -47,6 +49,7 @@ pub use number_field::*;
 pub(crate) use offers::*;
 pub use scrub::*;
 pub use slider::*;
+pub use split_button::SplitButton;
 pub use text::*;
 pub use toggles::*;
 pub use value::*;

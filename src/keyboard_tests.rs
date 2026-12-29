@@ -9,10 +9,12 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui_kit::component::IconName;
+use gpui_kit::test::TestQueryExt;
 use gpui_kit::*;
 // the gpui glob brings its own `test` macro; the gpui tests name theirs in full
 use core::prelude::v1::test;
 
+use super::bind::Bind;
 use super::focus::Pressable;
 use super::motion;
 use super::theme;
@@ -20,7 +22,7 @@ use super::toolbar::ToolButton;
 use super::units::Unit;
 use super::widgets::{
     chip_button, icon, icon_button, segment_for_key, ButtonLook, NumberField, Scrub, ScrubPace,
-    Segmented, SliderRow, SliderSpec,
+    Segmented, SliderRow, SliderSpec, SplitButton,
 };
 
 /// Side of the rows in the benches.
@@ -163,6 +165,133 @@ fn presses(view: &Entity<Buttons>, cx: &mut VisualTestContext) -> Vec<&'static s
 
 fn center(cx: &mut VisualTestContext, selector: &'static str) -> Point<Pixels> {
     cx.debug_bounds(selector).expect("drawn").center()
+}
+
+#[derive(Default)]
+struct MergeActions {
+    actions: Vec<&'static str>,
+    bottom: bool,
+}
+
+impl Render for MergeActions {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let row = div().size_full().flex();
+        let row = if self.bottom {
+            row.items_end()
+        } else {
+            row.items_start()
+        };
+        row.child(
+            SplitButton::new("off", "Off", cx.press(|v| v.actions.push("off")))
+                .item("Other", cx.press(|v| v.actions.push("other")))
+                .menu_icon(IconName::Plus)
+                .menu_label("Disabled menu")
+                .disabled(true),
+        )
+        .child(
+            SplitButton::new("merge", "Merge", cx.press(|v| v.actions.push("merge")))
+                .item("Rebase", cx.press(|v| v.actions.push("rebase")))
+                .item("Squash", cx.press(|v| v.actions.push("squash"))),
+        )
+        .child(SplitButton::new(
+            "save",
+            "Save",
+            cx.press(|v| v.actions.push("save")),
+        ))
+    }
+}
+
+fn split_buttons(cx: &mut TestAppContext) -> (Entity<MergeActions>, &mut VisualTestContext) {
+    start(cx);
+    let (view, cx) = cx.add_window_view(|_, _| MergeActions::default());
+    cx.run_until_parked();
+    (view, cx)
+}
+
+fn button(cx: &mut VisualTestContext, name: &str) -> gpui_kit::test::ElementSnapshot {
+    cx.update(|window, _| window.find_by_label(name))
+}
+
+#[gpui_kit::test]
+fn split_button_keeps_primary_and_menu_presses_separate(cx: &mut TestAppContext) {
+    let (view, cx) = split_buttons(cx);
+    let press = |cx: &mut VisualTestContext, name| {
+        let at = button(cx, name).bounds().center();
+        click(cx, at);
+        cx.run_until_parked();
+    };
+    let menu = "More options for Merge";
+    // Both probes sit inside the two-point focus borders.
+    let edge = button(cx, "Merge").bounds().right() + px(super::focus::RING_W);
+    assert_eq!(
+        edge,
+        button(cx, menu).bounds().left() - px(super::focus::RING_W)
+    );
+    press(cx, "Merge");
+    assert_eq!(button(cx, menu).expanded(), Some(false));
+    press(cx, menu);
+    assert_eq!(button(cx, menu).expanded(), Some(true));
+    assert_eq!(view.read_with(cx, |v, _| v.actions.clone()), ["merge"]);
+    press(cx, "Squash");
+    assert_eq!(button(cx, menu).expanded(), Some(false));
+    press(cx, "Merge");
+    press(cx, menu);
+    click(cx, at(30.0, 250.0));
+    assert_eq!(button(cx, menu).expanded(), Some(false));
+    assert_eq!(
+        view.read_with(cx, |v, _| v.actions.clone()),
+        ["merge", "squash", "merge"]
+    );
+}
+
+#[gpui_kit::test]
+fn split_button_keeps_the_trigger_clear_at_the_bottom_of_a_window(cx: &mut TestAppContext) {
+    let (view, cx) = split_buttons(cx);
+    view.update(cx, |v, cx| {
+        v.bottom = true;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let trigger = button(cx, "More options for Merge").bounds();
+    click(cx, trigger.center());
+    cx.run_until_parked();
+    assert!(button(cx, "Squash").bounds().bottom() < trigger.top());
+    click(cx, trigger.center());
+    cx.run_until_parked();
+    assert_eq!(button(cx, "More options for Merge").expanded(), Some(false));
+    assert!(view.read_with(cx, |v, _| v.actions.is_empty()));
+}
+
+#[gpui_kit::test]
+fn split_button_tab_order_and_menu_keys(cx: &mut TestAppContext) {
+    let (view, cx) = split_buttons(cx);
+    for name in ["Off", "Disabled menu"] {
+        let half = button(cx, name);
+        assert_eq!(half.disabled(), Some(true));
+        click(cx, half.bounds().center());
+    }
+    assert_eq!(button(cx, "Disabled menu").expanded(), Some(false));
+    tab(cx);
+    key(cx, "space");
+    tab(cx);
+    key(cx, "enter");
+    let menu = "More options for Merge";
+    assert_eq!(button(cx, menu).expanded(), Some(true));
+    key(cx, "escape");
+    assert_eq!(button(cx, menu).expanded(), Some(false));
+    key(cx, "space");
+    key(cx, "down");
+    key(cx, "enter");
+    assert_eq!(button(cx, menu).expanded(), Some(false));
+    tab(cx);
+    key(cx, "enter");
+    // Save has no alternatives, so the next stop wraps back to Merge.
+    tab(cx);
+    key(cx, "enter");
+    assert_eq!(
+        view.read_with(cx, |v, _| v.actions.clone()),
+        ["merge", "rebase", "save", "merge"]
+    );
 }
 
 #[gpui_kit::test]

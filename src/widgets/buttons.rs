@@ -51,8 +51,17 @@ pub fn primary_button(
     on_click: impl Fn(&mut Window, &mut App) + 'static,
     cx: &App,
 ) -> Stateful<Div> {
+    primary_action(id.into(), label.into(), on_click, false, cx)
+}
+
+pub(super) fn primary_action(
+    id: ElementId,
+    label: RichText,
+    on_click: impl Fn(&mut Window, &mut App) + 'static,
+    disabled: bool,
+    cx: &App,
+) -> Stateful<Div> {
     let s = theme::sizes(cx);
-    let label: RichText = label.into();
     let words = label.plain_text();
     div()
         .id(id)
@@ -65,16 +74,17 @@ pub fn primary_button(
         .gap(s.space_m)
         .rounded(s.r_group)
         .bg(theme::accent(cx))
-        .hover(|s| s.opacity(0.9))
+        .when(!disabled, |d| d.hover(|s| s.opacity(0.9)))
         .cursor_pointer()
         .text_size(pt(theme::TEXT_BODY, cx))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(theme::on_accent(cx))
         .child(label)
-        .mark(Mark::button(words))
+        .mark(Mark::button(words).disabled(disabled))
         .on_click(move |_, window, cx| on_click(window, cx))
         // the accent ring would not show against the accent fill
         .key_stop_ring(pal(cx).ink)
+        .disabled(disabled)
 }
 
 /// Look of a round icon button.

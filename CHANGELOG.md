@@ -6,6 +6,10 @@ A change that an app can notice gets a line under Unreleased in the pull request
 
 ## [Unreleased]
 
+### Added
+
+- `SplitButton` pairs a primary action with a menu of alternatives. Both halves support the keyboard. The widgets example and Lunacy library include a Merge button.
+
 ## [1.4.0] - 2026-12-28
 
 ### Added

@@ -15,7 +15,7 @@ It started as the `ui` module of beluga's app (`crates/fdtd-ui`), which now uses
 | `layout` | `PanelLayout<P>`: where the panels sit and the gestures that change it: move, merge into tabs, split, tear a tab out, resize, pin in place, pin a pane to something. Saved to and read from one line of text. You describe your panes with the `Pane` trait. |
 | `panels` | `Panels`: draws a `PanelLayout`'s panels and connects every gesture on them to it, in one call. You say what each pane holds; a pane can add a caption, header buttons and a close button (`PaneContent`). The steps it takes (`arrange`, `Drawn`, `drags`) are there for an app that needs to do them itself. |
 | `frost` | The frosted backdrop. gpui cannot blur what is under an element, so the view behind the panels offers its picture each frame (`frost::offer`) and the panels paint a blurred copy, made on a worker thread. |
-| `widgets` | The rows panels are built from: `SliderRow` (drag, click to type a value or an `=expression`, linear or log), `NumberField` (scrubs), `switch_row`, `Segmented`, `text_row`, `text_area_row`, `dropdown`, `choice_row`, `icon_button`, `chip_button`, `primary_button` (the accent-filled one), captions and notes. |
+| `widgets` | The rows panels are built from: `SliderRow` (drag, click to type a value or an `=expression`, linear or log), `NumberField` (scrubs), `switch_row`, `Segmented`, `text_row`, `text_area_row`, `dropdown`, `choice_row`, `icon_button`, `chip_button`, `primary_button` (the accent-filled one), `SplitButton` (a primary action with a menu), captions and notes. |
 | `bind` | `Bind`: the handler a row wants, from the one line that stores its value: `cx.bind(\|view, on\| view.enabled = on)`, `cx.bind_value(..)` for sliders and number chips, `cx.press(..)` for buttons. |
 | `app` | `GlassApp`: start the app and open its window in one call. `root(cx)`: the root element of that window. |
 | `app_layout` | `Layout`: the window tiled the way the app says, as rows and columns of glass `Section`s, nested as needed, each a fixed size or a share of what is left, with dividers the user drags. `LayoutSizes` keeps the dragged sizes as one line of text to save. |
@@ -677,7 +677,7 @@ Without `code` a `CodeBlock` shows its text in one color, and without `math` a `
 | `minimal` | The least an app needs: one glass panel, placed by hand, with two rows. |
 | `layout` | `GlassApp` and `Layout`: a left panel, a middle split into top and bottom, and a right panel, with dividers that drag and sizes that are kept in a `LayoutSizes` and read back (`GLASS_LAYOUT_SIZES`). |
 | `gallery` | A whole small app: three movable panels over a picture, with sliders, a number field, a switch, segmented controls, a color swatch, help tooltips and a theme switch. |
-| `widgets` | Every row: sliders (log, stepped, strict, limits, `=expressions`), number chips, switches, segmented controls, dropdowns, buttons, text boxes, captions and help. Tab through it; the Enabled switch turns the small segments and the round buttons off. |
+| `widgets` | Every row: sliders (log, stepped, strict, limits, `=expressions`), number chips, switches, segmented controls, dropdowns, buttons, text boxes, captions and help. Tab through it; the Enabled switch turns the small segments, round buttons and split button off. |
 | `text` | Styled text in sentences and labels, with a box to try the markup in; code blocks in six languages (`GLASS_TEXT_LANGUAGE`); and math, with a formula that does not parse. |
 | `variables` | `VariablesPanel` beside sliders and chips that hold expressions over it. Drag `f` and watch them follow; the list can be kept in a file (`GLASS_VARIABLES`). |
 | `icons` | Every `Glyph`, and an icon set of the app's own declared with `stroke_icons!`. |
@@ -759,10 +759,11 @@ Every control can be reached and used without the mouse. Tab is bound by gpui-ki
 | `VariablesPanel` | A Tab stop for every cell. In the value of a plain number, Up and Down nudge as in a `NumberField`. |
 | `Segmented` | One Tab stop. Left and Right (or Up and Down) move the choice, Home and End jump to its ends. |
 | `chip_button`, `icon_button`, `tool_button`, `ToolButton` | A Tab stop each. Enter or Space press it. |
+| `SplitButton` | Tab to the primary action or the menu. Enter or Space presses that half. Up and Down move through the menu, Enter chooses and Escape closes it. |
 
 A ring in the accent color marks the control the keyboard is on. It shows only while the keyboard put the focus there, and a press with the mouse never moves the focus to a button or a segmented control, so a root view that takes bare keys while it has the focus (the toolbar's shortcuts) keeps them after a click. While Tab has the focus on a control, such a root does not have it; a click on the scene gives it back.
 
-`.disabled(true)` dims a control, makes it ignore the mouse and the keyboard and takes it out of the tab order: on `SliderRow`, `NumberField`, `Segmented` and `ToolButton`, and through `focus::Pressable` on the buttons and on any pressable element of your own.
+`.disabled(true)` dims a control, makes it ignore the mouse and the keyboard and takes it out of the tab order: on `SliderRow`, `NumberField`, `Segmented`, `SplitButton` and `ToolButton`, and through `focus::Pressable` on the buttons and on any pressable element of your own.
 
 ```rust
 use gpui_glass::focus::Pressable;

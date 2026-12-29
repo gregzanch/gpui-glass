@@ -53,7 +53,7 @@
 //!   `gpui_kit::component`.
 //! - **The builders by name**: [`GlassApp`], [`Layout`], [`Section`],
 //!   [`GlassPanel`], [`PanelLayout`], [`MenuBar`], [`Toolbar`],
-//!   [`ToolButton`], [`SliderRow`], [`NumberField`], [`Segmented`],
+//!   [`ToolButton`], [`SplitButton`], [`SliderRow`], [`NumberField`], [`Segmented`],
 //!   [`color_swatch`], [`Plot`], [`Table`], [`Tree`], [`Panels`],
 //!   [`Viewport`], [`Camera`], [`RunLoop`], [`CommandRunner`],
 //!   [`VariablesPanel`], [`RichText`], [`CodeBlock`], `Math` (with the
@@ -136,7 +136,9 @@ pub use crate::tree::{Tree, TreeItem};
 
 // the rows
 pub use crate::color_picker::color_swatch;
-pub use crate::widgets::{ButtonLook, NumberField, Segmented, SliderEdit, SliderRow, SliderSpec};
+pub use crate::widgets::{
+    ButtonLook, NumberField, Segmented, SliderEdit, SliderRow, SliderSpec, SplitButton,
+};
 
 // styled text, code and math
 pub use crate::code::CodeBlock;

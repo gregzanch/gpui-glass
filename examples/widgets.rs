@@ -11,7 +11,7 @@
 //! - Choices: switches, segmented controls, dropdowns, buttons, a color.
 //!   Tab stops at the segments (the arrow keys move the choice) and at
 //!   each button (Enter or Space press it); the Enabled switch turns the
-//!   small segments and the round buttons off.
+//!   small segments, the round buttons and the split button off.
 //! - Text: one-line and multi-line boxes, captions, notes and help.
 //!
 //! The widgets keep no state: each shows the value it is given and reports
@@ -29,6 +29,7 @@ use gpui_glass::theme;
 use gpui_glass::units::Unit;
 use gpui_glass::widgets::{
     self, ButtonLook, NumberField, Pressable, Segmented, SliderEdit, SliderRow, SliderSpec,
+    SplitButton,
 };
 use gpui_kit::*;
 
@@ -80,6 +81,7 @@ struct Widgets {
     tint: [u8; 3],
     snap: bool,
     presses: u32,
+    merge_action: &'static str,
     // text
     name: String,
     notes: String,
@@ -112,6 +114,7 @@ impl Widgets {
             tint: [0x4F, 0xD1, 0xE0],
             snap: false,
             presses: 0,
+            merge_action: "Choose a merge action",
             name: "Layer 1".into(),
             notes: "Two lines\nof notes.".into(),
             shot: common::Shot::default(),
@@ -373,6 +376,29 @@ impl Widgets {
                 format!("{} button presses so far.", self.presses),
                 cx,
             ))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(theme::sizes(cx).space_m)
+                    .child(
+                        SplitButton::new("merge", "Merge", cx.press(|w| w.merge_action = "Merge"))
+                            .item(
+                                "Merge and delete branch",
+                                cx.press(|w| w.merge_action = "Merge and delete branch"),
+                            )
+                            .item(
+                                "Rebase and merge",
+                                cx.press(|w| w.merge_action = "Rebase and merge"),
+                            )
+                            .item(
+                                "Squash and merge",
+                                cx.press(|w| w.merge_action = "Squash and merge"),
+                            )
+                            .disabled(!self.enabled),
+                    )
+                    .child(widgets::caption(self.merge_action, cx)),
+            )
     }
 
     fn text(&self, cx: &mut Context<Self>) -> Div {
