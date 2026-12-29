@@ -6,20 +6,17 @@ A change that an app can notice gets a line under Unreleased in the pull request
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-29
+
 ### Added
 
 - `PolarPlot` draws full circles and semicircles with interactive bearing selection. `Plot` supports heatmaps with color scales, shaded intervals and uncertainty bands. `Series` supports shaped markers, stems, bars and histograms.
 - `MetricTile` pairs a label and formatted value with an optional note. The `scientific` example links tiles to a polar plot and heatmap.
+- `SplitButton` pairs a primary action with a menu of alternatives. Both halves support the keyboard. The widgets example and Lunacy library include a Merge button.
 
 ### Changed
 
 - Primary and split buttons now use white text and icons on deep purple (`#7054D8`) with the default lavender accent. `Tokens::primary_button_colors()` returns the fill and foreground for matching custom content.
-
-## [1.5.0] - 2026-12-29
-
-### Added
-
-- `SplitButton` pairs a primary action with a menu of alternatives. Both halves support the keyboard. The widgets example and Lunacy library include a Merge button.
 
 ## [1.4.0] - 2026-12-28
 
@@ -154,8 +151,8 @@ The crate as it left beluga's app and became a repository of its own. It was not
 - `color_picker`, `help`, `icons` (39 glyphs), `hide`, `rest` and `pointer`.
 - Examples: `gallery`, `minimal`, `widgets`, `icons`, `settings`, `toolbar`, `frost`, `workspace` and `layout`.
 
-[Unreleased]: https://github.com/gregzanch/gpui-glass/compare/v1.5.0...HEAD
-[1.5.0]: https://github.com/gregzanch/gpui-glass/compare/v1.4.0...v1.5.0
+[Unreleased]: https://github.com/gregzanch/gpui-glass/compare/v1.6.0...HEAD
+[1.6.0]: https://github.com/gregzanch/gpui-glass/compare/v1.4.0...v1.6.0
 [1.4.0]: https://github.com/gregzanch/gpui-glass/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/gregzanch/gpui-glass/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/gregzanch/gpui-glass/compare/v1.1.0...v1.2.0
