@@ -6,6 +6,8 @@ A change that an app can notice gets a line under Unreleased in the pull request
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-28
+
 ### Added
 
 - Right-click a `Waveform` to switch its lanes between the waveform and a spectrogram, with a linear or logarithmic frequency axis and a readout of frequency and level. The time zoom and the playhead stay.
@@ -131,7 +133,8 @@ The crate as it left beluga's app and became a repository of its own. It was not
 - `color_picker`, `help`, `icons` (39 glyphs), `hide`, `rest` and `pointer`.
 - Examples: `gallery`, `minimal`, `widgets`, `icons`, `settings`, `toolbar`, `frost`, `workspace` and `layout`.
 
-[Unreleased]: https://github.com/gregzanch/gpui-glass/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/gregzanch/gpui-glass/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/gregzanch/gpui-glass/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/gregzanch/gpui-glass/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/gregzanch/gpui-glass/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/gregzanch/gpui-glass/compare/v0.2.0...v1.0.0

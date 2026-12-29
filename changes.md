@@ -9,7 +9,7 @@ The notes behind each piece of work, newest first. What each release changed for
   - Measured on this Mac in release, 1600 by 200 pixels at 48 kHz: 25 ms for 30 s, 1.4 s for a whole hour, 15 ms for 10 s of that hour.
   - Not done: saving the chosen view, or choosing it from code.
   - Verified on macOS: 629 tests passed, 3 ignored, and the rest of CI's checks; `examples/plots.rs` driven through the menu, log axis, zoom, pan, two window sizes and back; the design library exported with zero differences.
-  - Commit 1aa5f01, on `waveform-spectrogram`, after 1.2.0.
+  - Commit 1aa5f01, for 1.3.0.
 
 - [x] Loop a clip, zoom in time and amplitude, or inspect its spectrogram and live FFT from the player's context menu.
   - `PlayClock` wraps at the clip end. Apps with audio backends handle `on_loop` and report `looping`. `Peaks` retains one channel, optionally shared, for zoom and analysis.
