@@ -2,6 +2,14 @@
 
 The notes behind each piece of work, newest first. What each release changed for an app is in `CHANGELOG.md`.
 
+- [x] Color a plot's `Waveform` by frequency, from the same right-click menu.
+  - Three bands (red, green, blue) that meet at 300 Hz and 3 kHz, or where `Waveform::bands` says. A column takes the mix of the bands' colors by RMS level, scaled to full brightness. A key over the first lane names the bands.
+  - Decisions: Linkwitz-Riley crossovers run forward and backward, so a color has no delay; mixed by level, not energy, or the bass would hide the rest; no color covers less than a period of the lower split, so it holds through zero crossings. The view shares its zoom, styles and annotations with the plain waveform.
+  - The bands are worked out once per signal, in the background, by up to four workers, and kept as running sums: any column is two lookups. Measured on this Mac in release at 48 kHz: 39 ms for 30 s on one worker, 0.7 s for an hour on four, 16 MB kept for the hour.
+  - Not done: letting the user move the splits or change the colors; saving the chosen view.
+  - Verified on macOS: 636 tests passed, 3 ignored, and the rest of CI's checks; `examples/plots.rs` driven through the menu, from the whole recording to a single line, at two window sizes; the design library exported with zero differences.
+  - Commit 8e47530, after 1.3.0.
+
 - [x] Right-click a plot's `Waveform` to see its lanes as a spectrogram.
   - The choice is for all lanes and lives with the widget; no new public API. Each view has its own `PlotState`, since level and frequency do not share an axis; the time zoom is the shared `AxisLink`. The frequency axis goes logarithmic from the plot's own axis menu.
   - The picture is computed in the background for the pixels on show, 4096-sample Hann windows at most 1024 samples apart, the loudest of each column and row kept. One job runs per lane; the last picture is stretched to its place until the next is ready.
