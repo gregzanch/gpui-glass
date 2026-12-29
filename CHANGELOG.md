@@ -6,6 +6,8 @@ A change that an app can notice gets a line under Unreleased in the pull request
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-29
+
 ### Added
 
 - `SplitButton` pairs a primary action with a menu of alternatives. Both halves support the keyboard. The widgets example and Lunacy library include a Merge button.
@@ -143,7 +145,8 @@ The crate as it left beluga's app and became a repository of its own. It was not
 - `color_picker`, `help`, `icons` (39 glyphs), `hide`, `rest` and `pointer`.
 - Examples: `gallery`, `minimal`, `widgets`, `icons`, `settings`, `toolbar`, `frost`, `workspace` and `layout`.
 
-[Unreleased]: https://github.com/gregzanch/gpui-glass/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/gregzanch/gpui-glass/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/gregzanch/gpui-glass/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/gregzanch/gpui-glass/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/gregzanch/gpui-glass/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/gregzanch/gpui-glass/compare/v1.1.0...v1.2.0

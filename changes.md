@@ -2,6 +2,12 @@
 
 The notes behind each piece of work, newest first. What each release changed for an app is in `CHANGELOG.md`.
 
+- [x] Add `SplitButton` for a primary command with a menu of alternatives.
+  - Choosing an item runs it once. The primary command stays the same. Each half is a Tab stop; disabling the control turns off both. With no items it renders a primary button.
+  - In a short window the menu opens above the button to keep the trigger clear. The widgets example shows the last command chosen. The Lunacy component has an editable label and seven states.
+  - Verified on macOS: 641 tests passed, 3 ignored, including pointer, keyboard and popup placement coverage. Checked both feature sets with Clippy, all targets with and without the driver, formatting, rustdoc, mdBook and release scripts. Inspected the running example at two sizes and reloaded the Lunacy library with zero differences.
+  - Commit b9fbfb9, prepared for 1.5.0.
+
 - [x] Color a plot's `Waveform` by frequency, from the same right-click menu.
   - Three bands (red, green, blue) that meet at 300 Hz and 3 kHz, or where `Waveform::bands` says. A column takes the mix of the bands' colors by RMS level, scaled to full brightness. A key over the first lane names the bands.
   - Decisions: Linkwitz-Riley crossovers run forward and backward, so a color has no delay; mixed by level, not energy, or the bass would hide the rest; no color covers less than a period of the lower split, so it holds through zero crossings. The view shares its zoom, styles and annotations with the plain waveform.
