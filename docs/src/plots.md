@@ -2,6 +2,8 @@
 
 `Plot` draws numbers against numbers, and lets the user look closer and mark what they find. You give it the data on every draw.
 
+See [Scientific plots](scientific.md) for polar plots, heatmaps, shaded bands and intervals, markers, stems, bars and histograms.
+
 ![A filter's response on a log axis, and a two channel recording](images/plots.webp)
 
 ```rust,no_run

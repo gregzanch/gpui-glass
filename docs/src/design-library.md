@@ -10,6 +10,8 @@
 
 Its pages are Foundations, Icons, Widgets, Panels and Toolbar, Feedback and Data, and Mockups. Install the Geist fonts from `assets/fonts` first.
 
+On **Feedback and Data**, scroll below the main board to [Scientific plots](scientific.md). The traces are editable paths, the heatmap uses rows of gradients, and the metric tile exposes its label, value and detail as text properties.
+
 The file is kept in step with the code: a change to how a control looks is made in both.
 
 ## For coding agents

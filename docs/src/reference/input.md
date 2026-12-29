@@ -11,6 +11,10 @@ Cmd is the key on macOS. Elsewhere it is Ctrl.
 | Cmd `+`, Cmd `-`, Cmd `0` | Larger, smaller, 100%. After [`settings::init`](../settings.md) |
 | Hold `\`, hold Shift+`\` | Only the scene; the scene and the readouts. In apps that use [hold to hide](../glass.md#hold-to-hide) |
 
+## Split button
+
+Tab stops first on the [primary action](../split-button.md), then on the arrow. Enter or Space presses the focused half. In the menu, Up and Down move between actions, Enter runs one and Escape closes the menu.
+
 ## Menu bar
 
 Where the app [draws its own menus](../menu-bar.md), which is everywhere but on macOS.
@@ -106,6 +110,11 @@ The whole control is one Tab stop.
 | Drag | Pans, or moves an annotation |
 | Double click | Fits the data; over an annotation, edits it |
 | Right click | A menu for the trace, the axis or the plot |
+| Hover a heatmap | Reads the cell value and both coordinates |
+| Hover a polar plot | Reads the nearest sample on each visible trace by angle |
+| Click a polar plot with `on_pick` | Selects a bearing |
+| Tab to a polar plot, then Left or Right | Changes the selected bearing by one degree |
+| Click a polar legend entry, or focus it and press Enter or Space | Hides or shows the trace |
 
 ## Viewport
 

@@ -45,6 +45,7 @@
 //! | a segment of `Segmented` | `radiobutton` | its words | `selected` |
 //! | `choice_row`, `choice_block` | `combobox` | the row's label | the choice |
 //! | `chip_button`, `primary_button` | `button` | its words | |
+//! | `SplitButton` | two `button`s | its words and `More options for {label}` or `menu_label` | `expanded` on the menu button, `disabled` on both |
 //! | `icon_button`, `tool_button` | `button` | its id | `selected` |
 //! | `ToolButton` | `button` | its label, or its id | `selected`, `checked` while toggled |
 //! | `Toolbar` | `toolbar` | its id | |
@@ -52,6 +53,7 @@
 //! | `progress_row` | `progressindicator` | the row's label | the percentage, `numeric` 0 to 1 |
 //! | `Player` | `group` | its id | "playing 0:01 / 0:10", `numeric` seconds |
 //! | `Waveform` | `group` | its id | "Waveform", "Colored by frequency" or "Spectrogram" |
+//! | `PolarPlot` | `group` | its id | selected bearing in degrees, `numeric` |
 //! | `CommandRunner`, while it shows | `dialog` | "Command runner" | |
 //! | a suggestion of the runner | `listboxoption` | the command's name | its description and shortcut, `selected` |
 //! | `CodeBlock` | `group` | its title, its language, or "Code" | |

@@ -24,12 +24,14 @@
 - [Units](units.md)
 - [Expressions and variables](expressions.md)
 - [Switches, choices, text and buttons](controls.md)
+- [Split button](split-button.md)
 - [Styled text, code and math](styled-text.md)
 - [Keyboard and disabled controls](keyboard.md)
 
 # Data and feedback
 
 - [Plots and waveforms](plots.md)
+- [Scientific plots](scientific.md)
 - [Tables and trees](tables-and-trees.md)
 - [Loaders and status](feedback.md)
 - [Player](player.md)

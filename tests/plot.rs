@@ -9,8 +9,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use gpui_glass::plot::{
-    Annotation, AxisLink, AxisScale, Plot, PlotEditor, PlotMap, PlotState, PlotZoom, Series,
-    Signal, Waveform, PLOT_EDITOR,
+    Annotation, AxisLink, AxisScale, Band, Heatmap, MarkerShape, Plot, PlotEditor, PlotMap,
+    PlotState, PlotZoom, PolarPlot, Series, Signal, Span, Waveform, PLOT_EDITOR,
 };
 use gpui_kit::*;
 // the gpui glob brings its own `test` macro; the gpui tests name theirs in full
@@ -195,6 +195,63 @@ fn command() -> Modifiers {
         platform: true,
         ..Modifiers::none()
     }
+}
+
+#[gpui_kit::test]
+fn heatmap_and_overlay_geometry_follow_zoom_and_reset(cx: &mut TestAppContext) {
+    let mut b = lab(cx, |p| {
+        let field = Heatmap::new([0., 10.], [0., 10.], 2, [0., 1., 2., 3.]).unwrap();
+        p.heatmap("Level", &field)
+            .span(Span::x(4., 1., "Gate"))
+            .span(Span::y(-3., 2., "Floor"))
+            .band(Band::new([[0., 2., 5.], [6., 1., 4.], [10., 5., 6.]]))
+            .series(
+                Series::new("Events", [[1., 4.], [5., 9.]])
+                    .stems(0.)
+                    .markers(MarkerShape::Triangle, 3.),
+            )
+    });
+    let start = b.map();
+    let at = start.point([3., 4.]).unwrap();
+    b.wheel(at, 3., Modifiers::none());
+    assert_ne!(b.map().spans, start.spans);
+    assert!((b.map().values(at)[1] - 4.).abs() < 1e-5);
+    b.double_click(at);
+    assert_eq!(b.map().spans, start.spans);
+}
+
+#[gpui_kit::test]
+fn polar_selection_by_pointer_and_keyboard(cx: &mut TestAppContext) {
+    struct Picker(f64);
+    impl Render for Picker {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let view = cx.entity();
+            div().w(px(400.)).child(
+                PolarPlot::new("bearing")
+                    .height(300.)
+                    .series(Series::new("A", [[0., 1.], [90., 0.5]]))
+                    .selected(self.0)
+                    .on_pick(move |angle, _, cx| {
+                        view.update(cx, |s, cx| {
+                            s.0 = angle;
+                            cx.notify();
+                        })
+                    }),
+            )
+        }
+    }
+    start(cx);
+    let (view, cx) = cx.add_window_view(|_, _| Picker(0.));
+    cx.run_until_parked();
+    cx.simulate_click(point(px(275.), px(150.)), Modifiers::none());
+    assert_eq!(view.read_with(cx, |s, _| s.0), 90.);
+    cx.simulate_click(point(px(10.), px(10.)), Modifiers::none());
+    assert_eq!(view.read_with(cx, |s, _| s.0), 90.);
+    // The test window has no app root to dispatch Tab.
+    cx.update(|window, cx| window.focus_next(cx));
+    cx.run_until_parked();
+    cx.simulate_keystrokes("left");
+    assert_eq!(view.read_with(cx, |s, _| s.0), 89.);
 }
 
 #[gpui_kit::test]

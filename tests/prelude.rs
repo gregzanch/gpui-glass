@@ -66,7 +66,17 @@ mod beside_gpui {
     #[allow(dead_code)]
     fn elements(camera: Camera, cx: &mut App) -> Vec<AnyElement> {
         let look = settings::get(cx);
+        let field = Heatmap::new([0., 1.], [0., 1.], 1, [1.]).unwrap();
+        let scale: ColorScale = field.scale().clone();
         vec![
+            PolarPlot::new("bearing")
+                .series(Series::new("A", [[0., 1.]]))
+                .into_any_element(),
+            Plot::new("grid")
+                .heatmap("Level", &field)
+                .into_any_element(),
+            scale.into_any_element(),
+            MetricTile::new("Peak", "3").into_any_element(),
             app::root(cx).into_any_element(),
             glass(theme::R_CARD, cx).into_any_element(),
             frosted_glass(theme::R_CARD, cx).into_any_element(),
@@ -86,6 +96,10 @@ mod beside_gpui {
             .into_any_element(),
             NumberField::new("number", "x", 1.0, |v| format!("{v:.1}")).into_any_element(),
             Segmented::new("segmented", 0, &[(0, "Off"), (1, "On")]).into_any_element(),
+            SplitButton::new("save", "Save", |_, _| {})
+                .item("Save all", |_, _| {})
+                .menu_icon(Glyph::Plus)
+                .into_any_element(),
             widgets::icon_button("button", Glyph::Plus, 28.0, ButtonLook::Chip, |_, _| {}, cx)
                 .into_any_element(),
             widgets::caption("caption", cx).into_any_element(),

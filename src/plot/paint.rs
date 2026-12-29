@@ -8,9 +8,12 @@ use gpui_kit::*;
 
 use super::axis::{readout_text, tick_text, ticks, AxisScale, Tick};
 use super::bands::Bands;
-use super::series::{color_of, envelope, visible, Data, LineType, Series, SeriesKind, TraceStyle};
+use super::series::{
+    color_of, envelope, visible, Columns, Data, LineType, Series, SeriesKind, TraceStyle,
+};
 use super::spectrogram::{Spectrogram, View};
 use super::state::{Annotation, Callout, LineStyle, MarkerLine, PlotState, PlotStyle};
+use super::MarkerShape;
 use super::{AxisLink, MenuItems, Signal, ValueFormat, ZoomHandler};
 use crate::spectrum::{decibels, FLOOR_DB};
 use crate::theme::{self, fade, pal, pt, Palette};
@@ -73,11 +76,14 @@ fn color_runs(
 
 /// Everything one frame of a plot draws with and reacts with.
 pub(crate) struct Frame {
+    pub(super) layers: super::layers::Layers,
+    pub(super) raster: Option<Entity<super::heatmap::Raster>>,
     /// The series that show, in drawing order.
     pub traces: Vec<Trace>,
     /// x, then y.
     pub scales: [AxisScale; 2],
     pub formats: [Option<ValueFormat>; 2],
+    pub y_label: Option<SharedString>,
     /// What each axis shows, as axis positions.
     pub spans: [[f64; 2]; 2],
     /// What each axis shows before any zoom: what a reset comes back to.
@@ -229,7 +235,13 @@ pub(crate) fn line_height(size: f32, cx: &App) -> Pixels {
     pt(size, cx) * 1.3
 }
 
-fn draw(line: &ShapedLine, at: Point<Pixels>, size: f32, window: &mut Window, cx: &mut App) {
+pub(super) fn draw(
+    line: &ShapedLine,
+    at: Point<Pixels>,
+    size: f32,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let _ = line.paint(at, line_height(size, cx), TextAlign::Left, None, window, cx);
 }
 
@@ -275,8 +287,89 @@ fn styled_rule(
     }
 }
 
+impl Columns {
+    /// Painting and picking share the visible rectangle. A stem has zero width.
+    fn bounds(self, map: &PlotMap, [x, y]: [f64; 2]) -> Option<Bounds<Pixels>> {
+        let well = map.well;
+        let at = map.point([x, y])?;
+        let base = map.scales[1]
+            .place(self.baseline)
+            .map_or(well.bottom(), |y| map.y(y));
+        let top = at.y.min(base).max(well.top());
+        let bottom = at.y.max(base).min(well.bottom());
+        if top >= bottom {
+            return None;
+        }
+        let (left, right) = if let Some(width) = self.width {
+            let left = map.scales[0]
+                .place(x - width * 0.5)
+                .map_or(well.left(), |v| map.x(v))
+                .max(well.left());
+            let right = map.scales[0]
+                .place(x + width * 0.5)
+                .map_or(well.right(), |v| map.x(v))
+                .min(well.right());
+            if left >= right {
+                return None;
+            }
+            (left, right)
+        } else {
+            if at.x < well.left() || at.x > well.right() {
+                return None;
+            }
+            (at.x, at.x)
+        };
+        Some(Bounds::from_corners(point(left, top), point(right, bottom)))
+    }
+
+    fn paint(self, points: &[[f64; 2]], trace: &Trace, map: &PlotMap, window: &mut Window) {
+        for bounds in points.iter().filter_map(|&pt| self.bounds(map, pt)) {
+            if self.width.is_some() {
+                window.paint_quad(fill(bounds, trace.color));
+            } else {
+                styled_rule(
+                    bounds.origin,
+                    bounds.bottom_right(),
+                    trace.color,
+                    trace.style.width,
+                    trace.style.line,
+                    window,
+                );
+            }
+        }
+    }
+}
+
+impl MarkerShape {
+    pub(super) fn paint(self, at: Point<Pixels>, r: f32, color: Rgba, window: &mut Window) {
+        let x = point(px(r), px(0.));
+        let y = point(px(0.), px(r));
+        match self {
+            Self::Circle => disc(at, r, color, window),
+            Self::Square => {
+                window.paint_quad(fill(Bounds::from_corners(at - x - y, at + x + y), color))
+            }
+            Self::Cross => {
+                styled_rule(at - x, at + x, color, 1.5, LineType::Solid, window);
+                styled_rule(at - y, at + y, color, 1.5, LineType::Solid, window);
+            }
+            Self::Diamond | Self::Triangle => {
+                let mut path = PathBuilder::fill();
+                if self == Self::Diamond {
+                    path.add_polygon(&[at - y, at + x, at + y, at - x], true);
+                } else {
+                    path.add_polygon(&[at - y, at + x + y, at - x + y], true);
+                }
+                if let Ok(path) = path.build() {
+                    window.paint_path(path, color);
+                }
+            }
+        }
+    }
+}
+
 /// A filled circle of radius `r` at `at`.
-fn disc(at: Point<Pixels>, r: f32, color: Rgba, window: &mut Window) {
+pub(super) fn disc(at: Point<Pixels>, r: f32, color: Rgba, window: &mut Window) {
     let bounds = Bounds::new(
         point(at.x - px(r), at.y - px(r)),
         size(px(2.0 * r), px(2.0 * r)),
@@ -401,6 +494,9 @@ impl Frame {
         let line_h = line_height(size, cx);
 
         window.paint_quad(fill(well, inks.background).corner_radii(px(6.0)));
+        if let (Some((_, field)), Some(raster)) = (&self.layers.field, &self.raster) {
+            raster.update(cx, |cache, cx| cache.paint(field, &map, window, cx));
+        }
 
         if style.grid {
             for t in &x_ticks {
@@ -437,8 +533,13 @@ impl Frame {
 
         // tick labels: y right-aligned in the gutter, x under the well and
         // never over each other
+        let mut previous_y = well.bottom() + line_h;
         for (at, line) in &y_labels {
             let y = map.y(*at) - line_h * 0.5;
+            if y + line_h > previous_y {
+                continue;
+            }
+            previous_y = y;
             let at = point(well.left() - px(7.0) - line.width(), y);
             draw(line, at, size, window, cx);
         }
@@ -458,11 +559,12 @@ impl Frame {
 
         let mask = ContentMask { bounds: well };
         window.with_content_mask(Some(mask), |window| {
+            self.layers.paint(&map, size, window, cx);
             for trace in &self.traces {
                 self.paint_trace(trace, &map, window, cx);
             }
         });
-        if self.traces.iter().all(|t| t.series.is_empty()) {
+        if self.traces.iter().all(|t| t.series.is_empty()) && !self.layers.has_data() {
             let line = shape("No data", p.faint, size, window, cx);
             let at = point(
                 well.center().x - line.width() * 0.5,
@@ -524,9 +626,34 @@ impl Frame {
                 self.paint_signal(trace, signal, bands.as_deref(), map, window)
             }
             Data::Points(points, rising) => {
-                let points = &points[visible(points, *rising, self.scales[0], self.spans[0])];
+                let columns = trace
+                    .series
+                    .columns
+                    .filter(|_| trace.style.kind != SeriesKind::Points);
+                let range = if let Some(width) = columns.and_then(|c| c.width) {
+                    // A bar can be visible with its center beyond the edge.
+                    let [lo, hi] = map.shown(0);
+                    visible(
+                        points,
+                        *rising,
+                        AxisScale::Linear,
+                        [lo - width * 0.5, hi + width * 0.5],
+                    )
+                } else {
+                    visible(points, *rising, self.scales[0], self.spans[0])
+                };
+                let points = &points[range];
                 let placed = points.iter().map(|pt| map.point(*pt));
-                self.paint_samples(trace, placed, points.len(), map, window);
+                if let Some(columns) = columns {
+                    columns.paint(points, trace, map, window);
+                } else if trace.style.kind != SeriesKind::Points || trace.series.marker.is_none() {
+                    self.paint_samples(trace, placed.clone(), points.len(), map, window);
+                }
+                if let Some((shape, r)) = trace.series.marker {
+                    for at in placed.flatten().filter(|at| map.well.contains(at)) {
+                        shape.paint(at, r, trace.color, window);
+                    }
+                }
             }
         }
     }
@@ -936,6 +1063,27 @@ impl Frame {
         // the nearest sample of each trace, by x
         let mut rows: Vec<(Rgba, SharedString, String)> = Vec::new();
         let mut read_x: Option<f64> = None;
+        if let Some((name, field)) = &self.layers.field {
+            rule(
+                point(well.left(), at.y),
+                point(well.right(), at.y),
+                p.hold_line,
+                window,
+            );
+            read_x = Some(pointer_at[0]);
+            rows.push((
+                p.ink_2,
+                self.y_label.clone().unwrap_or_else(|| "y".into()),
+                self.value_text(1, pointer_at[1]),
+            ));
+            if let Some(value) = field.value_at(map.values(at)) {
+                rows.push((
+                    field.scale().color(value),
+                    name.clone(),
+                    field.scale().format(value),
+                ));
+            }
+        }
         for trace in &self.traces {
             if let Data::Spectrogram(signal, picture) = &trace.series.data {
                 rule(
@@ -983,13 +1131,28 @@ impl Frame {
             rows.push((color, trace.series.name.clone(), self.value_text(1, y)));
         }
 
-        let head = shape(
+        Self::readout(
+            well,
+            at,
             self.value_text(0, read_x.unwrap_or(pointer_at[0])),
-            p.ink,
+            rows,
             size,
             window,
             cx,
         );
+    }
+
+    pub(super) fn readout(
+        well: Bounds<Pixels>,
+        at: Point<Pixels>,
+        title: String,
+        rows: Vec<(Rgba, SharedString, String)>,
+        size: f32,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let p = pal(cx);
+        let head = shape(title, p.ink, size, window, cx);
         let lines: Vec<(Rgba, ShapedLine, ShapedLine)> = rows
             .into_iter()
             .map(|(color, name, value)| {
@@ -1086,7 +1249,20 @@ impl Frame {
                     Data::Spectrogram(..) => None,
                 }
             };
-            if trace.style.kind != SeriesKind::Points {
+            if let Some(c) = trace
+                .series
+                .columns
+                .filter(|_| trace.style.kind != SeriesKind::Points)
+            {
+                if let Some(bounds) = c.bounds(map, sample) {
+                    distance = to(point(
+                        at.x.clamp(bounds.left(), bounds.right()),
+                        at.y.clamp(bounds.top(), bounds.bottom()),
+                    ));
+                } else if trace.series.marker.is_none() {
+                    continue;
+                }
+            } else if trace.style.kind != SeriesKind::Points {
                 for other in [index.checked_sub(1), Some(index + 1)]
                     .into_iter()
                     .flatten()
@@ -1095,6 +1271,9 @@ impl Frame {
                         distance = distance.min(segment_distance(at, on, next));
                     }
                 }
+            }
+            if let Some((_, radius)) = trace.series.marker {
+                distance = distance.min((to(on) - radius).max(0.));
             }
             // many samples in a column: anywhere between its peaks is on it
             if let Data::Signal(signal) = &trace.series.data {
@@ -1234,6 +1413,29 @@ mod tests {
             spans: [[0.0, 10.0], [1.0, 3.0]],
             scales: [AxisScale::Linear, AxisScale::Log],
         }
+    }
+
+    #[test]
+    fn bars_clip_at_both_axes_and_stems_keep_their_center() {
+        let m = map();
+        let bars = Columns {
+            baseline: 0.,
+            width: Some(2.),
+        };
+        let rect = bars.bounds(&m, [-0.5, 100.]).unwrap();
+        assert_eq!(rect.origin, point(px(40.), px(60.)));
+        assert_eq!(rect.bottom_right(), point(px(50.), px(110.)));
+        assert!(bars.bounds(&m, [-1., 100.]).is_none());
+        assert!(bars.bounds(&m, [5., 5.]).is_none());
+        assert!(bars.bounds(&m, [5., f64::NAN]).is_none());
+        let stem = Columns {
+            width: None,
+            ..bars
+        };
+        assert!(stem.bounds(&m, [-0.5, 100.]).is_none());
+        let rect = stem.bounds(&m, [5., 2000.]).unwrap();
+        assert_eq!(rect.origin, point(px(140.), px(10.)));
+        assert_eq!(rect.bottom_right(), point(px(140.), px(110.)));
     }
 
     #[test]

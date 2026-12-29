@@ -147,10 +147,34 @@ pub struct Series {
     pub(crate) name: SharedString,
     pub(crate) data: Data,
     pub(crate) style: TraceStyle,
+    pub(super) marker: Option<(MarkerShape, f32)>,
+    pub(super) columns: Option<Columns>,
     /// Draw a signal's RMS band inside its peaks.
     pub(crate) rms: bool,
     /// Color a signal by its frequencies, split at these two.
     pub(crate) tint: Option<(Entity<Tint>, [f64; 2])>,
+}
+
+/// Glyph at a sample on a Cartesian or polar trace.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MarkerShape {
+    /// Filled circle.
+    Circle,
+    /// Axis-aligned square.
+    Square,
+    /// Square standing on one corner.
+    Diamond,
+    /// Upward triangle.
+    Triangle,
+    /// Plus sign.
+    Cross,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Columns {
+    pub baseline: f64,
+    /// Full width in x units; `None` for a hairline stem.
+    pub width: Option<f64>,
 }
 
 impl Series {
@@ -183,6 +207,8 @@ impl Series {
             name: name.into(),
             data: Data::Points(points, rising),
             style: TraceStyle::default(),
+            marker: None,
+            columns: None,
             rms: false,
             tint: None,
         }
@@ -195,6 +221,8 @@ impl Series {
         Series {
             name: name.into(),
             data: Data::Signal(signal.clone()),
+            marker: None,
+            columns: None,
             style: TraceStyle {
                 width: 1.0,
                 ..TraceStyle::default()
@@ -254,6 +282,71 @@ impl Series {
         self
     }
 
+    /// Put glyphs on the samples, keeping the line unless `.points()` is
+    /// also set. Radius is in points (1 to 16). For explicit pairs, not recordings.
+    pub fn markers(mut self, shape: MarkerShape, radius: f32) -> Self {
+        if radius.is_finite() {
+            self.marker = Some((shape, radius.clamp(1., 16.)));
+        }
+        self
+    }
+
+    /// Draw each pair as an independent vertical stroke from `baseline`.
+    /// For Cartesian pairs only. On a log y axis a nonpositive baseline
+    /// starts at the bottom of the visible range.
+    pub fn stems(mut self, baseline: f64) -> Self {
+        if baseline.is_finite() && matches!(self.data, Data::Points(..)) {
+            self.style.kind = SeriesKind::Line;
+            self.columns = Some(Columns {
+                baseline,
+                width: None,
+            });
+        }
+        self
+    }
+
+    /// Like [`stems`](Self::stems) with filled bars of full `width` in x units.
+    pub fn bars(mut self, baseline: f64, width: f64) -> Self {
+        if baseline.is_finite()
+            && width.is_finite()
+            && width > 0.
+            && matches!(self.data, Data::Points(..))
+        {
+            self.style.kind = SeriesKind::Line;
+            self.columns = Some(Columns {
+                baseline,
+                width: Some(width),
+            });
+        }
+        self
+    }
+
+    /// Count finite values in equal bins. Bins include their left edge;
+    /// the last also includes the right endpoint. Outliers are ignored.
+    /// Returns `None` for invalid ranges or bin counts outside 1..=65536.
+    pub fn histogram(
+        name: impl Into<SharedString>,
+        values: &[f64],
+        range: [f64; 2],
+        bins: usize,
+    ) -> Option<Self> {
+        if !(1..=65536).contains(&bins) || !super::axis::valid_range(range) {
+            return None;
+        }
+        let [lo, hi] = range;
+        let width = (hi - lo) / bins as f64;
+        if lo + width <= lo || hi - width >= hi {
+            return None;
+        }
+        let mut counts = vec![0.; bins];
+        for &v in values {
+            if let Some(i) = super::axis::bin(range, bins, v) {
+                counts[i] += 1.;
+            }
+        }
+        Some(Self::samples(name, lo + width * 0.5, width, &counts).bars(0., width))
+    }
+
     /// A dashed line.
     pub fn dashed(mut self) -> Self {
         self.style.line = LineType::Dashed;
@@ -296,7 +389,19 @@ impl Series {
     pub(crate) fn extent(&self, axis: usize, scale: AxisScale) -> Option<[f64; 2]> {
         match &self.data {
             Data::Points(points, _) => {
-                super::axis::extent(points.iter().filter_map(|pt| scale.place(pt[axis])))
+                let samples = points.iter().filter_map(|pt| scale.place(pt[axis]));
+                match (axis, self.columns) {
+                    (1, Some(c)) if !points.is_empty() => {
+                        super::axis::extent(samples.chain(scale.place(c.baseline)))
+                    }
+                    (0, Some(Columns { width: Some(w), .. })) => super::axis::extent(
+                        points
+                            .iter()
+                            .flat_map(|pt| [pt[0] - w * 0.5, pt[0], pt[0] + w * 0.5])
+                            .filter_map(|x| scale.place(x)),
+                    ),
+                    _ => super::axis::extent(samples),
+                }
             }
             Data::Signal(signal) | Data::Spectrogram(signal, _) => {
                 let values = match &self.data {
@@ -731,6 +836,26 @@ mod tests {
             point(px(0.0), px(2.0)),
         ];
         assert_eq!(envelope(&circle), circle);
+    }
+
+    #[test]
+    fn discrete_series_fit_the_baseline_and_bin_edges() {
+        let s = Series::new("Arrival", [[1., -5.], [3., -9.]]).stems(-40.);
+        assert_eq!(s.extent(1, AxisScale::Linear), Some([-40., -5.]));
+        assert_eq!(s.nearest(2.8), Some((1, [3., -9.])));
+        let values = [-1., 0., 0.99, 1., 1., 2., 3., f64::NAN, f64::INFINITY];
+        let hist = Series::histogram("bins", &values, [0., 2.], 2).unwrap();
+        assert_eq!(hist.extent(0, AxisScale::Linear), Some([0., 2.]));
+        assert_eq!(hist.extent(1, AxisScale::Linear), Some([0., 3.]));
+        assert_eq!(hist.nearest(0.), Some((0, [0.5, 2.])));
+        assert_eq!(hist.nearest(2.), Some((1, [1.5, 3.])));
+        let decimal =
+            Series::histogram("edges", &[0.29, 0.29_f64.next_down()], [0., 1.], 100).unwrap();
+        assert_eq!(decimal.nearest(0.285).unwrap().1[1], 1.);
+        assert_eq!(decimal.nearest(0.295).unwrap().1[1], 1.);
+        assert!(Series::histogram("", &values, [1., 1.], 2).is_none());
+        assert!(Series::histogram("", &values, [0., 1.], 0).is_none());
+        assert!(Series::histogram("", &values, [0., 1.], usize::MAX).is_none());
     }
 
     #[test]

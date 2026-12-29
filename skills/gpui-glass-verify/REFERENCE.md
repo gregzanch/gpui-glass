@@ -98,12 +98,14 @@ A session lives in `/tmp/gpui-glass-verify-<uid>/<name>/`: `app.log` (the app's 
 | `choice_row`, `choice_block` | `combobox` | the row's label | the choice |
 | the dropdown box itself | `button` | the current choice | |
 | `chip_button`, `primary_button` | `button` | its words | |
+| `SplitButton` | two `button`s | its words and `More options for {label}` or `menu_label` | `expanded` on the menu button, `disabled` on both |
 | `icon_button`, `tool_button` | `button` | its id | `selected` |
 | `ToolButton` | `button` | its label, or its id | `selected`, `checked` while toggled |
 | `Toolbar` | `toolbar` | its id | |
 | `Collapsing` | `button` | its title | `expanded` |
 | `progress_row` | `progressindicator` | the row's label | the percentage, `numeric` 0 to 1 |
 | `Player` | `group` | its id | "playing 0:01 / 0:10", `numeric` seconds |
+| `PolarPlot` | `group` | its id | selected bearing in degrees, `numeric`; legend buttons report `selected` for visible traces |
 | `Waveform` | `group` | its id | "Waveform", "Colored by frequency" or "Spectrogram" (right click a lane, then `key down`, `key enter`) |
 | text boxes | `textinput` | the placeholder | the text |
 | `Table` | `row`, `cell`, `columnheader` | the text | row: `selected` |

@@ -27,6 +27,11 @@
 //!
 //! - Any number of [`Series`], each a line, steps or points, solid, dashed
 //!   or dotted, over linear or log axes with ticks at round values.
+//! - [`Series::markers`], [`Series::stems`], [`Series::bars`] and
+//!   [`Series::histogram`] for individual samples and distributions.
+//! - A [`Heatmap`], [`Band`] or [`Span`] behind the traces. A [`ColorScale`]
+//!   draws the key for the same values.
+//! - [`PolarPlot`] draws bearings and radii on a circle or semicircle.
 //! - A long recording as a [`Signal`]: every pixel column from its lowest
 //!   to its highest sample, so nothing is lost or invented when thousands
 //!   of samples share a pixel, and a frame costs the same for a second of
@@ -66,8 +71,11 @@
 mod axis;
 mod bands;
 mod editor;
+mod heatmap;
 mod interact;
+mod layers;
 mod paint;
+mod polar;
 mod series;
 mod spectrogram;
 mod state;
@@ -81,9 +89,12 @@ use gpui_kit::*;
 
 pub use axis::{nice_step, nice_ticks, tick_text, ticks, AxisScale, Tick};
 pub use editor::PLOT_EDITOR;
+pub use heatmap::{ColorScale, Heatmap};
+pub use layers::{Band, Span};
 pub use paint::PlotMap;
+pub use polar::PolarPlot;
 pub use series::{
-    series_color, LineType, Peak, Series, SeriesKind, Signal, TraceStyle, LINE_WIDTHS,
+    series_color, LineType, MarkerShape, Peak, Series, SeriesKind, Signal, TraceStyle, LINE_WIDTHS,
 };
 pub use state::{
     Annotation, AxisState, Callout, LineStyle, MarkerLine, PlotEditor, PlotState, PlotStyle,
@@ -133,6 +144,7 @@ pub const PLOT_LEGEND: &str = "plot-legend";
 pub struct Plot {
     id: ElementId,
     series: Vec<Series>,
+    layers: layers::Layers,
     x: AxisSpec,
     y: AxisSpec,
     fixed: Vec<Annotation>,
@@ -156,6 +168,7 @@ impl Plot {
         Plot {
             id: id.into(),
             series: Vec::new(),
+            layers: layers::Layers::default(),
             x: AxisSpec::default(),
             y: AxisSpec::default(),
             fixed: Vec::new(),
@@ -178,6 +191,24 @@ impl Plot {
     /// by, so two series of one plot should not share one.
     pub fn series(mut self, series: Series) -> Self {
         self.series.push(series);
+        self
+    }
+
+    /// Shade the region between two curves behind the traces. Included in the fit.
+    pub fn band(mut self, band: Band) -> Self {
+        self.layers.bands.push(band);
+        self
+    }
+
+    /// Highlight an interval of either axis. Spans never change the fit.
+    pub fn span(mut self, span: Span) -> Self {
+        self.layers.spans.push(span);
+        self
+    }
+
+    /// Set the scalar field behind the traces. The name labels the pointer readout.
+    pub fn heatmap(mut self, name: impl Into<SharedString>, field: &Heatmap) -> Self {
+        self.layers.field = Some((name.into(), field.clone()));
         self
     }
 
@@ -439,10 +470,18 @@ impl RenderOnce for Plot {
             let all = shown
                 .iter()
                 .filter_map(|t| t.series.extent(axis, scales[axis]));
-            let all = extent(all.flatten());
+            let all = extent(
+                all.flatten()
+                    .chain(self.layers.extent(axis, scales).into_iter().flatten()),
+            );
             // a spectrogram has edges of its own: no room past half the rate
             match all {
-                Some([lo, hi]) if axis == 1 && lo < hi && shown[0].series.is_spectrogram() => {
+                Some([lo, hi])
+                    if lo < hi
+                        && (self.layers.field.is_some()
+                            || (axis == 1
+                                && shown.first().is_some_and(|t| t.series.is_spectrogram()))) =>
+                {
                     [lo, hi]
                 }
                 _ => padded(all),
@@ -536,10 +575,19 @@ impl RenderOnce for Plot {
                 .child(label)
         });
 
+        let raster = self.layers.field.as_ref().map(|_| {
+            window.use_keyed_state(part(&id, "heatmap"), cx, |_, cx| {
+                cx.on_release(heatmap::Raster::clear).detach();
+                heatmap::Raster::default()
+            })
+        });
         let frame = Rc::new(Frame {
+            layers: self.layers,
+            raster,
             traces: shown,
             scales,
             formats: [self.x.format, self.y.format],
+            y_label: self.y.label,
             spans,
             homes,
             locked: self.locked,

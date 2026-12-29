@@ -53,8 +53,9 @@
 //!   `gpui_kit::component`.
 //! - **The builders by name**: [`GlassApp`], [`Layout`], [`Section`],
 //!   [`GlassPanel`], [`PanelLayout`], [`MenuBar`], [`Toolbar`],
-//!   [`ToolButton`], [`SliderRow`], [`NumberField`], [`Segmented`],
-//!   [`color_swatch`], [`Plot`], [`Table`], [`Tree`], [`Panels`],
+//!   [`ToolButton`], [`SplitButton`], [`SliderRow`], [`NumberField`], [`Segmented`],
+//!   [`color_swatch`], [`Plot`], [`PolarPlot`], [`Heatmap`], [`ColorScale`],
+//!   [`MetricTile`], [`Table`], [`Tree`], [`Panels`],
 //!   [`Viewport`], [`Camera`], [`RunLoop`], [`CommandRunner`],
 //!   [`VariablesPanel`], [`RichText`], [`CodeBlock`], `Math` (with the
 //!   `math` feature), [`InterfaceSettingsPanel`], [`Glyph`],
@@ -130,13 +131,15 @@ pub use crate::variables::{Variables, VariablesPanel};
 
 // the panels of a layout in one call, and the data views
 pub use crate::panels::{Panels, Titled};
-pub use crate::plot::{Plot, Series};
+pub use crate::plot::{ColorScale, Heatmap, Plot, PolarPlot, Series};
 pub use crate::table::{Column, Table};
 pub use crate::tree::{Tree, TreeItem};
 
 // the rows
 pub use crate::color_picker::color_swatch;
-pub use crate::widgets::{ButtonLook, NumberField, Segmented, SliderEdit, SliderRow, SliderSpec};
+pub use crate::widgets::{
+    ButtonLook, MetricTile, NumberField, Segmented, SliderEdit, SliderRow, SliderSpec, SplitButton,
+};
 
 // styled text, code and math
 pub use crate::code::CodeBlock;
