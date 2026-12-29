@@ -2,6 +2,11 @@
 
 The notes behind each piece of work, newest first. What each release changed for an app is in `CHANGELOG.md`.
 
+- [x] Give primary and split buttons white labels and icons on deep purple (`#7054D8`) with the default lavender accent.
+  - The default pair has 5.32:1 contrast. Other accents keep their existing colors. The feedback spinner and Lunacy components use the same pair.
+  - Verified on macOS: 642 tests passed, 3 ignored. Formatting, Clippy, all-target checks, rustdoc, mdBook and release checks passed. Inspected both examples and all five Lunacy theme previews. The saved library reloaded with zero differences.
+  - Commit a40c363, unreleased after 1.5.0.
+
 - [x] Add `SplitButton` for a primary command with a menu of alternatives.
   - Choosing an item runs it once. The primary command stays the same. Each half is a Tab stop; disabling the control turns off both. With no items it renders a primary button.
   - In a short window the menu opens above the button to keep the trigger clear. The widgets example shows the last command chosen. The Lunacy component has an editable label and seven states.
