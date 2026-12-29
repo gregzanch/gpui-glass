@@ -3,10 +3,12 @@
 //! that draws right however many samples share a pixel.
 
 use std::rc::Rc;
+use std::sync::Arc;
 
-use gpui_kit::{App, Pixels, Point, Rgba, SharedString};
+use gpui_kit::{App, Entity, Pixels, Point, Rgba, SharedString};
 
 use super::axis::AxisScale;
+use super::spectrogram::Spectrogram;
 use crate::theme::{accent, pal, rgb8};
 
 /// How a series is drawn.
@@ -134,6 +136,8 @@ pub(crate) enum Data {
     /// `[x, y]` pairs, and whether x never goes back along them.
     Points(Rc<[[f64; 2]]>, bool),
     Signal(Rc<Signal>),
+    /// A signal by frequency: y is in hertz when x is in seconds.
+    Spectrogram(Rc<Signal>, Entity<Spectrogram>),
 }
 
 /// One named set of samples.
@@ -192,6 +196,18 @@ impl Series {
                 ..TraceStyle::default()
             },
             rms: false,
+        }
+    }
+
+    /// A recording's frequencies over time, its picture kept in `picture`.
+    pub(crate) fn spectrogram(
+        name: impl Into<SharedString>,
+        signal: &Rc<Signal>,
+        picture: &Entity<Spectrogram>,
+    ) -> Self {
+        Series {
+            data: Data::Spectrogram(signal.clone(), picture.clone()),
+            ..Self::signal(name, signal)
         }
     }
 
@@ -255,7 +271,7 @@ impl Series {
     pub fn len(&self) -> usize {
         match &self.data {
             Data::Points(points, _) => points.len(),
-            Data::Signal(signal) => signal.len(),
+            Data::Signal(signal) | Data::Spectrogram(signal, _) => signal.len(),
         }
     }
 
@@ -270,12 +286,12 @@ impl Series {
             Data::Points(points, _) => {
                 super::axis::extent(points.iter().filter_map(|pt| scale.place(pt[axis])))
             }
-            Data::Signal(signal) => {
-                let values = if axis == 0 {
-                    signal.span()
-                } else {
-                    signal.range()
-                }?;
+            Data::Signal(signal) | Data::Spectrogram(signal, _) => {
+                let values = match &self.data {
+                    _ if axis == 0 => signal.span()?,
+                    Data::Spectrogram(..) => signal.band(scale)?,
+                    _ => signal.range()?,
+                };
                 let mut placed = values.into_iter().filter_map(|v| scale.place(v));
                 // a log axis has no place for the low end of a signal
                 // around zero: show what it can
@@ -288,13 +304,20 @@ impl Series {
         }
     }
 
-    /// The sample nearest the value `x`, as an `[x, y]`, with its index.
+    /// Whether it is drawn over frequency instead of level.
+    pub(crate) fn is_spectrogram(&self) -> bool {
+        matches!(self.data, Data::Spectrogram(..))
+    }
+
+    /// The sample nearest the value `x`, as an `[x, y]`, with its index. A
+    /// spectrogram has no one value at an x.
     pub(crate) fn nearest(&self, x: f64) -> Option<(usize, [f64; 2])> {
         match &self.data {
             Data::Signal(signal) => {
                 let i = signal.index_at(x)?;
                 Some((i, [signal.x(i), signal.samples[i] as f64]))
             }
+            Data::Spectrogram(..) => None,
             Data::Points(points, true) => {
                 let after = points.partition_point(|pt| pt[0] < x);
                 [after.checked_sub(1), Some(after)]
@@ -422,7 +445,8 @@ pub struct Peak {
 /// # let _ = series;
 /// ```
 pub struct Signal {
-    samples: Vec<f32>,
+    /// Shared with the worker that draws its spectrogram.
+    samples: Arc<Vec<f32>>,
     x0: f64,
     dx: f64,
     summaries: Vec<Summary>,
@@ -482,7 +506,7 @@ impl Signal {
             block *= FAN;
         }
         Signal {
-            samples,
+            samples: Arc::new(samples),
             x0: 0.0,
             dx,
             summaries,
@@ -514,6 +538,22 @@ impl Signal {
     /// The samples themselves.
     pub fn samples(&self) -> &[f32] {
         &self.samples
+    }
+
+    /// The samples, for work on another thread.
+    pub(crate) fn shared(&self) -> &Arc<Vec<f32>> {
+        &self.samples
+    }
+
+    /// The frequencies its spectrogram covers on an axis with `scale`: from
+    /// zero, or the first a transform tells from it, to half the sample
+    /// rate. In cycles per unit of x.
+    pub(crate) fn band(&self, scale: AxisScale) -> Option<[f64; 2]> {
+        let first = match scale {
+            AxisScale::Linear => 0.0,
+            AxisScale::Log => 1.0 / (crate::spectrum::N as f64 * self.dx),
+        };
+        (!self.is_empty()).then(|| [first, 0.5 / self.dx])
     }
 
     /// The distance along x from one sample to the next.

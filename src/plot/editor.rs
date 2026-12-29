@@ -117,6 +117,9 @@ pub(crate) fn menu(mut menu: PopupMenu, frame: &Rc<Frame>, cx: &mut App) -> Popu
         s.live.editor = Some((PlotEditor::Plot, at));
     });
 
+    if let (Target::Trace(..) | Target::Well(..), Some(items)) = (&target, &frame.menu_items) {
+        menu = items(menu, cx).separator();
+    }
     match target {
         Target::Trace(name, sample) => {
             menu = menu.item(PopupMenuItem::label(name.clone()));

@@ -3,10 +3,13 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
+use gpui_kit::component::menu::PopupMenuItem;
 use gpui_kit::*;
 
 use super::series::{Series, Signal};
-use super::{AxisLink, Plot, PlotStyle};
+use super::spectrogram::Spectrogram;
+use super::{AxisLink, MenuItems, Plot, PlotState, PlotStyle};
+use crate::debug::{Mark, Marked};
 use crate::theme::accent;
 
 /// A recording, one lane per channel, as audio editors show it: each pixel
@@ -19,6 +22,14 @@ use crate::theme::accent;
 /// recording again. The level axis of a lane is zoomed and panned on the
 /// axis itself. Everything else a [`Plot`] does, a lane does too: the
 /// readout, marker lines and callouts, the style editors.
+///
+/// A right click on a lane switches them all between the waveform and its
+/// spectrogram: frequency from zero to half the sample rate, brighter where
+/// it is louder, down to 96 dB under a full scale of 1. The time axis and
+/// the playhead stay; each view keeps its own annotations and the zoom of
+/// its own upright axis, and a right click on the frequency axis makes it
+/// logarithmic. The frequencies are in hertz when the signals' x axis is in
+/// seconds.
 ///
 /// ```no_run
 /// # use gpui_kit::*;
@@ -118,9 +129,55 @@ impl Waveform {
     }
 }
 
+/// What the lanes show, as the user last chose.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Shown {
+    #[default]
+    Waveform,
+    Spectrogram,
+}
+
+impl Shown {
+    const ALL: [Shown; 2] = [Shown::Waveform, Shown::Spectrogram];
+
+    fn name(self) -> &'static str {
+        match self {
+            Shown::Waveform => "Waveform",
+            Shown::Spectrogram => "Spectrogram",
+        }
+    }
+
+    /// The menu items that choose one for every lane.
+    fn menu_items(shown: &Entity<Shown>) -> MenuItems {
+        let shown = shown.clone();
+        Rc::new(move |menu, cx| {
+            let now = *shown.read(cx);
+            Shown::ALL.into_iter().fold(menu, |menu, to| {
+                let shown = shown.clone();
+                menu.item(PopupMenuItem::new(to.name()).checked(now == to).on_click(
+                    move |_, _, cx| {
+                        shown.update(cx, |shown, cx| {
+                            *shown = to;
+                            cx.notify();
+                        })
+                    },
+                ))
+            })
+        })
+    }
+}
+
 impl RenderOnce for Waveform {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let mark = Mark::group(self.id.to_string());
         let id = Arc::new(self.id);
+        let chosen = window.use_keyed_state(
+            ElementId::NamedChild(id.clone(), "shown".into()),
+            cx,
+            |_, _| Shown::default(),
+        );
+        let shown = *chosen.read(cx);
+        let menu_items = Shown::menu_items(&chosen);
         let link = window.use_keyed_state(
             ElementId::NamedChild(id.clone(), "time".into()),
             cx,
@@ -128,28 +185,50 @@ impl RenderOnce for Waveform {
         );
         let color = self.color.unwrap_or_else(|| accent(cx));
         let count = self.channels.len();
-        let lanes = self
+        let lanes: Vec<Plot> = self
             .channels
             .into_iter()
             .enumerate()
             .map(|(i, (name, signal))| {
-                let lane = ElementId::NamedChild(id.clone(), format!("lane-{i}").into());
-                let mut plot = Plot::new(lane)
-                    .series(
-                        Series::signal(name.clone(), &signal)
-                            .rms(self.rms)
-                            .color(color),
-                    )
-                    .y_label(name)
+                let part = |what: &str| {
+                    ElementId::NamedChild(id.clone(), format!("lane-{i}-{what}").into())
+                };
+                // both states every frame: one not asked for is forgotten,
+                // and with it the user's work in the view not on show
+                let states = Shown::ALL.map(|view| {
+                    window.use_keyed_state(part(&format!("{view:?}")), cx, |_, _| {
+                        PlotState::default()
+                    })
+                });
+                // another plot for each view, since their y axes differ
+                let mut plot = Plot::new(part(shown.name()))
+                    .state(&states[shown as usize])
+                    .y_label(name.clone())
                     .x_format_to(time_text_to)
                     .legend(false)
                     .link_x(&link)
                     .lock_y()
                     .style(self.style)
-                    .height(self.lane_height);
-                if let Some([lo, hi]) = self.level {
-                    plot = plot.y_range(lo, hi);
-                }
+                    .height(self.lane_height)
+                    .menu_items(menu_items.clone());
+                plot = match shown {
+                    Shown::Waveform => {
+                        let series = Series::signal(name, &signal).rms(self.rms).color(color);
+                        let plot = plot.series(series);
+                        match self.level {
+                            Some([lo, hi]) => plot.y_range(lo, hi),
+                            None => plot,
+                        }
+                    }
+                    Shown::Spectrogram => {
+                        let picture = window.use_keyed_state(part("picture"), cx, |_, cx| {
+                            cx.on_release(Spectrogram::clear).detach();
+                            Spectrogram::default()
+                        });
+                        plot.series(Series::spectrogram(name, &signal, &picture).color(color))
+                            .y_format_to(frequency_text_to)
+                    }
+                };
                 if let Some(x) = self.cursor {
                     plot = plot.marker_x(x, "");
                 }
@@ -157,8 +236,11 @@ impl RenderOnce for Waveform {
                     plot = plot.x_label("Time");
                 }
                 plot
-            });
+            })
+            .collect();
         div()
+            .id(ElementId::NamedChild(id, "lanes".into()))
+            .mark(mark.value(shown.name()))
             .flex()
             .flex_col()
             .gap(px(8.0))
@@ -185,31 +267,12 @@ pub fn time_text_to(seconds: f64, step: f64) -> String {
         return String::new();
     }
     let size = seconds.abs();
-    // the places after the point that tell `step` apart, in a unit `unit`
-    // seconds long; three when there is no step
-    let places = |unit: f64| -> usize {
-        if step.is_finite() && step > 0.0 {
-            (-(step / unit).log10()).ceil().clamp(0.0, 9.0) as usize
-        } else {
-            3
-        }
-    };
-    let even = step.is_finite() && step > 0.0;
-    let write = |v: f64, places: usize| {
-        let text = format!("{v:.places$}");
-        // without a step to line the ticks up by, drop the zeros
-        if !even && text.contains('.') {
-            text.trim_end_matches('0').trim_end_matches('.').to_string()
-        } else {
-            text
-        }
-    };
     if size == 0.0 {
         "0".to_string()
     } else if size >= 60.0 {
         let sign = if seconds < 0.0 { "-" } else { "" };
         let minutes = (size / 60.0).floor();
-        let rest = write(size - minutes * 60.0, places(1.0).min(6));
+        let rest = number_text(size - minutes * 60.0, step, 6);
         // seconds keep two digits before the point: 1:05.5
         let pad = if rest.split('.').next().map_or(0, str::len) < 2 {
             "0"
@@ -218,12 +281,36 @@ pub fn time_text_to(seconds: f64, step: f64) -> String {
         };
         format!("{sign}{minutes:.0}:{pad}{rest}")
     } else if size >= 1.0 {
-        format!("{} s", write(seconds, places(1.0)))
+        format!("{} s", number_text(seconds, step, 9))
     } else if size >= 1e-3 {
-        format!("{} ms", write(seconds * 1e3, places(1e-3)))
+        format!("{} ms", number_text(seconds * 1e3, step * 1e3, 9))
     } else {
-        format!("{} \u{b5}s", write(seconds * 1e6, places(1e-6)))
+        format!("{} \u{b5}s", number_text(seconds * 1e6, step * 1e6, 9))
     }
+}
+
+/// A frequency in hertz as a text fine enough to tell frequencies `step`
+/// apart: "440 Hz", "12.5 kHz".
+fn frequency_text_to(hz: f64, step: f64) -> String {
+    if !hz.is_finite() {
+        String::new()
+    } else if hz.abs() >= 1e3 {
+        format!("{} kHz", number_text(hz * 1e-3, step * 1e-3, 9))
+    } else {
+        format!("{} Hz", number_text(hz, step, 9))
+    }
+}
+
+/// `value` with the digits after the point, `most` at the most, that tell
+/// values `step` apart. Without a step to line up by it has up to three,
+/// and no zeros at its end.
+fn number_text(value: f64, step: f64, most: usize) -> String {
+    if step.is_finite() && step > 0.0 {
+        let places = (-step.log10()).ceil().clamp(0.0, most as f64) as usize;
+        return format!("{value:.places$}");
+    }
+    let text = format!("{value:.3}");
+    text.trim_end_matches('0').trim_end_matches('.').to_string()
 }
 
 #[cfg(test)]
@@ -263,5 +350,18 @@ mod tests {
         assert_eq!(time_text_to(75.25, 0.05), "1:15.25");
         assert_eq!(time_text_to(60.0, 10.0), "1:00");
         assert_eq!(time_text_to(0.0, 0.001), "0");
+    }
+
+    #[test]
+    fn frequencies_read_in_hertz_then_kilohertz() {
+        assert_eq!(frequency_text_to(0.0, 5000.0), "0 Hz");
+        assert_eq!(frequency_text_to(440.0, 20.0), "440 Hz");
+        assert_eq!(frequency_text_to(10_000.0, 5000.0), "10 kHz");
+        assert_eq!(frequency_text_to(12_500.0, 500.0), "12.5 kHz");
+        assert_eq!(frequency_text_to(1234.5, 0.5), "1.2345 kHz");
+        // the decades of a log axis have no step
+        assert_eq!(frequency_text_to(20.0, 0.0), "20 Hz");
+        assert_eq!(frequency_text_to(1000.0, 0.0), "1 kHz");
+        assert_eq!(frequency_text_to(f64::NAN, 1.0), "");
     }
 }

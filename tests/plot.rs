@@ -675,6 +675,76 @@ fn a_waveform_draws_from_the_whole_recording_down_to_single_samples(cx: &mut Tes
     }
 }
 
+/// What the waveform named "tape" says it shows.
+fn tape_shows(cx: &mut VisualTestContext) -> String {
+    use gpui_kit::test::TestQueryExt;
+    cx.update(|window, _| {
+        window
+            .find_by_label("tape")
+            .value()
+            .expect("a view")
+            .to_string()
+    })
+}
+
+#[gpui_kit::test]
+fn a_right_click_turns_a_waveform_into_a_spectrogram_and_back(cx: &mut TestAppContext) {
+    start(cx);
+    let tone = |hz: f32| -> Vec<f32> {
+        (0..96_000)
+            .map(|i| (std::f32::consts::TAU * hz * i as f32 / 48_000.0).sin() * 0.5)
+            .collect()
+    };
+    let (_, cx) = cx.add_window_view(|_, _| Tape {
+        left: Rc::new(Signal::from_rate(tone(1_000.0), 48_000.0)),
+        // a lane with nothing in it has to draw as well
+        right: Rc::new(Signal::from_rate(Vec::new(), 48_000.0)),
+    });
+    let draw = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            window.draw(cx).clear(cx);
+        });
+    };
+    let menu = |cx: &mut VisualTestContext, at: Point<Pixels>, keys: &str| {
+        cx.simulate_mouse_move(at, None, Modifiers::none());
+        cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::none());
+        cx.simulate_mouse_up(at, MouseButton::Right, Modifiers::none());
+        draw(cx);
+        cx.simulate_keystrokes(keys);
+        draw(cx);
+    };
+    draw(cx);
+    assert_eq!(tape_shows(cx), "Waveform");
+    let lane = cx
+        .debug_bounds(gpui_glass::plot::PLOT_AREA)
+        .expect("a lane");
+    // on the trace, whose own menu follows the two views
+    menu(cx, lane.center(), "down down enter");
+    assert_eq!(tape_shows(cx), "Spectrogram");
+
+    // every zoom on the way in and out draws, pictures late or not
+    for lines in [3.0, -3.0] {
+        for _ in 0..60 {
+            cx.simulate_event(ScrollEvent {
+                position: lane.center(),
+                delta: ScrollDelta::Lines(point(0.0, lines)),
+                ..Default::default()
+            });
+            draw(cx);
+        }
+    }
+    // the frequency axis has the plot's own menu: logarithmic
+    let axis = point(lane.left() + px(4.0), lane.center().y);
+    menu(cx, axis, "down down enter");
+    assert_eq!(tape_shows(cx), "Spectrogram");
+    // choosing the view on show keeps it; the other one goes back
+    menu(cx, lane.center(), "down down enter");
+    assert_eq!(tape_shows(cx), "Spectrogram");
+    menu(cx, lane.center(), "down enter");
+    assert_eq!(tape_shows(cx), "Waveform");
+}
+
 #[gpui_kit::test]
 fn every_kind_of_series_draws_on_every_kind_of_axis(cx: &mut TestAppContext) {
     // nothing here can be read back: this is the frames not panicking on

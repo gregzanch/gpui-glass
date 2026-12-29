@@ -104,6 +104,7 @@ A session lives in `/tmp/gpui-glass-verify-<uid>/<name>/`: `app.log` (the app's 
 | `Collapsing` | `button` | its title | `expanded` |
 | `progress_row` | `progressindicator` | the row's label | the percentage, `numeric` 0 to 1 |
 | `Player` | `group` | its id | "playing 0:01 / 0:10", `numeric` seconds |
+| `Waveform` | `group` | its id | "Waveform" or "Spectrogram" (right click a lane, then `key down`, `key enter`) |
 | text boxes | `textinput` | the placeholder | the text |
 | `Table` | `row`, `cell`, `columnheader` | the text | row: `selected` |
 | `Tree` | `treeitem` | the item's label | `selected`, `expanded` |

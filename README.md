@@ -19,7 +19,7 @@ It started as the `ui` module of beluga's app (`crates/fdtd-ui`), which now uses
 | `bind` | `Bind`: the handler a row wants, from the one line that stores its value: `cx.bind(\|view, on\| view.enabled = on)`, `cx.bind_value(..)` for sliders and number chips, `cx.press(..)` for buttons. |
 | `app` | `GlassApp`: start the app and open its window in one call. `root(cx)`: the root element of that window. |
 | `app_layout` | `Layout`: the window tiled the way the app says, as rows and columns of glass `Section`s, nested as needed, each a fixed size or a share of what is left, with dividers the user drags. `LayoutSizes` keeps the dragged sizes as one line of text to save. |
-| `plot` | `Plot`: engineering data over numeric axes, linear or log. The user zooms with the wheel (over an axis, that axis alone; Shift pans it), drags to pan, double clicks to fit, and right clicks to restyle a trace, switch an axis to log, change the plot's text and ticks, or add a callout or a marker line. What they did is a `PlotState`, saved as one line of text. `Waveform`: a long recording, one lane a channel, drawn from the smallest to the largest sample under every pixel so that no peak is lost. |
+| `plot` | `Plot`: engineering data over numeric axes, linear or log. The user zooms with the wheel (over an axis, that axis alone; Shift pans it), drags to pan, double clicks to fit, and right clicks to restyle a trace, switch an axis to log, change the plot's text and ticks, or add a callout or a marker line. What they did is a `PlotState`, saved as one line of text. `Waveform`: a long recording, one lane a channel, drawn from the smallest to the largest sample under every pixel so that no peak is lost; a right click shows it as a spectrogram. |
 | `table` | `Table`: columns and one closure that gives the cell at a row and column. Only rows in view are drawn. A click on a header sorts (numbers as numbers), header edges drag, rows select by click or arrow keys. Over gpui-component's `DataTable`. |
 | `tree` | `Tree`: `TreeItem`s with an id, a label and children, handed over on every draw; what is open and what is selected is kept by id. Over gpui-kit's `TreeState`. |
 | `controls` | `checkbox_row`, `Collapsing` (a heading whose rows slide away under it) and `progress_row` (its bar glides to a new value). |
@@ -539,6 +539,8 @@ use gpui_glass::plot::{Signal, Waveform};
 let left = Rc::new(Signal::from_rate(samples, 48_000.0)); // once, not per draw
 Waveform::new("take").channel("L", &left).channel("R", &right).cursor(playhead)
 ```
+
+Right click a lane to switch them all between the waveform and its spectrogram.
 
 A table and a tree are told what is in them the same way, on every draw:
 

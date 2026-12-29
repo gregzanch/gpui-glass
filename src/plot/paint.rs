@@ -5,8 +5,10 @@ use gpui_kit::*;
 
 use super::axis::{readout_text, tick_text, ticks, AxisScale, Tick};
 use super::series::{color_of, envelope, visible, Data, LineType, Series, SeriesKind, TraceStyle};
+use super::spectrogram::{Spectrogram, View};
 use super::state::{Annotation, Callout, LineStyle, MarkerLine, PlotState, PlotStyle};
-use super::{AxisLink, ValueFormat, ZoomHandler};
+use super::{AxisLink, MenuItems, Signal, ValueFormat, ZoomHandler};
+use crate::spectrum::{decibels, FLOOR_DB};
 use crate::theme::{self, fade, pal, pt, Palette};
 
 /// A series as this frame draws it: with the user's style over the app's,
@@ -41,6 +43,7 @@ pub(crate) struct Frame {
     pub interactive: bool,
     pub on_zoom: Option<ZoomHandler>,
     pub on_layout: Option<super::LayoutHandler>,
+    pub menu_items: Option<MenuItems>,
     pub state: Entity<PlotState>,
     pub link_x: Option<Entity<AxisLink>>,
 }
@@ -405,7 +408,7 @@ impl Frame {
         let mask = ContentMask { bounds: well };
         window.with_content_mask(Some(mask), |window| {
             for trace in &self.traces {
-                self.paint_trace(trace, &map, window);
+                self.paint_trace(trace, &map, window, cx);
             }
         });
         if self.traces.iter().all(|t| t.series.is_empty()) {
@@ -460,8 +463,11 @@ impl Frame {
     }
 
     /// One trace, clipped to the well by the caller's mask.
-    fn paint_trace(&self, trace: &Trace, map: &PlotMap, window: &mut Window) {
+    fn paint_trace(&self, trace: &Trace, map: &PlotMap, window: &mut Window, cx: &mut App) {
         match &trace.series.data {
+            Data::Spectrogram(signal, picture) => {
+                self.paint_spectrogram(trace.color, signal, picture, map, window, cx)
+            }
             Data::Signal(signal) => self.paint_signal(trace, signal, map, window),
             Data::Points(points, rising) => {
                 let points = &points[visible(points, *rising, self.scales[0], self.spans[0])];
@@ -469,6 +475,41 @@ impl Frame {
                 self.paint_samples(trace, placed, points.len(), map, window);
             }
         }
+    }
+
+    /// A signal by frequency. The picture is made for what the axes show;
+    /// until it is there the one before it stands in, moved and stretched
+    /// to its place on them.
+    fn paint_spectrogram(
+        &self,
+        color: Rgba,
+        signal: &Signal,
+        picture: &Entity<Spectrogram>,
+        map: &PlotMap,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        if signal.is_empty() {
+            return;
+        }
+        let well = map.well;
+        let view = View::of(map, signal, color, window.scale_factor());
+        picture.update(cx, |picture, cx| picture.request(signal, view, cx));
+        let drawn = picture
+            .read(cx)
+            .tile(signal)
+            .and_then(|tile| Some((tile.image.clone(), tile.place(map)?)));
+        if let Some((image, place)) = drawn {
+            let _ = window.paint_image(well, place, Corners::all(px(6.0)), image, 0, false);
+            return;
+        }
+        let size = self.style.text_size;
+        let line = shape("Analyzing\u{2026}", pal(cx).faint, size, window, cx);
+        let at = point(
+            well.center().x - line.width() * 0.5,
+            well.center().y - line_height(size, cx) * 0.5,
+        );
+        draw(&line, at, size, window, cx);
     }
 
     /// Samples as a line, steps or dots. `None` breaks the line.
@@ -831,11 +872,30 @@ impl Frame {
             window,
         );
         let [pointer_x, _] = map.values(at);
+        let pointer_at = map.positions(at);
 
         // the nearest sample of each trace, by x
         let mut rows: Vec<(Rgba, SharedString, String)> = Vec::new();
         let mut read_x: Option<f64> = None;
         for trace in &self.traces {
+            if let Data::Spectrogram(signal, picture) = &trace.series.data {
+                rule(
+                    point(well.left(), at.y),
+                    point(well.right(), at.y),
+                    p.hold_line,
+                    window,
+                );
+                rows.push((
+                    trace.color,
+                    trace.series.name.clone(),
+                    self.value_text(1, pointer_at[1]),
+                ));
+                let tile = picture.read(cx).tile(signal);
+                if let Some(amplitude) = tile.and_then(|tile| tile.amplitude(pointer_at)) {
+                    rows.push((trace.color, "Level".into(), level_text(amplitude)));
+                }
+                continue;
+            }
             let Some((_, sample)) = trace.series.nearest(pointer_x) else {
                 continue;
             };
@@ -862,9 +922,8 @@ impl Frame {
             ));
         }
 
-        let [pointer_at, _] = map.positions(at);
         let head = shape(
-            self.value_text(0, read_x.unwrap_or(pointer_at)),
+            self.value_text(0, read_x.unwrap_or(pointer_at[0])),
             p.ink,
             size,
             window,
@@ -963,6 +1022,7 @@ impl Frame {
                         let v = *signal.samples().get(i)?;
                         map.point([signal.x(i), v as f64])
                     }
+                    Data::Spectrogram(..) => None,
                 }
             };
             if trace.style.kind != SeriesKind::Points {
@@ -1007,6 +1067,16 @@ impl Frame {
             }
         }
         best
+    }
+}
+
+/// How the readout writes a spectrogram's `amplitude`.
+fn level_text(amplitude: f32) -> String {
+    let db = decibels(amplitude);
+    if db < FLOOR_DB {
+        format!("< {FLOOR_DB:.0} dBFS")
+    } else {
+        format!("{db:.1} dBFS")
     }
 }
 

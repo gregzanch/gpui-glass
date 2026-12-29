@@ -30,7 +30,8 @@
 //! - A long recording as a [`Signal`]: every pixel column from its lowest
 //!   to its highest sample, so nothing is lost or invented when thousands
 //!   of samples share a pixel, and a frame costs the same for a second of
-//!   sound as for an hour. [`Waveform`] is a plot set up for one.
+//!   sound as for an hour. [`Waveform`] is a plot set up for one, which a
+//!   right click turns into its spectrogram.
 //! - Marker lines and callouts ([`Annotation`]): the app's, and the ones
 //!   the user adds.
 //!
@@ -67,12 +68,13 @@ mod editor;
 mod interact;
 mod paint;
 mod series;
+mod spectrogram;
 mod state;
 mod waveform;
 
 use std::rc::Rc;
 
-use gpui_kit::component::menu::ContextMenuExt;
+use gpui_kit::component::menu::{ContextMenuExt, PopupMenu};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
@@ -99,6 +101,8 @@ use crate::theme::{self, fade, pal, pt};
 /// the distance between ticks, or the readout's resolution.
 pub(crate) type ValueFormat = Rc<dyn Fn(f64, f64) -> String>;
 pub(crate) type ZoomHandler = Rc<dyn Fn(PlotZoom, &mut Window, &mut App)>;
+/// Puts items of a view built on a plot at the top of its menu.
+pub(crate) type MenuItems = Rc<dyn Fn(PopupMenu, &mut App) -> PopupMenu>;
 pub(crate) type LayoutHandler = Rc<dyn Fn(&PlotMap, &mut Window, &mut App)>;
 
 /// The span of an x axis shared by several plots: give the same link to
@@ -140,6 +144,7 @@ pub struct Plot {
     link_x: Option<Entity<AxisLink>>,
     on_zoom: Option<ZoomHandler>,
     on_layout: Option<LayoutHandler>,
+    menu_items: Option<MenuItems>,
 }
 
 impl Plot {
@@ -161,6 +166,7 @@ impl Plot {
             link_x: None,
             on_zoom: None,
             on_layout: None,
+            menu_items: None,
         }
     }
 
@@ -346,6 +352,12 @@ impl Plot {
         self.on_layout = Some(Rc::new(f));
         self
     }
+
+    /// Items above the plot's own in the menu over the data.
+    pub(crate) fn menu_items(mut self, items: MenuItems) -> Self {
+        self.menu_items = Some(items);
+        self
+    }
 }
 
 /// Redraws the view that holds a plot when state the app owns changes.
@@ -418,7 +430,14 @@ impl RenderOnce for Plot {
             let all = shown
                 .iter()
                 .filter_map(|t| t.series.extent(axis, scales[axis]));
-            padded(extent(all.flatten()))
+            let all = extent(all.flatten());
+            // a spectrogram has edges of its own: no room past half the rate
+            match all {
+                Some([lo, hi]) if axis == 1 && lo < hi && shown[0].series.is_spectrogram() => {
+                    [lo, hi]
+                }
+                _ => padded(all),
+            }
         };
         let homes = [
             placed(scales[0], self.x.range).unwrap_or_else(|| fit(0)),
@@ -515,6 +534,7 @@ impl RenderOnce for Plot {
             interactive: self.interactive,
             on_zoom: self.on_zoom,
             on_layout: self.on_layout,
+            menu_items: self.menu_items,
             state: state.clone(),
             link_x: self.link_x,
         });

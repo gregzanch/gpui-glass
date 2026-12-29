@@ -6,6 +6,11 @@ A change that an app can notice gets a line under Unreleased in the pull request
 
 ## [Unreleased]
 
+### Added
+
+- Right-click a `Waveform` to switch its lanes between the waveform and a spectrogram, with a linear or logarithmic frequency axis and a readout of frequency and level. The time zoom and the playhead stay.
+- A `Waveform` is marked for the debug dump and the driver: a `group` whose value is the view on show.
+
 ## [1.2.0] - 2026-12-24
 
 ### Added

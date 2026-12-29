@@ -154,6 +154,7 @@ pub mod rest;
 pub mod rich_text;
 pub mod run;
 pub mod settings;
+mod spectrum;
 pub mod table;
 pub mod theme;
 pub mod toolbar;

@@ -138,4 +138,17 @@ impl Take {
 }
 ```
 
+### As a spectrogram
+
+![A two channel recording as spectrograms on logarithmic frequency axes: tone bursts in the left channel, a rising sweep in the right](images/waveform-spectrogram.webp)
+
+Right click a lane and choose **Spectrogram** to see all lanes by frequency, and **Waveform** to go back. There is nothing to add to your code.
+
+- Time runs as before, with the same zoom and playhead. Frequency runs from zero at the bottom to half the sample rate. It is in hertz when the signal's x is in seconds, as `Signal::from_rate` makes it.
+- Louder is brighter, from -96 dBFS to 0. The readout gives the frequency and level under the pointer. Levels take full scale to be 1.0.
+- Right click the frequency axis and choose **Logarithmic** to spread out the low end. The wheel over that axis zooms it.
+- Each view keeps its own annotations, styles and level or frequency zoom while the window is open.
+
+Each column is made of 4,096-sample Hann windows that overlap by at least 75% and keeps the loudest level, so a click still shows in a long recording. The picture is computed in the background for the part on screen. While you zoom, the last one stretches to fit until the next is ready.
+
 `Waveform` draws a lane for each channel over one shared time axis. For a signal among other traces, use `Series::signal` in a `Plot`. For a short clip with play buttons, use a [`Player`](player.md).
