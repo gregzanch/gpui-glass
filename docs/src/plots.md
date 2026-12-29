@@ -138,6 +138,26 @@ impl Take {
 }
 ```
 
+### Colored by frequency
+
+![A two channel recording colored by frequency: tone bursts and a sweep that go from red to green as they rise](images/waveform-bands.webp)
+
+Right click a lane and choose **Colored by frequency** to color all lanes by what is in the sound, and **Waveform** to go back. Low is red, the middle is green and high is blue. Sounds with several of these take the mix: low and middle together are yellow. A key over the first lane says where the bands meet.
+
+Color says which bands are there, not how loud they are: height still shows that. The bands are weighed by their RMS level, so a strong bass does not hide the rest.
+
+The bands meet at 300 Hz and 3 kHz, which suits voice and music. For another kind of signal, set your own:
+
+```rust,no_run
+# use std::rc::Rc;
+# use gpui_glass::plot::{Signal, Waveform};
+# fn f(left: &Rc<Signal>) -> Waveform {
+Waveform::new("take").channel("Left", left).bands(5.0, 40.0)
+# }
+```
+
+They are in hertz when the signal's x is in seconds. The filters are Linkwitz-Riley crossovers (24 dB an octave) without delay, so a color sits on its sound. Each color covers at least one period of the lower split. The bands are worked out in the background, once for each signal, and the waveform keeps its plain color until they are ready. Zoom, styles and annotations are the same as in the plain waveform.
+
 ### As a spectrogram
 
 ![A two channel recording as spectrograms on logarithmic frequency axes: tone bursts in the left channel, a rising sweep in the right](images/waveform-spectrogram.webp)
@@ -147,7 +167,7 @@ Right click a lane and choose **Spectrogram** to see all lanes by frequency, and
 - Time runs as before, with the same zoom and playhead. Frequency runs from zero at the bottom to half the sample rate. It is in hertz when the signal's x is in seconds, as `Signal::from_rate` makes it.
 - Louder is brighter, from -96 dBFS to 0. The readout gives the frequency and level under the pointer. Levels take full scale to be 1.0.
 - Right click the frequency axis and choose **Logarithmic** to spread out the low end. The wheel over that axis zooms it.
-- Each view keeps its own annotations, styles and level or frequency zoom while the window is open.
+- It keeps its own annotations, styles and frequency zoom, apart from the waveform's, while the window is open.
 
 Each column is made of 4,096-sample Hann windows that overlap by at least 75% and keeps the loudest level, so a click still shows in a long recording. The picture is computed in the background for the part on screen. While you zoom, the last one stretches to fit until the next is ready.
 

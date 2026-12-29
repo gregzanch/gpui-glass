@@ -31,7 +31,7 @@
 //!   to its highest sample, so nothing is lost or invented when thousands
 //!   of samples share a pixel, and a frame costs the same for a second of
 //!   sound as for an hour. [`Waveform`] is a plot set up for one, which a
-//!   right click turns into its spectrogram.
+//!   right click colors by frequency or turns into its spectrogram.
 //! - Marker lines and callouts ([`Annotation`]): the app's, and the ones
 //!   the user adds.
 //!
@@ -64,6 +64,7 @@
 //! ([`PlotState::to_pref`]) and watch or change it.
 
 mod axis;
+mod bands;
 mod editor;
 mod interact;
 mod paint;
@@ -145,6 +146,7 @@ pub struct Plot {
     on_zoom: Option<ZoomHandler>,
     on_layout: Option<LayoutHandler>,
     menu_items: Option<MenuItems>,
+    key: Vec<(Rgba, SharedString)>,
 }
 
 impl Plot {
@@ -167,6 +169,7 @@ impl Plot {
             on_zoom: None,
             on_layout: None,
             menu_items: None,
+            key: Vec::new(),
         }
     }
 
@@ -353,6 +356,12 @@ impl Plot {
         self
     }
 
+    /// What colors mean, where a legend goes: to read, not to press.
+    pub(crate) fn key(mut self, key: Vec<(Rgba, SharedString)>) -> Self {
+        self.key = key;
+        self
+    }
+
     /// Items above the plot's own in the menu over the data.
     pub(crate) fn menu_items(mut self, items: MenuItems) -> Self {
         self.menu_items = Some(items);
@@ -454,7 +463,18 @@ impl RenderOnce for Plot {
 
         let show_legend = self.legend.unwrap_or(self.series.len() > 1);
         let header = (self.y.label.is_some() || show_legend).then(|| {
+            let swatch = |color: Rgba| div().w(px(12.0)).h(px(3.0)).rounded(px(1.5)).bg(color);
             let mut legend = div().flex().flex_wrap().justify_end().gap_x(px(12.0));
+            legend = legend.children(self.key.iter().map(|(color, words)| {
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.0))
+                    .text_size(pt(theme::TEXT_CAPTION, cx))
+                    .text_color(p.ink_2)
+                    .child(swatch(*color))
+                    .child(words.clone())
+            }));
             if show_legend {
                 for (i, trace) in traces.iter().enumerate() {
                     let name = trace.series.name.clone();
@@ -473,11 +493,7 @@ impl RenderOnce for Plot {
                             .text_size(pt(theme::TEXT_CAPTION, cx))
                             .text_color(if off { p.faint } else { p.ink_2 })
                             .hover(|s| s.text_color(p.ink))
-                            .child(div().w(px(12.0)).h(px(3.0)).rounded(px(1.5)).bg(if off {
-                                fade(color, 0.3)
-                            } else {
-                                color
-                            }))
+                            .child(swatch(if off { fade(color, 0.3) } else { color }))
                             .child(name)
                             .on_click(move |_, _, cx| {
                                 toggle.update(cx, |state, cx| {

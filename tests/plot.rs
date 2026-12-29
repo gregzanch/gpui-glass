@@ -688,7 +688,7 @@ fn tape_shows(cx: &mut VisualTestContext) -> String {
 }
 
 #[gpui_kit::test]
-fn a_right_click_turns_a_waveform_into_a_spectrogram_and_back(cx: &mut TestAppContext) {
+fn a_right_click_chooses_what_a_waveform_shows(cx: &mut TestAppContext) {
     start(cx);
     let tone = |hz: f32| -> Vec<f32> {
         (0..96_000)
@@ -719,8 +719,21 @@ fn a_right_click_turns_a_waveform_into_a_spectrogram_and_back(cx: &mut TestAppCo
     let lane = cx
         .debug_bounds(gpui_glass::plot::PLOT_AREA)
         .expect("a lane");
-    // on the trace, whose own menu follows the two views
+    // on the trace, whose own menu follows the views
     menu(cx, lane.center(), "down down enter");
+    assert_eq!(tape_shows(cx), "Colored by frequency");
+    // from the whole of it to a line through single samples, and back
+    for lines in [3.0, -3.0] {
+        for _ in 0..90 {
+            cx.simulate_event(ScrollEvent {
+                position: lane.center(),
+                delta: ScrollDelta::Lines(point(0.0, lines)),
+                ..Default::default()
+            });
+            draw(cx);
+        }
+    }
+    menu(cx, lane.center(), "down down down enter");
     assert_eq!(tape_shows(cx), "Spectrogram");
 
     // every zoom on the way in and out draws, pictures late or not
@@ -738,8 +751,8 @@ fn a_right_click_turns_a_waveform_into_a_spectrogram_and_back(cx: &mut TestAppCo
     let axis = point(lane.left() + px(4.0), lane.center().y);
     menu(cx, axis, "down down enter");
     assert_eq!(tape_shows(cx), "Spectrogram");
-    // choosing the view on show keeps it; the other one goes back
-    menu(cx, lane.center(), "down down enter");
+    // choosing the view on show keeps it; the first one goes back
+    menu(cx, lane.center(), "down down down enter");
     assert_eq!(tape_shows(cx), "Spectrogram");
     menu(cx, lane.center(), "down enter");
     assert_eq!(tape_shows(cx), "Waveform");

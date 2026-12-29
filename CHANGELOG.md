@@ -6,6 +6,10 @@ A change that an app can notice gets a line under Unreleased in the pull request
 
 ## [Unreleased]
 
+### Added
+
+- Right-click a `Waveform` and choose "Colored by frequency": red where the sound is low, green in the middle, blue where it is high, and the mix where it is several, with a key over the lanes. `Waveform::bands` sets where the bands meet (300 Hz and 3 kHz by default).
+
 ## [1.3.0] - 2026-12-28
 
 ### Added

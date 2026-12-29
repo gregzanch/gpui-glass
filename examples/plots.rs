@@ -15,8 +15,8 @@
 //! - right click an axis to switch it between linear and log
 //! - right click the plot to add a callout or a line, or to change the
 //!   plot's own style; drag what you added, double click it to edit it
-//! - right click the recording to see it as a spectrogram, and then its
-//!   frequency axis to make that logarithmic
+//! - right click the recording to color it by frequency, or to see it as a
+//!   spectrogram, and then its frequency axis to make that logarithmic
 //!
 //! The response plot keeps what you do to it in a `PlotState` the example
 //! owns: its saved line shows under the sliders, and `GLASS_PLOT=<line>`

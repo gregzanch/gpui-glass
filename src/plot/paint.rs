@@ -1,9 +1,13 @@
 //! Drawing one frame of a [`Plot`](super::Plot): the well, the grid and
 //! tick labels, the traces, the annotations and the pointer's readout.
 
+use std::ops::Range;
+use std::sync::Arc;
+
 use gpui_kit::*;
 
 use super::axis::{readout_text, tick_text, ticks, AxisScale, Tick};
+use super::bands::Bands;
 use super::series::{color_of, envelope, visible, Data, LineType, Series, SeriesKind, TraceStyle};
 use super::spectrogram::{Spectrogram, View};
 use super::state::{Annotation, Callout, LineStyle, MarkerLine, PlotState, PlotStyle};
@@ -18,6 +22,53 @@ pub(crate) struct Trace {
     pub series: Series,
     pub style: TraceStyle,
     pub color: Rgba,
+}
+
+impl Trace {
+    /// The bands `signal`, the trace's own, is colored by: `None` for a
+    /// trace of one color, and until they are worked out.
+    fn bands(&self, signal: &Signal, cx: &mut App) -> Option<Arc<Bands>> {
+        let (tint, splits) = self.series.tint.as_ref()?;
+        tint.update(cx, |tint, cx| tint.bands(signal, *splits, cx))
+    }
+}
+
+/// The color of sample `index`: its bands', or `plain` without any.
+fn tinted(bands: Option<&Bands>, index: usize, plain: Rgba) -> Rgba {
+    let at = index as f64;
+    bands
+        .and_then(|bands| bands.color(at, at + 1.0))
+        .unwrap_or(plain)
+}
+
+/// `samples` in runs of about one color each, for lines `width` wide: a path
+/// has one color, and one for every pair of samples would be many.
+fn color_runs(
+    bands: Option<&Bands>,
+    samples: Range<usize>,
+    plain: Rgba,
+    width: Pixels,
+) -> Vec<(Range<usize>, Rgba)> {
+    // too close to tell apart
+    let near = |a: Rgba, b: Rgba| {
+        let apart = (a.r - b.r).abs().max((a.g - b.g).abs());
+        apart.max((a.b - b.b).abs()) < 0.03
+    };
+    if bands.is_none() {
+        return vec![(samples, plain)];
+    }
+    // a look at every other point of the width is enough
+    let step = (samples.len() * 2 / (width.as_f32().max(1.0) as usize).max(1)).max(1);
+    let mut runs: Vec<(Range<usize>, Rgba)> = Vec::new();
+    for at in samples.clone().step_by(step) {
+        let end = (at + step).min(samples.end);
+        let color = tinted(bands, at + (end - at) / 2, plain);
+        match runs.last_mut() {
+            Some((run, held)) if near(*held, color) => run.end = end,
+            _ => runs.push((at..end, color)),
+        }
+    }
+    runs
 }
 
 /// Everything one frame of a plot draws with and reacts with.
@@ -468,7 +519,10 @@ impl Frame {
             Data::Spectrogram(signal, picture) => {
                 self.paint_spectrogram(trace.color, signal, picture, map, window, cx)
             }
-            Data::Signal(signal) => self.paint_signal(trace, signal, map, window),
+            Data::Signal(signal) => {
+                let bands = trace.bands(signal, cx);
+                self.paint_signal(trace, signal, bands.as_deref(), map, window)
+            }
             Data::Points(points, rising) => {
                 let points = &points[visible(points, *rising, self.scales[0], self.spans[0])];
                 let placed = points.iter().map(|pt| map.point(*pt));
@@ -591,7 +645,8 @@ impl Frame {
     fn paint_signal(
         &self,
         trace: &Trace,
-        signal: &super::Signal,
+        signal: &Signal,
+        bands: Option<&Bands>,
         map: &PlotMap,
         window: &mut Window,
     ) {
@@ -621,16 +676,22 @@ impl Frame {
             let from = (i0.floor() - 1.0).clamp(0.0, last) as usize;
             let to = ((i1.ceil() + 1.0).clamp(0.0, last) as usize + 1).min(signal.len());
             let samples = &signal.samples()[from..to];
-            let placed = samples
-                .iter()
-                .enumerate()
-                .map(|(k, &v)| map.point([signal.x(from + k), v as f64]));
-            self.paint_samples(trace, placed, samples.len(), map, window);
+            let place = |i: usize| map.point([signal.x(i), signal.samples()[i] as f64]);
+            for (run, color) in color_runs(bands, from..to, trace.color, well.size.width) {
+                let part = Trace {
+                    color,
+                    ..trace.clone()
+                };
+                // a run starts a sample early, to join the one before it
+                let run = run.start.saturating_sub(1).max(from)..run.end;
+                self.paint_samples(&part, run.map(place), samples.len(), map, window);
+            }
             // room between them: show where each sample is
             if per_pixel < 0.125 && trace.style.kind == SeriesKind::Line {
                 for (k, &v) in samples.iter().enumerate() {
                     if let Some(at) = map.point([signal.x(from + k), v as f64]) {
-                        disc(at, trace.style.width + 1.5, trace.color, window);
+                        let color = tinted(bands, from + k, trace.color);
+                        disc(at, trace.style.width + 1.5, color, window);
                     }
                 }
             }
@@ -642,11 +703,6 @@ impl Frame {
         let columns = (well.size.width.as_f32() / step).ceil() as usize;
         let y_of = |v: f32| -> Option<Pixels> { Some(map.y(self.scales[1].place(v as f64)?)) };
         let band = trace.series.rms && self.scales[1] == AxisScale::Linear;
-        let peak_color = if band {
-            fade(trace.color, 0.5)
-        } else {
-            trace.color
-        };
         // where the last column ended, to join this one to it
         let mut before: Option<(Pixels, Pixels)> = None;
         for c in 0..columns {
@@ -679,7 +735,10 @@ impl Frame {
                 point(x, top - thin * 0.5),
                 size(px(step), (bottom - top).max(px(0.0)) + thin),
             );
-            window.paint_quad(fill(bar, peak_color));
+            let color = bands
+                .and_then(|bands| bands.color(a, b))
+                .unwrap_or(trace.color);
+            window.paint_quad(fill(bar, if band { fade(color, 0.5) } else { color }));
             if band {
                 let rms = peak.rms.min(peak.max.abs().max(peak.min.abs()));
                 if let (Some(up), Some(down)) =
@@ -687,7 +746,7 @@ impl Frame {
                 {
                     if down > up {
                         let inner = Bounds::new(point(x, up), size(px(step), down - up));
-                        window.paint_quad(fill(inner, trace.color));
+                        window.paint_quad(fill(inner, color));
                     }
                 }
             }
@@ -896,8 +955,14 @@ impl Frame {
                 }
                 continue;
             }
-            let Some((_, sample)) = trace.series.nearest(pointer_x) else {
+            let Some((index, sample)) = trace.series.nearest(pointer_x) else {
                 continue;
+            };
+            let color = match &trace.series.data {
+                Data::Signal(signal) => {
+                    tinted(trace.bands(signal, cx).as_deref(), index, trace.color)
+                }
+                _ => trace.color,
             };
             let (Some(x), Some(y)) = (
                 self.scales[0].place(sample[0]),
@@ -910,16 +975,12 @@ impl Frame {
             }
             let dot = point(map.x(x), map.y(y));
             if well.contains(&dot) {
-                disc(dot, 5.5, fade(trace.color, 0.3), window);
-                disc(dot, 3.0, trace.color, window);
+                disc(dot, 5.5, fade(color, 0.3), window);
+                disc(dot, 3.0, color, window);
             }
             // the box reads x once, from the first trace under the pointer
             read_x.get_or_insert(x);
-            rows.push((
-                trace.color,
-                trace.series.name.clone(),
-                self.value_text(1, y),
-            ));
+            rows.push((color, trace.series.name.clone(), self.value_text(1, y)));
         }
 
         let head = shape(

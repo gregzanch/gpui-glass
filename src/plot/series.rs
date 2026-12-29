@@ -8,6 +8,7 @@ use std::sync::Arc;
 use gpui_kit::{App, Entity, Pixels, Point, Rgba, SharedString};
 
 use super::axis::AxisScale;
+use super::bands::Tint;
 use super::spectrogram::Spectrogram;
 use crate::theme::{accent, pal, rgb8};
 
@@ -148,6 +149,8 @@ pub struct Series {
     pub(crate) style: TraceStyle,
     /// Draw a signal's RMS band inside its peaks.
     pub(crate) rms: bool,
+    /// Color a signal by its frequencies, split at these two.
+    pub(crate) tint: Option<(Entity<Tint>, [f64; 2])>,
 }
 
 impl Series {
@@ -181,6 +184,7 @@ impl Series {
             data: Data::Points(points, rising),
             style: TraceStyle::default(),
             rms: false,
+            tint: None,
         }
     }
 
@@ -196,6 +200,7 @@ impl Series {
                 ..TraceStyle::default()
             },
             rms: false,
+            tint: None,
         }
     }
 
@@ -215,6 +220,13 @@ impl Series {
     /// peaks, as audio editors do. Only a [`Series::signal`] has one.
     pub fn rms(mut self, show: bool) -> Self {
         self.rms = show;
+        self
+    }
+
+    /// Color a [`Series::signal`] by how its low, middle and high bands
+    /// compare, which meet at `splits` (cycles per unit of x).
+    pub(crate) fn tint(mut self, tint: &Entity<Tint>, splits: [f64; 2]) -> Self {
+        self.tint = Some((tint.clone(), splits));
         self
     }
 

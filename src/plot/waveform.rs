@@ -6,6 +6,7 @@ use std::sync::Arc;
 use gpui_kit::component::menu::PopupMenuItem;
 use gpui_kit::*;
 
+use super::bands::{band_color, Tint, SPLITS};
 use super::series::{Series, Signal};
 use super::spectrogram::Spectrogram;
 use super::{AxisLink, MenuItems, Plot, PlotState, PlotStyle};
@@ -23,13 +24,18 @@ use crate::theme::accent;
 /// axis itself. Everything else a [`Plot`] does, a lane does too: the
 /// readout, marker lines and callouts, the style editors.
 ///
-/// A right click on a lane switches them all between the waveform and its
-/// spectrogram: frequency from zero to half the sample rate, brighter where
-/// it is louder, down to 96 dB under a full scale of 1. The time axis and
-/// the playhead stay; each view keeps its own annotations and the zoom of
-/// its own upright axis, and a right click on the frequency axis makes it
-/// logarithmic. The frequencies are in hertz when the signals' x axis is in
-/// seconds.
+/// A right click on a lane chooses what they all show. The time axis and
+/// the playhead stay, and frequencies are in hertz when the signals' x axis
+/// is in seconds.
+///
+/// - The waveform in one color.
+/// - The waveform colored by frequency: red where it is low, green in the
+///   middle, blue where it is high, and the mix where it is several. A key
+///   over the first lane says where they meet ([`bands`](Self::bands)).
+/// - Its spectrogram: frequency from zero to half the sample rate, brighter
+///   where it is louder, down to 96 dB under a full scale of 1. It keeps
+///   its own annotations and the zoom of its own upright axis, and a right
+///   click on that axis makes it logarithmic.
 ///
 /// ```no_run
 /// # use gpui_kit::*;
@@ -55,6 +61,7 @@ pub struct Waveform {
     lane_height: f32,
     level: Option<[f64; 2]>,
     rms: bool,
+    splits: [f64; 2],
     color: Option<Rgba>,
     style: PlotStyle,
 }
@@ -70,6 +77,7 @@ impl Waveform {
             lane_height: 120.0,
             level: Some([-1.0, 1.0]),
             rms: true,
+            splits: SPLITS,
             color: None,
             style: PlotStyle {
                 x_ticks: 10,
@@ -122,6 +130,17 @@ impl Waveform {
         self
     }
 
+    /// Where the low, middle and high bands meet when the user colors the
+    /// waveform by frequency: 300 and 3000 Hz by default, for sound. In
+    /// cycles per unit of the signals' x axis; two that are not positive and
+    /// apart are ignored.
+    pub fn bands(mut self, low: f64, high: f64) -> Self {
+        if low > 0.0 && low < high && high.is_finite() {
+            self.splits = [low, high];
+        }
+        self
+    }
+
     /// How the lanes are drawn: text size, ticks, grid, colors.
     pub fn style(mut self, style: PlotStyle) -> Self {
         self.style = style.normalized();
@@ -134,15 +153,17 @@ impl Waveform {
 enum Shown {
     #[default]
     Waveform,
+    Colored,
     Spectrogram,
 }
 
 impl Shown {
-    const ALL: [Shown; 2] = [Shown::Waveform, Shown::Spectrogram];
+    const ALL: [Shown; 3] = [Shown::Waveform, Shown::Colored, Shown::Spectrogram];
 
     fn name(self) -> &'static str {
         match self {
             Shown::Waveform => "Waveform",
+            Shown::Colored => "Colored by frequency",
             Shown::Spectrogram => "Spectrogram",
         }
     }
@@ -184,6 +205,7 @@ impl RenderOnce for Waveform {
             |_, _| AxisLink::default(),
         );
         let color = self.color.unwrap_or_else(|| accent(cx));
+        let splits = self.splits;
         let count = self.channels.len();
         let lanes: Vec<Plot> = self
             .channels
@@ -195,14 +217,17 @@ impl RenderOnce for Waveform {
                 };
                 // both states every frame: one not asked for is forgotten,
                 // and with it the user's work in the view not on show
-                let states = Shown::ALL.map(|view| {
-                    window.use_keyed_state(part(&format!("{view:?}")), cx, |_, _| {
-                        PlotState::default()
-                    })
+                let [by_level, by_frequency] = ["level", "frequency"].map(|axis| {
+                    window.use_keyed_state(part(axis), cx, |_, _| PlotState::default())
                 });
-                // another plot for each view, since their y axes differ
-                let mut plot = Plot::new(part(shown.name()))
-                    .state(&states[shown as usize])
+                // another plot for each upright axis; the two waveforms
+                // share theirs, and what the user did to it
+                let (axis, state) = match shown {
+                    Shown::Waveform | Shown::Colored => ("by-level", by_level),
+                    Shown::Spectrogram => ("by-frequency", by_frequency),
+                };
+                let mut plot = Plot::new(part(axis))
+                    .state(&state)
                     .y_label(name.clone())
                     .x_format_to(time_text_to)
                     .legend(false)
@@ -212,8 +237,16 @@ impl RenderOnce for Waveform {
                     .height(self.lane_height)
                     .menu_items(menu_items.clone());
                 plot = match shown {
-                    Shown::Waveform => {
-                        let series = Series::signal(name, &signal).rms(self.rms).color(color);
+                    Shown::Waveform | Shown::Colored => {
+                        let mut series = Series::signal(name, &signal).rms(self.rms).color(color);
+                        if shown == Shown::Colored {
+                            let tint =
+                                window.use_keyed_state(part("tint"), cx, |_, _| Tint::default());
+                            series = series.tint(&tint, splits);
+                            if i == 0 {
+                                plot = plot.key(band_key(splits));
+                            }
+                        }
                         let plot = plot.series(series);
                         match self.level {
                             Some([lo, hi]) => plot.y_range(lo, hi),
@@ -287,6 +320,19 @@ pub fn time_text_to(seconds: f64, step: f64) -> String {
     } else {
         format!("{} \u{b5}s", number_text(seconds * 1e6, step * 1e6, 9))
     }
+}
+
+/// The bands' colors and what each covers.
+fn band_key([low, high]: [f64; 2]) -> Vec<(Rgba, SharedString)> {
+    let (low, high) = (frequency_text_to(low, 0.0), frequency_text_to(high, 0.0));
+    let words = [
+        format!("under {low}"),
+        format!("{low} to {high}"),
+        format!("over {high}"),
+    ];
+    let key = words.into_iter().enumerate();
+    key.map(|(band, words)| (band_color(band), words.into()))
+        .collect()
 }
 
 /// A frequency in hertz as a text fine enough to tell frequencies `step`
