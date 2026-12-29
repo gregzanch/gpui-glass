@@ -6,6 +6,8 @@ A change that an app can notice gets a line under Unreleased in the pull request
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-29
+
 ### Added
 
 - Interactive plots, waveform lanes and player displays have a top-right zoom and pan lock. It appears on hover and stays visible while locked. `PlotState` saves the lock with the view.
@@ -160,7 +162,8 @@ The crate as it left beluga's app and became a repository of its own. It was not
 - `color_picker`, `help`, `icons` (39 glyphs), `hide`, `rest` and `pointer`.
 - Examples: `gallery`, `minimal`, `widgets`, `icons`, `settings`, `toolbar`, `frost`, `workspace` and `layout`.
 
-[Unreleased]: https://github.com/gregzanch/gpui-glass/compare/v1.6.0...HEAD
+[Unreleased]: https://github.com/gregzanch/gpui-glass/compare/v1.7.0...HEAD
+[1.7.0]: https://github.com/gregzanch/gpui-glass/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/gregzanch/gpui-glass/compare/v1.4.0...v1.6.0
 [1.4.0]: https://github.com/gregzanch/gpui-glass/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/gregzanch/gpui-glass/compare/v1.2.0...v1.3.0
