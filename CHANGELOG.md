@@ -6,6 +6,15 @@ A change that an app can notice gets a line under Unreleased in the pull request
 
 ## [Unreleased]
 
+### Added
+
+- Interactive plots, waveform lanes and player displays have a top-right zoom and pan lock. It appears on hover and stays visible while locked. `PlotState` saves the lock with the view.
+- `MeasurementCursors` reports sample differences, slope, frequency and RMS. `PlotNavigator` controls the visible range. `RangeSlider` selects an interval on a linear or logarithmic rail.
+- `NodeEditor`, `TimelineEditor` and `CurveEditor` edit typed connections, timed regions and keyframes, and linear, spline or Bézier curves.
+- `MultiSelect` filters options and shows removable chips. `Table::editable` adds inline editing, rectangular selections and tab-separated copy and paste.
+- `LogConsole` shows a searchable, bounded live log. `ToastStack` displays timed messages with actions and progress. Run `cargo run --example workbench` to try the new controls.
+- Controls animate state changes by default. Notifications slide and fade in and out. `gpui_glass::init` follows the system reduced-motion preference, including changes while the app runs.
+
 ## [1.6.0] - 2026-12-29
 
 ### Added

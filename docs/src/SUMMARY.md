@@ -32,6 +32,7 @@
 
 - [Plots and waveforms](plots.md)
 - [Scientific plots](scientific.md)
+- [Signal workbench](workbench.md)
 - [Tables and trees](tables-and-trees.md)
 - [Loaders and status](feedback.md)
 - [Player](player.md)

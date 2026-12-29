@@ -47,6 +47,8 @@
 //! | The plot | zoom both axes about the pointer | pan along x | zoom both axes | pan | fit the data again |
 //! | An axis | zoom that axis | pan that axis | zoom that axis | pan that axis | fit that axis |
 //!
+//! - Hover to reveal the top-right lock. It stops zoom, pan and fit on
+//!   the plot and both axes, and stays visible until unlocked.
 //! - The pointer shows a crosshair and reads the nearest sample of every
 //!   trace.
 //! - A legend entry hides and shows its trace.
@@ -74,7 +76,8 @@ mod editor;
 mod heatmap;
 mod interact;
 mod layers;
-mod paint;
+mod measurement;
+pub(crate) mod paint;
 mod polar;
 mod series;
 mod spectrogram;
@@ -84,6 +87,8 @@ mod waveform;
 use std::rc::Rc;
 
 use gpui_kit::component::menu::{ContextMenuExt, PopupMenu};
+use gpui_kit::component::tooltip::Tooltip;
+use gpui_kit::component::{Icon, Sizable};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
@@ -91,6 +96,7 @@ pub use axis::{nice_step, nice_ticks, tick_text, ticks, AxisScale, Tick};
 pub use editor::PLOT_EDITOR;
 pub use heatmap::{ColorScale, Heatmap};
 pub use layers::{Band, Span};
+pub use measurement::{Measurement, MeasurementCursors, PlotNavigator};
 pub use paint::PlotMap;
 pub use polar::PolarPlot;
 pub use series::{
@@ -107,6 +113,9 @@ use editor::{part, Base};
 use paint::{Frame, Trace};
 use series::color_of;
 
+use crate::debug::{Mark, Marked};
+use crate::focus::Pressable;
+use crate::icons::Glyph;
 use crate::theme::{self, fade, pal, pt};
 
 /// Writes a value of an axis, given the value and how fine it should read:
@@ -135,6 +144,10 @@ struct AxisSpec {
 
 /// The debug selector of a plot's drawing area, for tests.
 pub const PLOT_AREA: &str = "plot-area";
+/// The debug selector of the zoom and pan lock, also used by the player.
+pub const PLOT_LOCK: &str = "plot-lock";
+pub(crate) const LOCK_SIZE: f32 = 22.;
+const LOCK_INSET: f32 = 3.;
 /// The start of the debug selector of a legend entry, for tests: the
 /// first is `plot-legend-0`.
 pub const PLOT_LEGEND: &str = "plot-legend";
@@ -145,6 +158,7 @@ pub struct Plot {
     id: ElementId,
     series: Vec<Series>,
     layers: layers::Layers,
+    cursors: Option<MeasurementCursors>,
     x: AxisSpec,
     y: AxisSpec,
     fixed: Vec<Annotation>,
@@ -169,6 +183,7 @@ impl Plot {
             id: id.into(),
             series: Vec::new(),
             layers: layers::Layers::default(),
+            cursors: None,
             x: AxisSpec::default(),
             y: AxisSpec::default(),
             fixed: Vec::new(),
@@ -191,6 +206,12 @@ impl Plot {
     /// by, so two series of one plot should not share one.
     pub fn series(mut self, series: Series) -> Self {
         self.series.push(series);
+        self
+    }
+
+    /// Overlay sample-snapped A/B cursors and show their measurements below the axes.
+    pub fn cursors(mut self, cursors: MeasurementCursors) -> Self {
+        self.cursors = Some(cursors);
         self
     }
 
@@ -406,6 +427,45 @@ struct Watch {
     _link: Option<Subscription>,
 }
 
+/// A small glyph on a larger target. Keep its presses off the underlying
+/// canvas, which otherwise starts a pan or seeks in the player.
+pub(crate) fn lock_button(
+    id: &ElementId,
+    locked: bool,
+    toggle: impl Fn(&mut App) + 'static,
+    cx: &App,
+) -> Stateful<Div> {
+    let p = pal(cx);
+    let (glyph, label) = if locked {
+        (Glyph::Lock, "Unlock zoom and pan")
+    } else {
+        (Glyph::Unlock, "Lock zoom and pan")
+    };
+    div()
+        .id(part(id, "navigation-lock"))
+        .debug_selector(|| PLOT_LOCK.into())
+        .mark(Mark::button(label).checked(locked))
+        .absolute()
+        .size(pt(LOCK_SIZE, cx))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(pt(5., cx))
+        .bg(fade(p.ground, 0.7))
+        .text_color(if locked { p.ink_2 } else { p.muted })
+        .hover(|s| s.bg(p.ground).text_color(p.ink))
+        .cursor_pointer()
+        .child(Icon::new(glyph).with_size(pt(14., cx)))
+        .key_stop(cx)
+        .tooltip(move |w, cx| Tooltip::new(label).build(w, cx))
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_scroll(|_, _, cx| cx.stop_propagation())
+        .on_click(move |_, _, cx| {
+            cx.stop_propagation();
+            toggle(cx);
+        })
+}
+
 impl RenderOnce for Plot {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let p = pal(cx);
@@ -581,7 +641,22 @@ impl RenderOnce for Plot {
                 heatmap::Raster::default()
             })
         });
+        let measurement = self.cursors.as_ref().map(|c| c.readout(cx));
+        let grip = if self.cursors.is_some() {
+            ["cursor-a", "cursor-b"].map(|name| {
+                let index = usize::from(name == "cursor-b");
+                crate::motion::eased_flag(
+                    part(&id, name),
+                    matches!(snapshot.live.drag,Some(state::Drag::Cursor(i)) if i==index),
+                    window,
+                    cx,
+                )
+            })
+        } else {
+            [0.; 2]
+        };
         let frame = Rc::new(Frame {
+            cursors: self.cursors,
             layers: self.layers,
             raster,
             traces: shown,
@@ -608,6 +683,9 @@ impl RenderOnce for Plot {
                 |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
                 move |bounds, hitbox, window, cx| {
                     let (map, grips) = frame.paint(bounds, window, cx);
+                    if let Some(cursors) = &frame.cursors {
+                        cursors.paint(&map, grip, window, cx);
+                    }
                     if let Some(on_layout) = &frame.on_layout {
                         on_layout(&map, window, cx);
                     }
@@ -619,10 +697,14 @@ impl RenderOnce for Plot {
                         (live.hover, live.drag.is_some() || live.editor.is_some())
                     };
                     if let Some(at) = hover.filter(|_| hitbox.is_hovered(window)) {
-                        let style = interact::cursor(&frame, &map, &grips, at);
+                        let style = interact::cursor(&frame, &map, &grips, at, cx);
                         window.set_cursor_style(style, &hitbox);
                         let free = interact::grip_at(&grips, at).is_none();
-                        if !busy && free && map.well.contains(&at) {
+                        if !busy
+                            && free
+                            && frame.cursor_at(&map, at).is_none()
+                            && map.well.contains(&at)
+                        {
                             frame.paint_readout(at, &map, window, cx);
                         }
                     }
@@ -637,7 +719,31 @@ impl RenderOnce for Plot {
             .flex_1()
             .min_h(px(0.0))
             .w_full()
-            .child(area);
+            .relative()
+            .child(area)
+            .when(
+                self.interactive && (snapshot.navigation_locked || snapshot.live.hover.is_some()),
+                |area| {
+                    let lock = lock_button(
+                        &id,
+                        snapshot.navigation_locked,
+                        move |cx| {
+                            state.update(cx, |s, cx| {
+                                s.navigation_locked = !s.navigation_locked;
+                                if matches!(s.live.drag, Some(state::Drag::Pan { .. })) {
+                                    s.live.drag = None;
+                                }
+                                cx.notify();
+                            });
+                        },
+                        cx,
+                    );
+                    area.child(
+                        lock.top(paint::line_height(style.text_size, cx) * 0.5 + px(LOCK_INSET))
+                            .right(px(paint::RIGHT_MARGIN + LOCK_INSET)),
+                    )
+                },
+            );
         let area = if self.interactive {
             let frame = frame.clone();
             area.context_menu(move |menu, _, cx| editor::menu(menu, &frame, cx))
@@ -677,6 +783,7 @@ impl RenderOnce for Plot {
             .children(header)
             .child(area)
             .children(footer)
+            .children(measurement)
             .children(panel)
     }
 }

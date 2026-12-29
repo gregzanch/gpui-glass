@@ -31,6 +31,11 @@
 //! }
 //! ```
 
+mod console;
+mod toast;
+pub use console::{LogConsole, LogLevel};
+pub use toast::{Toast, ToastId, ToastStack};
+
 use std::f32::consts::TAU;
 use std::time::Duration;
 

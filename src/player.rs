@@ -539,6 +539,8 @@ impl Zoom {
 struct Display {
     view: View,
     zoom: Zoom,
+    hovered: bool,
+    navigation_locked: bool,
 }
 
 fn menu_item(
@@ -579,6 +581,9 @@ fn player_menu(
     ] {
         menu = menu
             .item(menu_item(label, state, move |s| s.view = view).checked(display.view == view));
+    }
+    if display.navigation_locked {
+        return menu;
     }
     menu = menu.separator();
     if display.view != View::Fft {
@@ -628,12 +633,16 @@ fn paint_wave(
         window.request_animation_frame();
     }
     let width = bounds.size.width.max(px(1.0));
-    let Display { view, zoom } = *wave.display.read(cx);
+    let Display { view, zoom, .. } = *wave.display.read(cx);
     let display = wave.display.clone();
     let scrubbing = wave.scrubbing.clone();
     let scroll_box = hitbox.clone();
     window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
-        if phase != DispatchPhase::Bubble || !scroll_box.is_hovered(window) || scrubbing.get() {
+        if phase != DispatchPhase::Bubble
+            || !scroll_box.is_hovered(window)
+            || scrubbing.get()
+            || display.read(cx).navigation_locked
+        {
             return;
         }
         let delta = event.delta.pixel_delta(px(16.0));
@@ -849,7 +858,13 @@ impl RenderOnce for Player {
         let (duration_s, position_s) = (self.duration_s, self.position_s.min(self.duration_s));
         let display =
             window.use_keyed_state(child_id(&self.id, "display"), cx, |_, _| Display::default());
-        let Display { view, zoom } = *display.read(cx);
+        let Display {
+            view,
+            zoom,
+            hovered,
+            navigation_locked,
+        } = *display.read(cx);
+        let show_lock = hovered || navigation_locked;
         let color = self.color.unwrap_or_else(|| accent(cx));
         let samples = &self.peaks.samples;
         let nyquist = if duration_s > 0.0 {
@@ -903,12 +918,19 @@ impl RenderOnce for Player {
             scrubbing,
             on_seek: self.on_seek,
         };
+        let hover = display.clone();
         let waveform = div()
             .id(child_id(&self.id, "area"))
             .relative()
             .debug_selector(|| PLAYER_WAVE.into())
             .w_full()
             .h(wave_height)
+            .on_hover(move |inside, _, cx| {
+                hover.update(cx, |s, cx| {
+                    s.hovered = *inside;
+                    cx.notify();
+                })
+            })
             .child(
                 canvas(
                     |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
@@ -922,7 +944,13 @@ impl RenderOnce for Player {
                 div()
                     .absolute()
                     .top(s.space_xxs)
-                    .when(view == View::Fft, |d| d.right(s.space_xs))
+                    .when(view == View::Fft, |d| {
+                        d.right(if show_lock {
+                            pt(crate::plot::LOCK_SIZE + 6., cx)
+                        } else {
+                            s.space_xs
+                        })
+                    })
                     .when(view != View::Fft, |d| d.left(s.space_xs))
                     .px(s.space_xs)
                     .rounded(s.space_xs)
@@ -931,6 +959,21 @@ impl RenderOnce for Player {
                     .text_color(p.ink)
                     .child(label)
             }))
+            .when(show_lock, |area| {
+                let state = display.clone();
+                let lock = crate::plot::lock_button(
+                    &self.id,
+                    navigation_locked,
+                    move |cx| {
+                        state.update(cx, |s, cx| {
+                            s.navigation_locked = !s.navigation_locked;
+                            cx.notify();
+                        });
+                    },
+                    cx,
+                );
+                area.child(lock.top(pt(2., cx)).right(pt(2., cx)))
+            })
             .context_menu(move |menu, _, cx| {
                 player_menu(menu, &display, self.looping, self.on_loop.as_ref(), cx)
             });

@@ -74,8 +74,12 @@ fn color_runs(
     runs
 }
 
+/// Gap between the well and the right edge of the plot area.
+pub(super) const RIGHT_MARGIN: f32 = 6.;
+
 /// Everything one frame of a plot draws with and reacts with.
 pub(crate) struct Frame {
+    pub(super) cursors: Option<super::MeasurementCursors>,
     pub(super) layers: super::layers::Layers,
     pub(super) raster: Option<Entity<super::heatmap::Raster>>,
     /// The series that show, in drawing order.
@@ -235,7 +239,7 @@ pub(crate) fn line_height(size: f32, cx: &App) -> Pixels {
     pt(size, cx) * 1.3
 }
 
-pub(super) fn draw(
+pub(crate) fn draw(
     line: &ShapedLine,
     at: Point<Pixels>,
     size: f32,
@@ -462,7 +466,7 @@ impl Frame {
         let well = Bounds::from_corners(
             point(bounds.left() + gutter, top),
             point(
-                (bounds.right() - px(6.0)).max(bounds.left() + gutter + px(4.0)),
+                (bounds.right() - px(RIGHT_MARGIN)).max(bounds.left() + gutter + px(4.0)),
                 (bounds.bottom() - line_h - px(6.0)).max(top + px(4.0)),
             ),
         );
@@ -1051,6 +1055,10 @@ impl Frame {
         let p = pal(cx);
         let well = map.well;
         let size = self.style.text_size;
+        let corner = pt(super::LOCK_SIZE, cx) + px(super::LOCK_INSET);
+        if at.x >= well.right() - corner && at.y <= well.top() + corner {
+            return;
+        }
         rule(
             point(at.x, well.top()),
             point(at.x, well.bottom()),
@@ -1131,8 +1139,11 @@ impl Frame {
             rows.push((color, trace.series.name.clone(), self.value_text(1, y)));
         }
 
+        // Leave the corner clear of the lock on either side of the pointer.
+        let mut available = well;
+        available.size.width -= corner;
         Self::readout(
-            well,
+            available,
             at,
             self.value_text(0, read_x.unwrap_or(pointer_at[0])),
             rows,

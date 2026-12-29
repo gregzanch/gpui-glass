@@ -136,6 +136,27 @@ fn player_menu_loops_and_switches_between_time_and_frequency(cx: &mut TestAppCon
 }
 
 #[gpui_kit::test]
+fn player_lock_preserves_the_time_scale_and_seeking(cx: &mut TestAppContext) {
+    let (_, cx, heard) = deck(cx);
+    let at = bounds(cx, PLAYER_WAVE).center();
+    cx.simulate_mouse_move(at, None, Modifiers::none());
+    redraw(cx);
+    let lock = bounds(cx, gpui_glass::plot::PLOT_LOCK).center();
+    for _ in 0..2 {
+        click(cx, lock);
+        cx.simulate_mouse_move(at, None, Modifiers::none());
+        cx.simulate_event(ScrollEvent {
+            position: at,
+            delta: ScrollDelta::Pixels(point(px(0.), px(120.))),
+            ..Default::default()
+        });
+        redraw(cx);
+        click(cx, point(at.x + px(100.), at.y));
+    }
+    assert_eq!(*heard.seeks.borrow(), [15., 12.5]);
+}
+
+#[gpui_kit::test]
 fn wheel_zooms_time_around_the_pointer_and_alt_only_changes_gain(cx: &mut TestAppContext) {
     let (_, cx, heard) = deck(cx);
     let at = bounds(cx, PLAYER_WAVE).center();

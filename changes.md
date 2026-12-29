@@ -2,6 +2,16 @@
 
 The notes behind each piece of work, newest first. What each release changed for an app is in `CHANGELOG.md`.
 
+- [x] Add ten workbench controls and follow system motion preferences for 1.7.0.
+  - Commit 413aa53: measurements, navigator and range slider, node, curve and timeline editors, grid editing, searchable multi-select, live console and animated notifications. Direct manipulation tracks the pointer. Reduced motion finishes transitions immediately.
+  - macOS: 671 tests passed, 3 ignored. Checked formatting, Clippy with and without default features, rustdoc, mdBook and the workbench driver at two sizes, including notification entry and exit. Verified the design library with zero differences. Other platform preference changes have not been exercised locally.
+
+- [x] Add a top-right zoom and pan lock to interactive plots, waveform lanes and the player.
+  - Hover reveals the button. Locking keeps it visible and blocks zoom, pan and fit while keeping readouts, annotations and seeking available. `PlotState` saves the lock. Linked axes still follow other plots. Polar plots have no zoom or pan.
+  - Verified on macOS: 659 tests passed, 3 ignored. Formatting, Clippy with and without default features, all-target checks with and without the driver, rustdoc, mdBook, guide and release checks passed.
+  - Inspected the scientific, plots and feedback examples, including narrow plots and the FFT readout. Updated the spectrogram screenshot and four Lunacy button states. The library reloaded with zero differences.
+  - Commit 684b063, unreleased on 1.6.0.
+
 - [x] Add interactive polar plots, heatmaps, shaded bands and intervals, markers, stems, bars, histograms and metric tiles.
   - The `scientific` example links a selected bearing to the response map, curve and readouts. Cartesian layers share the plot's axes and gestures. Heatmaps cache the visible area at up to 2048 pixels per axis.
   - Verified on macOS: 657 tests passed, 3 ignored. Formatting, Clippy with and without default features, all-target checks with and without the driver, rustdoc, mdBook and release checks passed.

@@ -51,6 +51,8 @@ Both frequency views use a 4,096-sample periodic Hann window centered on the pla
 
 Press or drag to seek in the waveform or spectrogram. Turn the wheel to zoom time around the pointer. Shift-scroll or scroll sideways to pan. Option-scroll (Alt-scroll) changes display amplitude. In Live FFT, the wheel always changes amplitude. The menu also has zoom controls and **Reset zoom**. Zoom never changes the audio level or the peak readout.
 
+Hover over the display and click the top-right padlock to hold the time range and amplitude. The lock stays visible across all three views. Click it again to unlock. Seeking and playback still work while locked.
+
 Try both clips in `cargo run --example feedback`. Each has its own view, zoom and loop setting.
 
 ## Player options

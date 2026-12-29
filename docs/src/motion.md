@@ -9,6 +9,9 @@ State changes ease instead of jumping. The library's own controls do this alread
 | A panel's tab | The new body fades in over 0.2 s |
 | A `Collapsing` group | Its rows slide open and shut |
 | A `progress_row` | The bar glides, and the percentage shows the real value at once |
+| Notifications | Slide and fade in and out over 0.2 s. Other cards move to make room. Progress eases to each update. |
+| Cursors, slider, navigator and editors | Drag feedback eases while positions track the pointer directly. Bézier handles appear and recede with the interpolation mode. |
+| Multi-select, grid and console | The options ease into view, chips and cell highlights fade, and the log eases in after a filter change. Live entries appear immediately. |
 
 ## Your own
 
@@ -46,4 +49,6 @@ They ask for the frames they need, and stop when they arrive. `phase` never arri
 
 ## Less motion
 
-When gpui is told to reduce motion, with `App::set_reduce_motion`, everything lands at once and loaders stand still. Anything built on these functions follows.
+`gpui_glass::init` follows the system preference at startup and when it changes. Sources include macOS and iOS Reduce Motion, Windows animation settings, the Linux desktop portal and the browser's `prefers-reduced-motion`. If no preference is available, motion is on. Calling `cx.set_reduce_motion(true)` before initialization keeps motion off regardless of the system setting. In headless tests, set the flag explicitly.
+
+Reduced motion immediately finishes transitions and leaves loaders still. Notification timeouts, playback clocks, live data and direct manipulation continue to work. Use the helpers above for your own controls to follow the same preference.

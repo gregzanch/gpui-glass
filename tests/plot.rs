@@ -10,7 +10,7 @@ use std::rc::Rc;
 
 use gpui_glass::plot::{
     Annotation, AxisLink, AxisScale, Band, Heatmap, MarkerShape, Plot, PlotEditor, PlotMap,
-    PlotState, PlotZoom, PolarPlot, Series, Signal, Span, Waveform, PLOT_EDITOR,
+    PlotState, PlotZoom, PolarPlot, Series, Signal, Span, Waveform, PLOT_EDITOR, PLOT_LOCK,
 };
 use gpui_kit::*;
 // the gpui glob brings its own `test` macro; the gpui tests name theirs in full
@@ -398,10 +398,51 @@ fn a_locked_axis_keeps_still_under_the_plot(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn navigation_lock_guards_the_well_and_both_axes(cx: &mut TestAppContext) {
+    let mut b = lab(cx, |p| p.series(ramp()));
+    let none = Modifiers::none();
+    let at = b.map().well.center();
+    assert!(b.cx.debug_bounds(PLOT_LOCK).is_none());
+    b.wheel(at, 3., none);
+    let map = b.map();
+    let button = b.cx.debug_bounds(PLOT_LOCK).unwrap();
+    assert!(map.well.contains(&button.center()));
+    assert!(button.right() > map.well.right() - px(10.));
+    assert!(button.top() < map.well.top() + px(10.));
+    b.cx.simulate_mouse_move(button.center(), None, none);
+    b.redraw();
+    b.cx.simulate_click(button.center(), none);
+    b.cx.simulate_mouse_move(point(px(2.), px(2.)), None, none);
+    b.redraw();
+    assert!(b.state().navigation_locked);
+    assert_eq!(b.cx.debug_bounds(PLOT_LOCK), Some(button));
+    for pos in [at, map.x_axis().center(), map.y_axis().center()] {
+        for modifiers in [none, shift(), command()] {
+            b.wheel(pos, 3., modifiers);
+        }
+        b.drag(pos, pos + point(px(30.), px(30.)));
+        b.double_click(pos);
+        assert_eq!(b.map().spans, map.spans);
+    }
+    assert_eq!(b.zooms.borrow().len(), 1);
+    b.change(|s| s.annotations.push(Annotation::vertical(5., "Gate")));
+    b.drag(at, at + point(px(60.), px(0.)));
+    assert!(matches!(&b.state().annotations[0], Annotation::Line(l) if l.value > 5.));
+    b.cx.simulate_click(button.center(), none);
+    b.cx.simulate_mouse_move(point(px(2.), px(2.)), None, none);
+    b.redraw();
+    assert!(!b.state().navigation_locked);
+    assert!(b.cx.debug_bounds(PLOT_LOCK).is_none());
+    b.wheel(at, 3., none);
+    assert_ne!(b.map().spans, map.spans);
+}
+
+#[gpui_kit::test]
 fn a_plot_that_only_shows_ignores_the_pointer(cx: &mut TestAppContext) {
     let mut b = lab(cx, |p| p.series(flat()).interactive(false));
     let map = b.map();
     b.wheel(map.well.center(), 3.0, Modifiers::none());
+    assert!(b.cx.debug_bounds(PLOT_LOCK).is_none());
     b.drag(
         map.well.center(),
         map.well.center() + point(px(40.0), px(40.0)),
