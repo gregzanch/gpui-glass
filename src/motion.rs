@@ -42,6 +42,8 @@ use gpui_kit::{
 };
 
 use super::theme;
+mod system;
+pub(crate) use system::follow_system;
 
 /// How long a state change takes: [`theme::EASE_S`] as a duration.
 pub fn duration() -> Duration {

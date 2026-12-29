@@ -65,6 +65,7 @@ pub(crate) fn cursor(
             _ => CursorStyle::ResizeUpDown,
         },
         Some(_) => CursorStyle::PointingHand,
+        None if frame.cursor_at(map, at).is_some() => CursorStyle::ResizeLeftRight,
         None => match zone(map, at) {
             Some(Zone::Axis(_)) if frame.state.read(cx).navigation_locked => CursorStyle::Arrow,
             Some(Zone::Axis(0)) => CursorStyle::ResizeLeftRight,
@@ -179,7 +180,7 @@ impl Frame {
                     }
                 }
             }
-            Drag::Pan { .. } => {}
+            Drag::Pan { .. } | Drag::Cursor(_) => {}
         }
     }
 }
@@ -259,6 +260,10 @@ pub(crate) fn listen(
                     });
                     return;
                 }
+                if let Some(i) = frame.cursor_at(&map, e.position) {
+                    state.live.drag = Some(Drag::Cursor(i));
+                    return;
+                }
                 if state.navigation_locked {
                     return;
                 }
@@ -299,6 +304,18 @@ pub(crate) fn listen(
             let hover = (hitbox.is_hovered(window) && map.bounds.contains(&e.position))
                 .then_some(e.position);
             let drag = frame.state.read(cx).live.drag.clone();
+            if let Some(Drag::Cursor(i)) = &drag {
+                if e.dragging() {
+                    if let Some(cursors) = &frame.cursors {
+                        let pos = point(
+                            e.position.x.clamp(map.well.left(), map.well.right()),
+                            e.position.y,
+                        );
+                        cursors.move_to(*i, map.values(pos)[0], window, cx);
+                        return;
+                    }
+                }
+            }
             if let Some(drag) = drag {
                 frame.state.clone().update(cx, |state, cx| {
                     state.live.hover = hover;

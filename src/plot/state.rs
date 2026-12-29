@@ -229,6 +229,8 @@ impl PlotStyle {
 /// What the pointer is doing to the plot right now.
 #[derive(Clone, Debug)]
 pub(crate) enum Drag {
+    /// A or B on the measurement trace.
+    Cursor(usize),
     /// Moving the view: where the press was and the spans (axis positions)
     /// it started from, `None` for an axis the drag leaves alone.
     Pan {

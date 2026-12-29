@@ -79,6 +79,7 @@ pub(super) const RIGHT_MARGIN: f32 = 6.;
 
 /// Everything one frame of a plot draws with and reacts with.
 pub(crate) struct Frame {
+    pub(super) cursors: Option<super::MeasurementCursors>,
     pub(super) layers: super::layers::Layers,
     pub(super) raster: Option<Entity<super::heatmap::Raster>>,
     /// The series that show, in drawing order.
@@ -238,7 +239,7 @@ pub(crate) fn line_height(size: f32, cx: &App) -> Pixels {
     pt(size, cx) * 1.3
 }
 
-pub(super) fn draw(
+pub(crate) fn draw(
     line: &ShapedLine,
     at: Point<Pixels>,
     size: f32,

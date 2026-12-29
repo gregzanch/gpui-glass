@@ -130,15 +130,22 @@ pub use crate::units::Unit;
 pub use crate::variables::{Variables, VariablesPanel};
 
 // the panels of a layout in one call, and the data views
+pub use crate::editors::{
+    Curve, CurveEditor, Interpolation, Knot, Node, NodeEditor, NodeGraph, Timeline, TimelineEditor,
+    Track,
+};
+pub use crate::feedback::{LogConsole, LogLevel, Toast, ToastStack};
 pub use crate::panels::{Panels, Titled};
 pub use crate::plot::{ColorScale, Heatmap, Plot, PolarPlot, Series};
+pub use crate::plot::{MeasurementCursors, PlotNavigator};
 pub use crate::table::{Column, Table};
 pub use crate::tree::{Tree, TreeItem};
 
 // the rows
 pub use crate::color_picker::color_swatch;
 pub use crate::widgets::{
-    ButtonLook, MetricTile, NumberField, Segmented, SliderEdit, SliderRow, SliderSpec, SplitButton,
+    ButtonLook, MetricTile, MultiSelect, NumberField, RangeSlider, Segmented, SliderEdit,
+    SliderRow, SliderSpec, SplitButton,
 };
 
 // styled text, code and math

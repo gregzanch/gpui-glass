@@ -76,7 +76,8 @@ mod editor;
 mod heatmap;
 mod interact;
 mod layers;
-mod paint;
+mod measurement;
+pub(crate) mod paint;
 mod polar;
 mod series;
 mod spectrogram;
@@ -95,6 +96,7 @@ pub use axis::{nice_step, nice_ticks, tick_text, ticks, AxisScale, Tick};
 pub use editor::PLOT_EDITOR;
 pub use heatmap::{ColorScale, Heatmap};
 pub use layers::{Band, Span};
+pub use measurement::{Measurement, MeasurementCursors, PlotNavigator};
 pub use paint::PlotMap;
 pub use polar::PolarPlot;
 pub use series::{
@@ -156,6 +158,7 @@ pub struct Plot {
     id: ElementId,
     series: Vec<Series>,
     layers: layers::Layers,
+    cursors: Option<MeasurementCursors>,
     x: AxisSpec,
     y: AxisSpec,
     fixed: Vec<Annotation>,
@@ -180,6 +183,7 @@ impl Plot {
             id: id.into(),
             series: Vec::new(),
             layers: layers::Layers::default(),
+            cursors: None,
             x: AxisSpec::default(),
             y: AxisSpec::default(),
             fixed: Vec::new(),
@@ -202,6 +206,12 @@ impl Plot {
     /// by, so two series of one plot should not share one.
     pub fn series(mut self, series: Series) -> Self {
         self.series.push(series);
+        self
+    }
+
+    /// Overlay sample-snapped A/B cursors and show their measurements below the axes.
+    pub fn cursors(mut self, cursors: MeasurementCursors) -> Self {
+        self.cursors = Some(cursors);
         self
     }
 
@@ -631,7 +641,22 @@ impl RenderOnce for Plot {
                 heatmap::Raster::default()
             })
         });
+        let measurement = self.cursors.as_ref().map(|c| c.readout(cx));
+        let grip = if self.cursors.is_some() {
+            ["cursor-a", "cursor-b"].map(|name| {
+                let index = usize::from(name == "cursor-b");
+                crate::motion::eased_flag(
+                    part(&id, name),
+                    matches!(snapshot.live.drag,Some(state::Drag::Cursor(i)) if i==index),
+                    window,
+                    cx,
+                )
+            })
+        } else {
+            [0.; 2]
+        };
         let frame = Rc::new(Frame {
+            cursors: self.cursors,
             layers: self.layers,
             raster,
             traces: shown,
@@ -658,6 +683,9 @@ impl RenderOnce for Plot {
                 |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
                 move |bounds, hitbox, window, cx| {
                     let (map, grips) = frame.paint(bounds, window, cx);
+                    if let Some(cursors) = &frame.cursors {
+                        cursors.paint(&map, grip, window, cx);
+                    }
                     if let Some(on_layout) = &frame.on_layout {
                         on_layout(&map, window, cx);
                     }
@@ -672,7 +700,11 @@ impl RenderOnce for Plot {
                         let style = interact::cursor(&frame, &map, &grips, at, cx);
                         window.set_cursor_style(style, &hitbox);
                         let free = interact::grip_at(&grips, at).is_none();
-                        if !busy && free && map.well.contains(&at) {
+                        if !busy
+                            && free
+                            && frame.cursor_at(&map, at).is_none()
+                            && map.well.contains(&at)
+                        {
                             frame.paint_readout(at, &map, window, cx);
                         }
                     }
@@ -751,6 +783,7 @@ impl RenderOnce for Plot {
             .children(header)
             .child(area)
             .children(footer)
+            .children(measurement)
             .children(panel)
     }
 }

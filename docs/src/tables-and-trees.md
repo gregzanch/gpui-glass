@@ -6,6 +6,8 @@ Both are told what is in them on every draw, and draw only the rows in view.
 
 ## Tables
 
+To enter values or paste a rectangle of cells, see [Editing a grid](workbench.md#editing-a-grid).
+
 Name the columns, then give one closure that makes the cell at a row and column:
 
 ```rust,no_run

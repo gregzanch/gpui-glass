@@ -132,6 +132,8 @@ pub mod color_picker;
 pub mod command_runner;
 pub mod controls;
 pub mod debug;
+mod drag;
+pub mod editors;
 pub mod expr;
 pub mod feedback;
 pub mod frost;
@@ -183,6 +185,7 @@ mod keyboard_tests;
 /// [`command_runner`], and debug mode if the environment asks for it
 /// ([`debug`]).
 pub fn init(cx: &mut gpui_kit::App) {
+    motion::follow_system(cx);
     theme::install(cx);
     command_runner::init(cx);
     debug::init(cx);
@@ -235,6 +238,7 @@ mod guide {
         keyboard: "keyboard.md",
         plots: "plots.md",
         scientific: "scientific.md",
+        workbench: "workbench.md",
         tables_and_trees: "tables-and-trees.md",
         feedback: "feedback.md",
         player: "player.md",

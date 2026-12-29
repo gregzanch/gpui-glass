@@ -23,6 +23,7 @@ cargo run --example gallery
 | `simulation` | A wave on a membrane, with play, pause and step | [Run loop](run-loop.md) |
 | `plots` | A filter's response and a recording of 1.44 million samples | [Plots](plots.md) |
 | `scientific` | Pick a bearing on a polar plot to inspect a heatmap and response curve. Switch between stems and a histogram | [Scientific plots](scientific.md) |
+| `workbench` | Measure and navigate a signal, connect nodes, edit a curve, timeline and grid, select channels, search logs and display notifications | [Signal workbench](workbench.md) |
 | `data` | A sortable table, a tree and an inspector | [Tables and trees](tables-and-trees.md) |
 | `feedback` | Players, loaders, badges, gradients and an undo history | [Loaders](feedback.md) |
 | `settings` | The interface settings and the line they save | [Interface settings](settings.md) |

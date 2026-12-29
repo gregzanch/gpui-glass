@@ -58,6 +58,9 @@ use gpui_kit::*;
 
 use crate::rich_text::RichText;
 use crate::theme::{self, fade, pal, pt};
+mod grid;
+pub use grid::CellEdit;
+use grid::Grid;
 
 /// Test selector of the table's outer element.
 pub const TABLE: &str = "glass-table";
@@ -290,6 +293,7 @@ type OnOpen = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 /// The delegate behind every [`Table`]: the columns, the cell closure
 /// and the sort.
 pub struct Rows {
+    grid: Option<Grid>,
     columns: Vec<Column>,
     rows: usize,
     cell: CellAt,
@@ -317,6 +321,7 @@ const ALWAYS_SORT: usize = 5_000;
 impl Rows {
     fn new() -> Self {
         Rows {
+            grid: None,
             columns: Vec::new(),
             rows: 0,
             cell: Rc::new(|_, _| Cell::text("")),
@@ -478,7 +483,7 @@ impl TableDelegate for Rows {
         &mut self,
         row_ix: usize,
         col_ix: usize,
-        _: &mut Window,
+        window: &mut Window,
         cx: &mut Context<TableState<Self>>,
     ) -> impl IntoElement {
         let source = self.source(row_ix);
@@ -487,8 +492,8 @@ impl TableDelegate for Rows {
         }
         let cell = (self.cell)(source, col_ix);
         let align = self.columns[col_ix].align;
-        if let Some(element) = cell.element {
-            return div()
+        let content = if let Some(element) = cell.element {
+            div()
                 .w_full()
                 .flex()
                 .items_center()
@@ -498,25 +503,28 @@ impl TableDelegate for Rows {
                     Align::Right => d.justify_end(),
                 })
                 .child(element)
-                .into_any_element();
+        } else {
+            div()
+                .w_full()
+                .text_size(pt(theme::TEXT_BODY, cx))
+                .text_color(cell.color.unwrap_or_else(|| {
+                    let p = pal(cx);
+                    if cell.muted {
+                        p.muted
+                    } else {
+                        p.ink
+                    }
+                }))
+                .when(cell.mono, |d| d.font_family(theme::FONT_MONO))
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .text_ellipsis()
+                .child(cell.text)
+        };
+        match &self.grid {
+            Some(grid) => grid.cell([row_ix, col_ix], source, content, window, cx),
+            None => content.into_any_element(),
         }
-        div()
-            .w_full()
-            .text_size(pt(theme::TEXT_BODY, cx))
-            .text_color(cell.color.unwrap_or_else(|| {
-                let p = pal(cx);
-                if cell.muted {
-                    p.muted
-                } else {
-                    p.ink
-                }
-            }))
-            .when(cell.mono, |d| d.font_family(theme::FONT_MONO))
-            .overflow_hidden()
-            .whitespace_nowrap()
-            .text_ellipsis()
-            .child(cell.text)
-            .into_any_element()
     }
 
     fn render_empty(
@@ -615,6 +623,7 @@ impl Keeper {
 /// A table. See the [module docs](self).
 #[derive(IntoElement)]
 pub struct Table {
+    edit: Option<crate::widgets::ChangeHandler<Vec<CellEdit>>>,
     id: ElementId,
     columns: Vec<Column>,
     rows: usize,
@@ -634,6 +643,7 @@ pub struct Table {
 impl Table {
     pub fn new(id: impl Into<ElementId>) -> Self {
         Table {
+            edit: None,
             id: id.into(),
             columns: Vec::new(),
             rows: 0,
@@ -739,6 +749,18 @@ impl Table {
         self
     }
 
+    /// Enable rectangular cell selection in place of row selection.
+    /// Double-click or Enter edits a cell. Copy and paste use tab-separated
+    /// display text and the callback receives source indices in one batch.
+    /// Apply and validate the changes in the backing model.
+    pub fn editable(
+        mut self,
+        edit: impl Fn(Vec<CellEdit>, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.edit = Some(Rc::new(edit));
+        self
+    }
+
     /// What an empty table says in place of rows.
     pub fn empty_text(mut self, text: impl Into<SharedString>) -> Self {
         self.empty = text.into();
@@ -751,8 +773,9 @@ impl RenderOnce for Table {
         ensure_theme(cx);
         let keeper = window.use_keyed_state(self.id.clone(), cx, Keeper::new);
         let state = keeper.read(cx).state.clone();
-        let controlled = self.selected;
-        let (sortable, selectable) = (self.sortable, self.selectable);
+        let editable = self.edit.is_some();
+        let controlled = if editable { Some(None) } else { self.selected };
+        let (sortable, selectable) = (self.sortable, self.selectable && !editable);
         state.update(cx, |state, cx| {
             // the header sorts through this module's delegate
             state.sortable = false;
@@ -768,6 +791,15 @@ impl RenderOnce for Table {
             }
             rows.columns = self.columns;
             rows.rows = self.rows;
+            let dims = [rows.rows, rows.columns.len()];
+            rows.grid = self.edit.map(|handler| {
+                let mut grid = rows
+                    .grid
+                    .take()
+                    .unwrap_or_else(|| Grid::new(handler.clone(), window, cx));
+                grid.sync(handler, dims);
+                grid
+            });
             rows.cell = self.cell;
             rows.on_select = self.on_select;
             rows.on_open = self.on_open;
@@ -800,6 +832,20 @@ impl RenderOnce for Table {
         div()
             .id(self.id)
             .debug_selector(|| TABLE.into())
+            .when(editable, |d| {
+                let table = state.clone();
+                let focus = state
+                    .read(cx)
+                    .delegate()
+                    .grid
+                    .as_ref()
+                    .expect("installed above")
+                    .focus
+                    .clone();
+                d.track_focus(&focus).capture_key_down(move |e, w, cx| {
+                    table.update(cx, |table, cx| grid::key(table, e, w, cx));
+                })
+            })
             .w_full()
             .map(|d| match self.height {
                 Some(height) => d.h(px(height)).flex_none(),

@@ -66,6 +66,16 @@ ratex-types = { version = "0.1.16", optional = true }
 ttf-parser = { version = "0.25", optional = true }
 # Real-input transforms for the player's spectrum and spectrogram.
 realfft = "3.5"
+futures-lite = "2"
+
+[target.'cfg(not(target_os = "ios"))'.dependencies]
+mundy = { version = "0.2.3", default-features = false, features = ["async-io", "reduced-motion"] }
+
+[target.'cfg(target_os = "ios")'.dependencies]
+objc2-ui-kit = { version = "0.3", default-features = false, features = ["UIAccessibility"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["NSNotification", "NSOperation", "NSString", "block2"] }
+block2 = "0.6"
+async-channel = "2"
 
 # the new components driven in gpui's headless windows
 [[test]]
