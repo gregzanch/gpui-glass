@@ -2,6 +2,12 @@
 
 The notes behind each piece of work, newest first. What each release changed for an app is in `CHANGELOG.md`.
 
+- [x] Add interactive polar plots, heatmaps, shaded bands and intervals, markers, stems, bars, histograms and metric tiles.
+  - The `scientific` example links a selected bearing to the response map, curve and readouts. Cartesian layers share the plot's axes and gestures. Heatmaps cache the visible area at up to 2048 pixels per axis.
+  - Verified on macOS: 657 tests passed, 3 ignored. Formatting, Clippy with and without default features, all-target checks with and without the driver, rustdoc, mdBook and release checks passed.
+  - Inspected the running example at 1120×790 and 850×630, including pointer and keyboard selection, legend toggling, zoom, pan and both display switches. Added 16 editable Lunacy components. The saved library reloaded with zero differences and the existing boards stayed intact.
+  - Commit 7893a40, unreleased after 1.5.0.
+
 - [x] Give primary and split buttons white labels and icons on deep purple (`#7054D8`) with the default lavender accent.
   - The default pair has 5.32:1 contrast. Other accents keep their existing colors. The feedback spinner and Lunacy components use the same pair.
   - Verified on macOS: 642 tests passed, 3 ignored. Formatting, Clippy, all-target checks, rustdoc, mdBook and release checks passed. Inspected both examples and all five Lunacy theme previews. The saved library reloaded with zero differences.
