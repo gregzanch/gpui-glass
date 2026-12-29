@@ -99,8 +99,9 @@ impl RenderOnce for SplitButton {
             return primary.into_any_element();
         }
 
-        let s = theme::sizes(cx);
-        let ink = theme::on_accent(cx);
+        let tokens = theme::tokens(cx);
+        let s = tokens.sizes();
+        let (fill, ink) = tokens.primary_button_colors();
         // The dropdown clamps its position to the window. Choose the side first so a
         // menu near the bottom doesn't slide back over the button that opened it.
         let bounds = window.use_keyed_state(child_id(&self.id, "bounds"), cx, |_, _| {
@@ -125,10 +126,10 @@ impl RenderOnce for SplitButton {
                 .size(s.control_h)
                 .on_prepaint(move |rect, _, cx| bounds.read(cx).set(rect))
                 .rounded_r(s.r_group)
-                .bg(theme::accent(cx))
+                .bg(fill)
                 .cursor_pointer()
-                .key_stop_ring(theme::pal(cx).ink)
-                .child(self.icon.with_size(theme::scaled(16.0, cx)).text_color(ink))
+                .key_stop_ring(tokens.palette.ink)
+                .child(self.icon.with_size(tokens.scaled(16.0)).text_color(ink))
                 // Keep the divider inside the hit target, including the ring's border.
                 .child(
                     div()

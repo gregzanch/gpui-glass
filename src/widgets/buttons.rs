@@ -42,7 +42,7 @@ pub fn chip_button(
 }
 
 /// The button for the one thing a panel or a bar is there to do (Run,
-/// Save, Export): filled with the accent, so there should be one in
+/// Save, Export): filled with the primary button color, so there should be one in
 /// sight. Tab stops at it and Enter or Space press it; `.disabled(true)`
 /// ([`Pressable`]) switches it off.
 pub fn primary_button(
@@ -61,7 +61,9 @@ pub(super) fn primary_action(
     disabled: bool,
     cx: &App,
 ) -> Stateful<Div> {
-    let s = theme::sizes(cx);
+    let tokens = theme::tokens(cx);
+    let s = tokens.sizes();
+    let (fill, ink) = tokens.primary_button_colors();
     let words = label.plain_text();
     div()
         .id(id)
@@ -73,17 +75,16 @@ pub(super) fn primary_action(
         .justify_center()
         .gap(s.space_m)
         .rounded(s.r_group)
-        .bg(theme::accent(cx))
+        .bg(fill)
         .when(!disabled, |d| d.hover(|s| s.opacity(0.9)))
         .cursor_pointer()
         .text_size(pt(theme::TEXT_BODY, cx))
         .font_weight(FontWeight::SEMIBOLD)
-        .text_color(theme::on_accent(cx))
+        .text_color(ink)
         .child(label)
         .mark(Mark::button(words).disabled(disabled))
         .on_click(move |_, window, cx| on_click(window, cx))
-        // the accent ring would not show against the accent fill
-        .key_stop_ring(pal(cx).ink)
+        .key_stop_ring(tokens.palette.ink)
         .disabled(disabled)
 }
 

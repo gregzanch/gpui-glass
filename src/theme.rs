@@ -770,6 +770,17 @@ impl Tokens {
         }
     }
 
+    /// Fill and foreground for primary and split buttons, including icons and spinners.
+    /// The default lavender gets a deeper purple fill for contrast with white labels.
+    /// Other accents keep their configured color and contrasting foreground.
+    pub fn primary_button_colors(&self) -> (Rgba, Rgba) {
+        if self.accent == DEFAULT_ACCENT {
+            (rgb8(0x70, 0x54, 0xD8), self.palette.pure_white)
+        } else {
+            (self.accent, self.on_accent())
+        }
+    }
+
     /// Glass panel fill at the opacity.
     pub fn glass_fill(&self) -> Rgba {
         Rgba {
@@ -1146,6 +1157,19 @@ mod tests {
         flush.space_xxs = 0.0;
         assert_eq!(flush.clamped().space_xxs, 0.0);
         assert_eq!(flush.at(2.0).space_xxs, px(0.0));
+    }
+
+    #[test]
+    fn primary_buttons_keep_white_text_legible_without_changing_other_accents() {
+        let default = Tokens::default();
+        let (fill, ink) = default.primary_button_colors();
+        assert_eq!((fill, ink), (rgb8(112, 84, 216), rgb8(255, 255, 255)));
+        assert!((super::luminance(ink) + 0.05) / (super::luminance(fill) + 0.05) >= 4.5);
+        assert_eq!(default.accent, rgb8(157, 140, 255));
+        for accent in [rgb8(79, 209, 224), rgb8(18, 36, 72)] {
+            let custom = Tokens { accent, ..default };
+            assert_eq!(custom.primary_button_colors(), (accent, custom.on_accent()));
+        }
     }
 
     #[test]

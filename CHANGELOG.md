@@ -6,6 +6,10 @@ A change that an app can notice gets a line under Unreleased in the pull request
 
 ## [Unreleased]
 
+### Changed
+
+- Primary and split buttons now use white text and icons on deep purple (`#7054D8`) with the default lavender accent. `Tokens::primary_button_colors()` returns the fill and foreground for matching custom content.
+
 ## [1.5.0] - 2026-12-29
 
 ### Added

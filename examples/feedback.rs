@@ -330,7 +330,7 @@ impl Demo {
         .children(done.is_some().then(|| {
             feedback::spinner("run-spinner")
                 .size(14.0)
-                .color(theme::on_accent(cx))
+                .color(theme::tokens(cx).primary_button_colors().1)
         }));
         let status = match done {
             Some(_) => feedback::badge("Running", Tone::Accent, cx),

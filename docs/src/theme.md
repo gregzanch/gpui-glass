@@ -33,6 +33,8 @@ The colors you will use most:
 
 Text sizes are `TEXT_CAPTION` (11), `TEXT_SMALL` (12), `TEXT_BODY` (13) and `TEXT_TITLE` (15). Fonts are `FONT` (Geist) and `FONT_MONO` (Geist Mono), both bundled with their bold and italic faces. For sizes of rows and gaps, see [Scale and density](scale-and-density.md).
 
+Primary buttons and [split buttons](split-button.md) use white text and icons on deep purple (`#7054D8`) when the accent is the default lavender. With another accent, they use that color and choose a contrasting foreground. For a spinner or other content inside the button, use the second color in `let (fill, ink) = theme::tokens(cx).primary_button_colors();`.
+
 ## Changing it
 
 ```rust,no_run
