@@ -308,6 +308,9 @@ impl PartialEq for Live {
 pub struct PlotState {
     pub x: AxisState,
     pub y: AxisState,
+    /// Prevent zoom, pan and fit from this plot. Linked axes and changes
+    /// made by the app still take effect.
+    pub navigation_locked: bool,
     /// The names of the series the user hid from the legend.
     pub hidden: Vec<SharedString>,
     /// The styles the user gave traces, by series name.
@@ -401,6 +404,9 @@ impl PlotState {
             }
             line.push_str(&token);
         };
+        if self.navigation_locked {
+            push("lock=1".into());
+        }
         for (key, axis) in [("x", &self.x), ("y", &self.y)] {
             if *axis != AxisState::default() {
                 let scale = match axis.scale {
@@ -487,6 +493,7 @@ impl PlotState {
             };
             let word = |i: usize| parts.get(i).and_then(|t| unescape(t));
             match key {
+                "lock" => state.navigation_locked = value == "1",
                 "x" | "y" => {
                     let scale = match parts.first().copied() {
                         Some("lin") => Some(AxisScale::Linear),
@@ -634,6 +641,7 @@ mod tests {
 
     fn full() -> PlotState {
         let mut state = PlotState {
+            navigation_locked: true,
             x: AxisState {
                 scale: Some(AxisScale::Log),
                 span: Some([20.0, 20_000.0]),

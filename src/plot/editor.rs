@@ -69,6 +69,7 @@ fn item(
 /// The menu for what the last right press landed on.
 pub(crate) fn menu(mut menu: PopupMenu, frame: &Rc<Frame>, cx: &mut App) -> PopupMenu {
     let state = &frame.state;
+    let locked = state.read(cx).navigation_locked;
     let (target, at) = {
         let live = &state.read(cx).live;
         (live.target.clone(), live.target_at)
@@ -112,6 +113,7 @@ pub(crate) fn menu(mut menu: PopupMenu, frame: &Rc<Frame>, cx: &mut App) -> Popu
                 });
             }
         })
+        .disabled(locked)
     };
     let plot_style = item("Plot style\u{2026}", state, move |s, _| {
         s.live.editor = Some((PlotEditor::Plot, at));
@@ -161,22 +163,25 @@ pub(crate) fn menu(mut menu: PopupMenu, frame: &Rc<Frame>, cx: &mut App) -> Popu
                 );
             }
             let frame_ = frame.clone();
-            menu = menu.separator().item(item(
-                if axis == 0 {
-                    "Fit x axis"
-                } else {
-                    "Fit y axis"
-                },
-                state,
-                move |s, cx| match (&frame_.link_x, axis) {
-                    (Some(link), 0) => link.update(cx, |link, cx| {
-                        link.span = None;
-                        cx.notify();
-                    }),
-                    (_, 0) => s.x.span = None,
-                    _ => s.y.span = None,
-                },
-            ));
+            menu = menu.separator().item(
+                item(
+                    if axis == 0 {
+                        "Fit x axis"
+                    } else {
+                        "Fit y axis"
+                    },
+                    state,
+                    move |s, cx| match (&frame_.link_x, axis) {
+                        (Some(link), 0) => link.update(cx, |link, cx| {
+                            link.span = None;
+                            cx.notify();
+                        }),
+                        (_, 0) => s.x.span = None,
+                        _ => s.y.span = None,
+                    },
+                )
+                .disabled(locked),
+            );
             menu = menu.item(plot_style);
         }
         Target::Well(values, near) => {

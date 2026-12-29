@@ -105,6 +105,7 @@ The whole control is one Tab stop.
 
 | Input | What it does |
 | --- | --- |
+| Hover, then click the top-right padlock | Locks zoom, pan and fit on the plot and its axes. Click again to unlock |
 | Wheel | Zooms about the pointer; over an axis, that axis |
 | Shift + wheel | Pans |
 | Drag | Pans, or moves an annotation |

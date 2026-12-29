@@ -56,6 +56,8 @@ Hover reads the cell and both coordinates. Cells have equal widths and heights i
 
 ## Bands and spans
 
+Heatmaps, bands and other layers share the [plot's zoom and pan lock](plots.md#what-the-user-can-do).
+
 Use `Band` for a lower and upper curve. Supply `[x, low, high]` in increasing x order. A gap or reversed pair interrupts the fill. Bands contribute to the fit. `Span::x` and `Span::y` highlight intervals without changing it. Both sit behind the traces and accept `.color(...)`.
 
 ```rust,no_run

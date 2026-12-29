@@ -49,6 +49,10 @@ Large data that does not change belongs in `Series::shared` or a `Signal`, so th
 
 ## What the user can do
 
+Hover over a plot or waveform lane to reveal the open padlock at the top right. Click it to lock zoom and pan on the plot and both axes. The closed lock stays visible until you click it again. While locked, double-click and the menu's **Fit** commands leave the view alone. You can still read samples, move annotations and toggle traces.
+
+The lock applies to input on that plot. A linked x axis still follows other plots, and your app can still change the view. Set `PlotState::navigation_locked` to control the lock from code. `to_pref` saves it with the view.
+
 | On the plot | What it does |
 | --- | --- |
 | Rest the pointer | Reads the nearest sample of every trace |
@@ -162,14 +166,14 @@ They are in hertz when the signal's x is in seconds. The filters are Linkwitz-Ri
 
 ### As a spectrogram
 
-![A two channel recording as spectrograms on logarithmic frequency axes: tone bursts in the left channel, a rising sweep in the right](images/waveform-spectrogram.webp)
+![Spectrograms with logarithmic frequency axes. The upper lane shows the hover readout and open lock. The lower lane is locked.](images/waveform-spectrogram.webp)
 
 Right click a lane and choose **Spectrogram** to see all lanes by frequency, and **Waveform** to go back. There is nothing to add to your code.
 
 - Time runs as before, with the same zoom and playhead. Frequency runs from zero at the bottom to half the sample rate. It is in hertz when the signal's x is in seconds, as `Signal::from_rate` makes it.
 - Louder is brighter, from -96 dBFS to 0. The readout gives the frequency and level under the pointer. Levels take full scale to be 1.0.
 - Right click the frequency axis and choose **Logarithmic** to spread out the low end. The wheel over that axis zooms it.
-- It keeps its own annotations, styles and frequency zoom, apart from the waveform's, while the window is open.
+- It keeps its own lock, annotations, styles and frequency zoom, apart from the waveform's, while the window is open.
 
 Each column is made of 4,096-sample Hann windows that overlap by at least 75% and keeps the loudest level, so a click still shows in a long recording. The picture is computed in the background for the part on screen. While you zoom, the last one stretches to fit until the next is ready.
 

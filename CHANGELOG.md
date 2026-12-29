@@ -6,6 +6,10 @@ A change that an app can notice gets a line under Unreleased in the pull request
 
 ## [Unreleased]
 
+### Added
+
+- Interactive plots, waveform lanes and player displays have a top-right zoom and pan lock. It appears on hover and stays visible while locked. `PlotState` saves the lock with the view.
+
 ## [1.6.0] - 2026-12-29
 
 ### Added

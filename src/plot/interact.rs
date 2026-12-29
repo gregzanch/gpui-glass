@@ -57,6 +57,7 @@ pub(crate) fn cursor(
     map: &PlotMap,
     grips: &Grips,
     at: Point<Pixels>,
+    cx: &App,
 ) -> CursorStyle {
     match grip_at(grips, at) {
         Some(Grip::Line(i)) => match frame.annotations.get(i) {
@@ -65,6 +66,7 @@ pub(crate) fn cursor(
         },
         Some(_) => CursorStyle::PointingHand,
         None => match zone(map, at) {
+            Some(Zone::Axis(_)) if frame.state.read(cx).navigation_locked => CursorStyle::Arrow,
             Some(Zone::Axis(0)) => CursorStyle::ResizeLeftRight,
             Some(Zone::Axis(_)) => CursorStyle::ResizeUpDown,
             Some(Zone::Well) => CursorStyle::Crosshair,
@@ -257,6 +259,9 @@ pub(crate) fn listen(
                     });
                     return;
                 }
+                if state.navigation_locked {
+                    return;
+                }
                 let (pan_x, pan_y) = match zone {
                     Some(Zone::Well) => (!frame.locked[0], !frame.locked[1]),
                     Some(Zone::Axis(axis)) => (axis == 0, axis == 1),
@@ -291,12 +296,17 @@ pub(crate) fn listen(
             if phase != DispatchPhase::Bubble {
                 return;
             }
+            let hover = (hitbox.is_hovered(window) && map.bounds.contains(&e.position))
+                .then_some(e.position);
             let drag = frame.state.read(cx).live.drag.clone();
             if let Some(drag) = drag {
                 frame.state.clone().update(cx, |state, cx| {
+                    state.live.hover = hover;
                     cx.notify();
-                    if !e.dragging() {
-                        // the button came up outside the window
+                    if !e.dragging()
+                        || (state.navigation_locked && matches!(drag, Drag::Pan { .. }))
+                    {
+                        // The button came up outside the window or the app locked the view.
                         state.live.drag = None;
                         return;
                     }
@@ -317,8 +327,6 @@ pub(crate) fn listen(
                 });
                 return;
             }
-            let hover = (hitbox.is_hovered(window) && map.bounds.contains(&e.position))
-                .then_some(e.position);
             if frame.state.read(cx).live.hover != hover {
                 frame.state.update(cx, |state, cx| {
                     state.live.hover = hover;
@@ -341,7 +349,10 @@ pub(crate) fn listen(
     }
 
     window.on_mouse_event(move |e: &ScrollEvent, phase, window, cx| {
-        if phase != DispatchPhase::Bubble || !hitbox.is_hovered(window) {
+        if phase != DispatchPhase::Bubble
+            || !hitbox.is_hovered(window)
+            || frame.state.read(cx).navigation_locked
+        {
             return;
         }
         let Some(zone) = zone(&map, e.position) else {
