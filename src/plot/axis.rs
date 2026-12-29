@@ -49,6 +49,28 @@ pub(crate) fn panned(span: [f64; 2], by: f64) -> [f64; 2] {
     [span[0] + by * length, span[1] + by * length]
 }
 
+/// Whether two bounds define a usable nonzero range.
+pub(super) fn valid_range([lo, hi]: [f64; 2]) -> bool {
+    lo < hi && (hi - lo).is_finite()
+}
+
+/// Bin in a validated range split into `count` equal parts. Include the rightmost
+/// edge, and correct roundoff at interior boundaries (e.g. 0.29 in 100 bins).
+pub(super) fn bin([lo, hi]: [f64; 2], count: usize, v: f64) -> Option<usize> {
+    if !(lo..=hi).contains(&v) {
+        return None;
+    }
+    let i = (((v - lo) / (hi - lo) * count as f64) as usize).min(count - 1);
+    let edge = |j: usize| lo + (hi - lo) * (j as f64 / count as f64);
+    Some(if i + 1 < count && v >= edge(i + 1) {
+        i + 1
+    } else if i > 0 && v < edge(i) {
+        i - 1
+    } else {
+        i
+    })
+}
+
 /// The smallest and largest of `values`, if there are any.
 pub(crate) fn extent(values: impl Iterator<Item = f64>) -> Option<[f64; 2]> {
     values.fold(None, |range, v| match range {

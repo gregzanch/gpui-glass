@@ -110,6 +110,11 @@ The whole control is one Tab stop.
 | Drag | Pans, or moves an annotation |
 | Double click | Fits the data; over an annotation, edits it |
 | Right click | A menu for the trace, the axis or the plot |
+| Hover a heatmap | Reads the cell value and both coordinates |
+| Hover a polar plot | Reads the nearest sample on each visible trace by angle |
+| Click a polar plot with `on_pick` | Selects a bearing |
+| Tab to a polar plot, then Left or Right | Changes the selected bearing by one degree |
+| Click a polar legend entry, or focus it and press Enter or Space | Hides or shows the trace |
 
 ## Viewport
 

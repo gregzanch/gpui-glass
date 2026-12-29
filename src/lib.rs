@@ -37,8 +37,8 @@
 //! - [`bind`]: [`bind::Bind`], the handler a row wants from the one line
 //!   that stores its value (`cx.bind(|view, on| view.enabled = on)`).
 //! - [`plot`]: [`plot::Plot`], a plot of engineering data that the user
-//!   pans, zooms, restyles and annotates, and [`plot::Waveform`], a long
-//!   recording drawn without losing a single sample.
+//!   pans, zooms, restyles and annotates, [`plot::Heatmap`] for scalar fields,
+//!   [`plot::PolarPlot`] for bearings, and [`plot::Waveform`] for long recordings.
 //! - [`table`]: [`table::Table`], rows and columns that sort and select,
 //!   drawing only the rows in view.
 //! - [`tree`]: [`tree::Tree`], named items in branches that open and
@@ -234,6 +234,7 @@ mod guide {
         styled_text: "styled-text.md",
         keyboard: "keyboard.md",
         plots: "plots.md",
+        scientific: "scientific.md",
         tables_and_trees: "tables-and-trees.md",
         feedback: "feedback.md",
         player: "player.md",

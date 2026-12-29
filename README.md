@@ -505,6 +505,8 @@ The steps run on the app's thread between frames, at most `Clock::max_steps` a f
 
 ### Plots, tables and trees
 
+For bearings, use `PolarPlot`. `Plot` also draws scalar fields with a `Heatmap` and `ColorScale`, uncertainty bands, shaded intervals, stems, histograms and point markers. See [Scientific plots](docs/src/scientific.md) for examples.
+
 A plot is given its series on every draw and keeps what the user did to it (the view, the styles, the annotations) under its id, or in a `PlotState` of the app's when it is to be saved:
 
 ```rust
@@ -687,6 +689,7 @@ Without `code` a `CodeBlock` shows its text in one color, and without `math` a `
 | `commands` | The `CommandRunner` over a small modeling app: layers to collapse, bodies to join, undo, themes, and commands that switch on with the selection. |
 | `simulation` | A wave on a membrane in a `Viewport`, run by `run::drive`: Play, Pause and Step, a speed switch, view tools and Fit. |
 | `plots` | A filter's response on a log axis with marker lines at its -3 dB points and a callout, kept in a saved `PlotState` (`GLASS_PLOT`), and a 1.44 million sample recording as a `Waveform`. |
+| `scientific` | Pick a bearing on a polar plot and inspect the response on a heatmap, metric tiles and a curve with an uncertainty band. Compare stems and a histogram. |
 | `data` | A sortable `Table` of a few hundred rows, a `Tree`, and an inspector of `Collapsing` groups with checkbox and progress rows. |
 | `feedback` | Two clips in `Player`s (one plays at a time, on a `PlayClock`), every loader, skeletons, badges and an empty state around a make-believe run, gradient presets with their bar, and a `History` to step through. Its panels show the motion: minimize one, switch tabs, fold a group. |
 | `frost` | Frosted glass following a moving picture, and hold-to-hide (`\` and Shift+`\`). |

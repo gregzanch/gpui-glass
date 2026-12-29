@@ -8,6 +8,69 @@ use crate::help::{Help, HelpExt};
 use crate::rich_text::RichText;
 use crate::theme::{self, pal, pt};
 
+/// A caption, a prominent monospaced value, and an optional explanation.
+/// Values are formatted by the caller so a row of tiles can mix units.
+#[derive(IntoElement)]
+pub struct MetricTile {
+    label: SharedString,
+    value: SharedString,
+    detail: Option<SharedString>,
+    color: Option<Rgba>,
+}
+
+impl MetricTile {
+    /// Make a tile with a label and a formatted value.
+    pub fn new(label: impl Into<SharedString>, value: impl Into<SharedString>) -> Self {
+        Self {
+            label: label.into(),
+            value: value.into(),
+            detail: None,
+            color: None,
+        }
+    }
+
+    /// Add a caption under the value.
+    pub fn detail(mut self, text: impl Into<SharedString>) -> Self {
+        self.detail = Some(text.into());
+        self
+    }
+
+    /// Override the color of the value.
+    pub fn color(mut self, color: Rgba) -> Self {
+        self.color = Some(color);
+        self
+    }
+}
+
+impl RenderOnce for MetricTile {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let p = pal(cx);
+        div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_w(px(0.))
+            .rounded(theme::sizes(cx).r_group)
+            .bg(p.chip)
+            .px(theme::scaled(12., cx))
+            .py(theme::scaled(8., cx))
+            .child(
+                caption(self.label, cx)
+                    .font_weight(FontWeight::MEDIUM)
+                    .truncate(),
+            )
+            .child(
+                div()
+                    .font_family(theme::FONT_MONO)
+                    .text_size(pt(22., cx))
+                    .text_color(self.color.unwrap_or(p.ink))
+                    .truncate()
+                    .child(self.value),
+            )
+            .children(self.detail.map(|text| caption(text, cx).truncate()))
+    }
+}
+
 /// Uppercase 11 px muted caption above a section or title.
 pub fn eyebrow(text: impl Into<RichText>, cx: &App) -> Div {
     div()

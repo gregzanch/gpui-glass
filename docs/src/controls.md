@@ -1,5 +1,7 @@
 # Switches, choices, text and buttons
 
+For a read-only number with a label and an optional note, see [Metric tiles](scientific.md#metric-tiles).
+
 These are the rows panels are made of. Stack them in a column with the theme's row gap:
 
 ```rust,no_run

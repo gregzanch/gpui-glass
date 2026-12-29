@@ -66,7 +66,17 @@ mod beside_gpui {
     #[allow(dead_code)]
     fn elements(camera: Camera, cx: &mut App) -> Vec<AnyElement> {
         let look = settings::get(cx);
+        let field = Heatmap::new([0., 1.], [0., 1.], 1, [1.]).unwrap();
+        let scale: ColorScale = field.scale().clone();
         vec![
+            PolarPlot::new("bearing")
+                .series(Series::new("A", [[0., 1.]]))
+                .into_any_element(),
+            Plot::new("grid")
+                .heatmap("Level", &field)
+                .into_any_element(),
+            scale.into_any_element(),
+            MetricTile::new("Peak", "3").into_any_element(),
             app::root(cx).into_any_element(),
             glass(theme::R_CARD, cx).into_any_element(),
             frosted_glass(theme::R_CARD, cx).into_any_element(),

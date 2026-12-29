@@ -6,6 +6,11 @@ A change that an app can notice gets a line under Unreleased in the pull request
 
 ## [Unreleased]
 
+### Added
+
+- `PolarPlot` draws full circles and semicircles with interactive bearing selection. `Plot` supports heatmaps with color scales, shaded intervals and uncertainty bands. `Series` supports shaped markers, stems, bars and histograms.
+- `MetricTile` pairs a label and formatted value with an optional note. The `scientific` example links tiles to a polar plot and heatmap.
+
 ### Changed
 
 - Primary and split buttons now use white text and icons on deep purple (`#7054D8`) with the default lavender accent. `Tokens::primary_button_colors()` returns the fill and foreground for matching custom content.

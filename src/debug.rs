@@ -53,6 +53,7 @@
 //! | `progress_row` | `progressindicator` | the row's label | the percentage, `numeric` 0 to 1 |
 //! | `Player` | `group` | its id | "playing 0:01 / 0:10", `numeric` seconds |
 //! | `Waveform` | `group` | its id | "Waveform", "Colored by frequency" or "Spectrogram" |
+//! | `PolarPlot` | `group` | its id | selected bearing in degrees, `numeric` |
 //! | `CommandRunner`, while it shows | `dialog` | "Command runner" | |
 //! | a suggestion of the runner | `listboxoption` | the command's name | its description and shortcut, `selected` |
 //! | `CodeBlock` | `group` | its title, its language, or "Code" | |

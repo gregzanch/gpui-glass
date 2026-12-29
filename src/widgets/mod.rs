@@ -9,6 +9,7 @@
 //! - [`NumberField`]: a value with units, typed like the slider readout
 //! - [`icon_button`]: a round icon button, chip or selected look
 //! - [`SplitButton`]: a primary action with a menu of alternatives
+//! - [`MetricTile`]: a labeled number with an optional detail
 //! - [`help_label`], [`help_caption`], [`help_choice_row`], `SliderRow::help`,
 //!   `Segmented::help`: the same rows with a help tooltip on the name
 //!
