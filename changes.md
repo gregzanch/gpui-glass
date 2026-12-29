@@ -8,7 +8,7 @@ The notes behind each piece of work, newest first. What each release changed for
   - The bands are worked out once per signal, in the background, by up to four workers, and kept as running sums: any column is two lookups. Measured on this Mac in release at 48 kHz: 39 ms for 30 s on one worker, 0.7 s for an hour on four, 16 MB kept for the hour.
   - Not done: letting the user move the splits or change the colors; saving the chosen view.
   - Verified on macOS: 636 tests passed, 3 ignored, and the rest of CI's checks; `examples/plots.rs` driven through the menu, from the whole recording to a single line, at two window sizes; the design library exported with zero differences.
-  - Commit 8e47530, after 1.3.0.
+  - Commit 8e47530, released in 1.4.0.
 
 - [x] Right-click a plot's `Waveform` to see its lanes as a spectrogram.
   - The choice is for all lanes and lives with the widget; no new public API. Each view has its own `PlotState`, since level and frequency do not share an axis; the time zoom is the shared `AxisLink`. The frequency axis goes logarithmic from the plot's own axis menu.
