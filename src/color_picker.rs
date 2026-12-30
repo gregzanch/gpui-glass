@@ -16,6 +16,7 @@ use gpui_kit::component::popover::Popover;
 use gpui_kit::component::Sizable;
 use gpui_kit::*;
 
+use super::corners::{Skin, Skinned};
 use super::theme::{self, pal, pt};
 
 /// Called with a control's new color.
@@ -266,7 +267,10 @@ impl RenderOnce for ColorSwatch {
         let trigger = Button::new(SharedString::from(format!("{:?}-swatch", self.id)))
             .ghost()
             .size(theme::sizes(cx).swatch)
-            .rounded(theme::sizes(cx).r_control + px(1.0))
+            .rounded(theme::corner_radius(
+                theme::sizes(cx).r_control + px(1.0),
+                cx,
+            ))
             .bg(color)
             .border_1()
             .border_color(p.glass_stroke)
@@ -298,6 +302,12 @@ fn picker(editor: &Entity<ColorEditor>, window: &mut Window, cx: &mut App) -> Di
     let hex = e.hex.clone();
     // a copy of the tokens: the bars below borrow `cx` for themselves
     let t = theme::tokens(cx);
+    let preview = div().size(t.scaled(SWATCH + 4.0)).flex_none().skin(
+        Skin::new(t.scaled(8.0))
+            .fill(rgba_of(color))
+            .edge(px(1.0), p.glass_stroke),
+        cx,
+    );
     let mut bar =
         |name: &str, label: &str, value: f32, track: Track, apply: fn(Hsl, f32) -> Hsl| {
             let editor = editor.clone();
@@ -373,15 +383,7 @@ fn picker(editor: &Entity<ColorEditor>, window: &mut Window, cx: &mut App) -> Di
                 .flex()
                 .items_center()
                 .gap(t.scaled(10.0))
-                .child(
-                    div()
-                        .size(t.scaled(SWATCH + 4.0))
-                        .flex_none()
-                        .rounded(t.scaled(8.0))
-                        .bg(rgba_of(color))
-                        .border_1()
-                        .border_color(p.glass_stroke),
-                )
+                .child(preview)
                 .child(
                     div()
                         .flex_1()

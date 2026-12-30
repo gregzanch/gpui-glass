@@ -16,6 +16,8 @@ frosted_glass(15.0, cx)
 # }
 ```
 
+Their corners are round, or [squircles](theme.md#squircle-corners) when your app turns those on.
+
 ## One panel
 
 `GlassPanel` is the panel with a header and a scrolling body that both layouts are built on. Used by itself it stays where you place it:

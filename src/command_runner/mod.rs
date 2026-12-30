@@ -99,8 +99,9 @@ use gpui_kit::component::{Icon, IconName, Sizable};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
+use crate::corners::{Skin, Skinned};
 use crate::debug::{Mark, Marked};
-use crate::glass::frosted_glass;
+use crate::glass::{filled_glass, frosted_glass};
 use crate::motion::{self, Tween};
 use crate::theme::{self, accent, fade, pal, pt};
 use matching::{rank, Match, Searched};
@@ -804,8 +805,10 @@ impl CommandRunner {
             .flex()
             .items_center()
             .gap(s.space_xl)
-            .rounded(row_radius(cx))
-            .when(selected, |d| d.bg(fade(accent(cx), CHOSEN_FILL)))
+            .skin(
+                Skin::new(row_radius(cx)).when(selected, |s| s.fill(fade(accent(cx), CHOSEN_FILL))),
+                cx,
+            )
             .when(command.disabled, |d| {
                 d.opacity(crate::focus::DISABLED_OPACITY)
             })
@@ -816,8 +819,7 @@ impl CommandRunner {
                     .flex_none()
                     .items_center()
                     .justify_center()
-                    .rounded(s.r_control)
-                    .bg(p.chip)
+                    .skin(Skin::new(s.r_control).fill(p.chip), cx)
                     .child(
                         icon.with_size(theme::scaled(16.0, cx))
                             .text_color(if selected { p.pure_white } else { p.icon }),
@@ -854,8 +856,7 @@ impl CommandRunner {
                     .flex_none()
                     .px(s.space_s)
                     .py(s.space_xxs)
-                    .rounded(s.r_control)
-                    .bg(p.chip)
+                    .skin(Skin::new(s.r_control).fill(p.chip), cx)
                     .text_size(pt(theme::TEXT_SMALL, cx))
                     .line_height(pt(16.0, cx))
                     .text_color(p.ink_2)
@@ -997,8 +998,12 @@ impl Render for CommandRunner {
         let radius = f32::from(theme::scaled(RADIUS, cx));
         let solid = crate::frost::backdrop(cx).is_none();
         let open = self.open;
-        let panel = frosted_glass(radius, cx)
-            .when(solid, |d| d.bg(p.glass_rgb))
+        let glass = if solid {
+            filled_glass(radius, p.glass_rgb, cx)
+        } else {
+            frosted_glass(radius, cx)
+        };
+        let panel = glass
             .id("command-runner")
             .role(Role::Dialog)
             .aria_label("Command runner")

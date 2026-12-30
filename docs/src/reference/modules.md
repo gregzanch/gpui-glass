@@ -11,6 +11,7 @@ Each module's page on docs.rs has every type and method. `prelude` brings in the
 | [`color_picker`](https://docs.rs/gpui-glass/latest/gpui_glass/color_picker/) | `color_swatch` | [Switches, choices, text and buttons](../controls.md) |
 | [`command_runner`](https://docs.rs/gpui-glass/latest/gpui_glass/command_runner/) | `CommandRunner`, `Command`, `bind_key` | [Command runner](../command-runner.md) |
 | [`controls`](https://docs.rs/gpui-glass/latest/gpui_glass/controls/) | `checkbox_row`, `Collapsing`, `progress_row` | [Switches, choices, text and buttons](../controls.md) |
+| [`corners`](https://docs.rs/gpui-glass/latest/gpui_glass/corners/) | `CornerStyle`, `Skin`, `paint`, `path` | [Theme](../theme.md#squircle-corners) |
 | [`debug`](https://docs.rs/gpui-glass/latest/gpui_glass/debug/) | `record`, `Mark`, `Marked`, the dump and the outlines | [Testing and debug mode](../testing.md) |
 | [`expr`](https://docs.rs/gpui-glass/latest/gpui_glass/expr/) | `eval`, `Quantity`, `Dimension` | [Expressions and variables](../expressions.md) |
 | [`feedback`](https://docs.rs/gpui-glass/latest/gpui_glass/feedback/) | Loaders, skeletons, `empty_state`, `badge` | [Loaders and status](../feedback.md) |

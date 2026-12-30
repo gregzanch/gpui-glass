@@ -2,6 +2,16 @@
 
 The notes behind each piece of work, newest first. What each release changed for an app is in `CHANGELOG.md`.
 
+- [x] Squircle corners as an option beside the round ones.
+  - `Tokens::corners`, a `CornerStyle` of a smoothing (0 to 1) and a scale for the radii. `ROUND` is the default and draws as before; `SQUIRCLE` is a smoothing of 1 with radii a third larger. Smoothing alone moves a panel's outline by half a point at most, too little to see, which is why the preset also has larger corners. Whether squircles become the default is open.
+  - The shape is the corner smoothing of design tools: an arc of the radius in the middle and a curve into each side. A side too short for it gets less of it, so pills and circles stay as they are. A pair of values, not a kind of corner, so that an app can choose any strength.
+  - gpui's quads, shadows and images have round corners only, so a squircle is a gpui path. `Skin` replaces `.rounded().bg().border().hover()` on elements: with round corners it is those calls, otherwise an element under the content that paints itself. The picture behind the glass is cut in stretches, each with the round corner that follows the squircle there to 0.08 points. Outlines and stretches are kept from frame to frame.
+  - Not squircles: what gpui-component draws (menus, popovers, tooltips, text boxes, checkboxes, switches, the color swatch's button), shadows, focus rings, pictures inside plots, and details with a radius of 5 points or less. A table's header has square corners that reach past the table's round ones; it did before, and a little more so with squircles.
+  - Cost, measured in release on 4 cores of a cloud machine with `tests/corners.rs`'s `frame_timing`: a frame of a panel of ten controls and a loose piece of glass takes 0.2 ms of the processor's time with round corners and 0.5 to 0.6 ms with squircles. The graphics card's part was not measured.
+  - Design library: not changed. Nothing looks different by default; `assets/gpui-glass.free` has no squircle variant yet, which needs Lunacy on a Mac.
+  - Verified on Linux (Ubuntu 24.04, x86-64, Rust 1.100.0): CI's commands, the doctests and `mdbook build docs`; 13 examples looked at with squircles under Xvfb with software Vulkan at twice the scale, one also at the plain scale, with a hover, a focus ring, a folded panel and the open command runner. `workspace`, `widgets` and `toolbar` with round corners are the same as on `main`, pixel for pixel. Not run on macOS or Windows.
+  - Commit 7e22489, on branch `squircle-corners`, unreleased on 1.7.0.
+
 - [x] Add ten workbench controls and follow system motion preferences for 1.7.0.
   - Commit 413aa53: measurements, navigator and range slider, node, curve and timeline editors, grid editing, searchable multi-select, live console and animated notifications. Direct manipulation tracks the pointer. Reduced motion finishes transitions immediately.
   - macOS: 671 tests passed, 3 ignored. Checked formatting, Clippy with and without default features, rustdoc, mdBook and the workbench driver at two sizes, including notification entry and exit. Verified the design library with zero differences. Other platform preference changes have not been exercised locally.

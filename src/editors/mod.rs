@@ -2,6 +2,7 @@
 //! normalized coordinates, so the model is independent of window size.
 use gpui_kit::*;
 
+use crate::corners::{Skin, Skinned};
 use crate::debug::{Mark, Marked};
 use crate::drag::{Pos, Rect};
 use crate::plot::paint::{draw, shape};
@@ -24,13 +25,15 @@ fn panel(id: ElementId, name: &'static str, height: f32, cx: &App) -> Stateful<D
         .w_full()
         .h(px(height))
         .flex_none()
-        .bg(pal(cx).plot_bg)
-        .rounded(px(8.))
+        .skin(
+            Skin::new(px(8.))
+                .fill(pal(cx).plot_bg)
+                .edge(px(1.), pal(cx).hairline),
+            cx,
+        )
         .overflow_hidden()
         .cursor_crosshair()
         .tab_index(0)
-        .border_1()
-        .border_color(pal(cx).hairline)
         .focus_visible(move |d| d.border_color(a))
 }
 

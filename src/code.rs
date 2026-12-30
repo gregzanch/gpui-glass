@@ -37,6 +37,7 @@ use gpui_kit::component::{Icon, IconName, Sizable};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
+use crate::corners::{Skin, Skinned};
 use crate::debug::{Mark, Marked};
 use crate::focus::Pressable;
 use crate::motion::child_id;
@@ -524,11 +525,13 @@ impl RenderOnce for CodeBlock {
             .mark(Mark::group(name))
             .w_full()
             .min_w_0()
-            .rounded(s.r_group)
             .overflow_hidden()
-            .border_1()
-            .border_color(p.hairline)
-            .bg(p.plot_bg)
+            .skin(
+                Skin::new(s.r_group)
+                    .fill(p.plot_bg)
+                    .edge(px(1.0), p.hairline),
+                cx,
+            )
             .children(header)
             .child(
                 body.font_family(theme::FONT_MONO)
@@ -558,13 +561,12 @@ fn copy_button(id: &ElementId, kept: &Entity<Kept>, copied: bool, cx: &App) -> S
         .flex_none()
         .items_center()
         .justify_center()
-        .rounded(s.r_control)
         .cursor_pointer()
-        .hover(|d| d.bg(p.chip_hover))
+        .key_stop(cx)
+        .skin(Skin::new(s.r_control).hover(p.chip_hover), cx)
         .child(Icon::new(icon).xsmall().text_color(color))
         .mark(Mark::button("Copy").selected(copied))
         .on_click(move |_, _, cx| kept.update(cx, Kept::copy))
-        .key_stop(cx)
 }
 
 #[cfg(test)]

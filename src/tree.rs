@@ -48,6 +48,7 @@ use gpui_kit::*;
 
 pub use gpui_kit::component::tree::{TreeEntry, TreeEvent, TreeItem, TreeState};
 
+use crate::corners::{Skin, Skinned};
 use crate::theme::{self, fade, pal, pt};
 
 /// Test selector of the tree's outer element.
@@ -378,16 +379,18 @@ impl RenderOnce for Tree {
                     .gap(theme::sizes(cx).space_s)
                     .pl(theme::scaled(6.0 + INDENT * entry.depth() as f32, cx))
                     .pr(theme::sizes(cx).space_m)
-                    .rounded(theme::sizes(cx).r_control)
+                    .skin(
+                        Skin::new(theme::sizes(cx).r_control)
+                            .when(row.is_selected(), |s| s.fill(fade(theme::accent(cx), 0.22)))
+                            .when(row.is_right_clicked() && !row.is_selected(), |s| {
+                                s.fill(p.chip)
+                            })
+                            .when(!row.is_selected() && !off, |s| s.hover(p.chip)),
+                        cx,
+                    )
                     .text_size(pt(theme::TEXT_BODY, cx))
                     .text_color(if off { p.faint } else { p.ink })
-                    .when(row.is_selected(), |d| d.bg(fade(theme::accent(cx), 0.22)))
-                    .when(!row.is_selected() && !off, |d| {
-                        d.cursor_pointer().hover(|s| s.bg(p.chip))
-                    })
-                    .when(row.is_right_clicked() && !row.is_selected(), |d| {
-                        d.bg(p.chip)
-                    })
+                    .when(!row.is_selected() && !off, |d| d.cursor_pointer())
                     .child(
                         div()
                             .w(theme::scaled(12.0, cx))

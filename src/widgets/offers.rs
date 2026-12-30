@@ -7,6 +7,7 @@ use std::rc::Rc;
 use gpui_kit::*;
 
 use super::ValueEditor;
+use crate::corners::{Skin, Skinned};
 use crate::debug::{Mark, Marked};
 use crate::expr::Suggestion;
 use crate::theme::{self, fade, pal, pt};
@@ -64,9 +65,20 @@ pub(super) struct Place {
 /// A box that floats under a value box, over everything else, or above it
 /// where the window has no room below. `place` is told where it is, for
 /// the press outside the value box that lands on it.
-fn floating(place: &Place, content: Div, cx: &App) -> impl IntoElement {
+fn floating(place: &Place, content: impl FnOnce(Div) -> Div, cx: &App) -> impl IntoElement {
     let p = pal(cx);
     let s = theme::sizes(cx);
+    let content = content(
+        div().skin(
+            Skin::new(s.r_control)
+                .fill(Rgba {
+                    a: 1.0,
+                    ..p.glass_rgb
+                })
+                .edge(px(1.0), p.glass_stroke),
+            cx,
+        ),
+    );
     let here = place.floating.clone();
     div().absolute().child(
         deferred(
@@ -78,13 +90,6 @@ fn floating(place: &Place, content: Div, cx: &App) -> impl IntoElement {
                     content
                         .occlude()
                         .p(s.space_xs)
-                        .rounded(s.r_control)
-                        .border_1()
-                        .border_color(p.glass_stroke)
-                        .bg(Rgba {
-                            a: 1.0,
-                            ..p.glass_rgb
-                        })
                         .shadow(vec![BoxShadow {
                             color: p.shadow.into(),
                             offset: point(px(0.0), px(8.0)),
@@ -106,11 +111,12 @@ fn floating(place: &Place, content: Div, cx: &App) -> impl IntoElement {
 
 /// Why the text in the box was not taken.
 pub(super) fn error_box(place: &Place, text: String, cx: &App) -> AnyElement {
-    let content = div()
-        .max_w(theme::scaled(260.0, cx))
-        .text_color(pal(cx).danger)
-        .child(text.clone())
-        .mark(Mark::new(Role::Alert, text).id("value-error"));
+    let content = |d: Div| {
+        d.max_w(theme::scaled(260.0, cx))
+            .text_color(pal(cx).danger)
+            .child(text.clone())
+            .mark(Mark::new(Role::Alert, text).id("value-error"))
+    };
     floating(place, content, cx).into_any_element()
 }
 
@@ -129,7 +135,8 @@ pub(super) fn offers_box(
     let row = |(i, item): (usize, &Suggestion)| {
         let on = i == offers.at;
         let editor = editor.clone();
-        let mut row = div()
+        let skin = Skin::new(s.r_control);
+        div()
             .id(("offer", i))
             .relative()
             .flex()
@@ -138,7 +145,14 @@ pub(super) fn offers_box(
             .gap(s.space_l)
             .px(s.space_s)
             .h(s.label_h)
-            .rounded(s.r_control)
+            .skin(
+                if on {
+                    skin.fill(fade(theme::accent(cx), 0.22))
+                } else {
+                    skin.hover(p.chip_hover)
+                },
+                cx,
+            )
             .font_family(theme::FONT_MONO)
             .cursor_pointer()
             .child(div().flex_none().text_color(p.ink).child(item.name.clone()))
@@ -153,18 +167,13 @@ pub(super) fn offers_box(
                 window.prevent_default();
                 cx.stop_propagation();
                 editor.update(cx, |ed, cx| ed.accept_offer(Some(i), window, cx));
-            });
-        row = if on {
-            row.bg(fade(theme::accent(cx), 0.22))
-        } else {
-            row.hover(|d| d.bg(p.chip_hover))
-        };
-        row.mark(
-            Mark::new(Role::ListBoxOption, item.name.clone())
-                .id(("offer", i))
-                .value(item.detail.clone())
-                .selected(on),
-        )
+            })
+            .mark(
+                Mark::new(Role::ListBoxOption, item.name.clone())
+                    .id(("offer", i))
+                    .value(item.detail.clone())
+                    .selected(on),
+            )
     };
     let rows: Vec<_> = offers
         .items
@@ -175,20 +184,21 @@ pub(super) fn offers_box(
         .map(row)
         .collect();
     let note = offers.chosen().note.clone();
-    let content = div()
-        .w(theme::scaled(260.0, cx))
-        .flex()
-        .flex_col()
-        .children(rows)
-        .children((!note.is_empty()).then(|| {
-            div()
-                .mt(s.space_xs)
-                .pt(s.space_xs)
-                .px(s.space_s)
-                .border_t_1()
-                .border_color(p.hairline)
-                .text_color(p.ink_2)
-                .child(note)
-        }));
+    let content = |d: Div| {
+        d.w(theme::scaled(260.0, cx))
+            .flex()
+            .flex_col()
+            .children(rows)
+            .children((!note.is_empty()).then(|| {
+                div()
+                    .mt(s.space_xs)
+                    .pt(s.space_xs)
+                    .px(s.space_s)
+                    .border_t_1()
+                    .border_color(p.hairline)
+                    .text_color(p.ink_2)
+                    .child(note)
+            }))
+    };
     floating(place, content, cx).into_any_element()
 }

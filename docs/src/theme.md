@@ -61,6 +61,61 @@ cx.observe_global::<theme::Tokens>(|cx| {
 # }
 ```
 
+## Squircle corners
+
+Corners are plain round ones until your app asks for squircles, whose corners ease into the sides:
+
+![The same panel with round corners and with squircles](images/squircle.webp)
+
+```rust,no_run
+# use gpui_glass::prelude::*;
+# fn f(cx: &mut App) {
+theme::update(cx, |t| t.corners = CornerStyle::SQUIRCLE);
+# }
+```
+
+Put it in `GlassApp::setup` to start that way. Panels, sections, the toolbar, buttons, tabs, number fields, rows, plots, code blocks and notifications follow it. Nothing changes size or place.
+
+`CornerStyle` has two values to set yourself:
+
+| Field | What it does | `ROUND` | `SQUIRCLE` |
+| --- | --- | --- | --- |
+| `smoothing` | How far a corner eases into its sides, 0 to 1. Figma's iOS setting is 0.6 | 0 | 1 |
+| `scale` | What the design's corner radii are multiplied by, up to 4 | 1 | 4/3 |
+
+Smoothing alone is subtle: on a panel it moves the outline by about half a point, because the middle of the corner stays where it was. The larger radius is what makes the shape easy to see. A `scale` without smoothing gives larger or smaller round corners.
+
+An element of your own takes the live corners with a `Skin`, in place of `.rounded(..)`, `.bg(..)`, a border and `.hover(..)`:
+
+```rust,no_run
+# use gpui_glass::prelude::*;
+# fn f(cx: &App) -> impl IntoElement {
+let p = pal(cx);
+div()
+    .id("card")
+    .p(theme::sizes(cx).panel_pad)
+    .skin(
+        Skin::new(px(theme::R_CARD))
+            .fill(p.chip)
+            .hover(p.chip_hover)
+            .edge(px(1.0), p.hairline),
+        cx,
+    )
+    .child("Drawn like the rest of the app")
+# }
+```
+
+Call `.skin(..)` before you add children, and after `.key_stop(cx)`. A fill you put on a panel or a button of the crate with `.bg(..)` keeps round corners. In a canvas, `corners::paint` draws a quad with them, and `corners::path` gives the outline to fill or stroke.
+
+gpui draws round corners itself, and squircles as vector paths, so they cost a little more to draw. Round corners cost what they always did.
+
+Some things stay round:
+
+- Pills, circles and slider rails. They have no straight side for a corner to ease into.
+- What gpui-component draws: menus, dropdown lists, popovers, tooltips, text boxes, checkboxes and switches.
+- Shadows, the ring of the keyboard focus, and the pictures inside plots. They have the squircle's radius, so they differ from it by a fraction of a point.
+- Details with a radius of 5 points or less, such as the zoom lock of a plot and the colors in the picker's grid.
+
 ## Color themes
 
 Five presets set the main colors in one go:

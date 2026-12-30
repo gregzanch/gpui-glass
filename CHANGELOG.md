@@ -6,6 +6,15 @@ A change that an app can notice gets a line under Unreleased in the pull request
 
 ## [Unreleased]
 
+### Added
+
+- Squircle corners: `theme::update(cx, |t| t.corners = CornerStyle::SQUIRCLE)` draws panels, buttons, tabs, fields, rows, plots and notifications with corners that ease into their sides. `CornerStyle` sets the smoothing and the size of the corners. The default, `CornerStyle::ROUND`, looks as before. Popups and text boxes, which gpui-component draws, stay round.
+- `Skin` gives an element of your own the same corners (`div().skin(Skin::new(px(12.0)).fill(color), cx)`). `corners::paint` and `corners::path` do the same in a canvas. `GLASS_CORNERS=squircle` starts any example with them.
+
+### Changed
+
+- `theme::Tokens` has a new field, `corners`. Code that lists every field of `Tokens` needs it too.
+
 ## [1.7.0] - 2026-12-29
 
 ### Added

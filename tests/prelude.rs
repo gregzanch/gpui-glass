@@ -145,6 +145,7 @@ mod beside_gpui {
     /// The names that are not elements. Never called either.
     #[allow(dead_code)]
     fn values(keystroke: &Keystroke, cx: &mut App) {
+        theme::update(cx, |t| t.corners = CornerStyle::SQUIRCLE);
         let _app: GlassApp = GlassApp::new("App").assets(Assets::new().with::<OwnIcon>());
         let _layout: PanelLayout<OwnPane> = PanelLayout::default();
         let _settings: InterfaceSettings = InterfaceSettings::default();

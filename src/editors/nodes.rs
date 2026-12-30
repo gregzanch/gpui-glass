@@ -1,5 +1,9 @@
 use super::*;
-use crate::{drag, theme::fade, widgets::ChangeHandler};
+use crate::{
+    corners, drag,
+    theme::{self, fade},
+    widgets::ChangeHandler,
+};
 use std::rc::Rc;
 
 /// Node index and port index on its input or output side, both zero-based.
@@ -230,9 +234,10 @@ impl RenderOnce for NodeEditor {
                         }),
                     );
                 }
+                let style = theme::tokens(cx).corners;
                 for (i, n) in paint.nodes.iter().enumerate() {
                     let rect = block(n, b);
-                    w.paint_quad(
+                    corners::paint(
                         fill(rect, p.glass_rgb)
                             .corner_radii(px(8.))
                             .border_widths(px(1.))
@@ -241,13 +246,17 @@ impl RenderOnce for NodeEditor {
                             } else {
                                 p.glass_stroke
                             }),
+                        style,
+                        w,
                     );
-                    w.paint_quad(
+                    corners::paint(
                         fill(
                             Bounds::new(rect.origin, size(rect.size.width, px(26.))),
                             fade(a, 0.12),
                         )
                         .corner_radii(px(7.)),
+                        style,
+                        w,
                     );
                     w.with_content_mask(Some(ContentMask { bounds: rect }), |w| {
                         label(

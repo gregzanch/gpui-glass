@@ -51,6 +51,7 @@ use gpui_kit::component::menu::{ContextMenuExt, PopupMenu, PopupMenuItem};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
+use crate::corners;
 use crate::debug::{Mark, Marked};
 
 use crate::icons::Glyph;
@@ -667,7 +668,12 @@ fn paint_wave(
         });
         cx.stop_propagation();
     });
-    window.paint_quad(fill(bounds, palette.chip).corner_radii(corner));
+    let style = theme::tokens(cx).corners;
+    corners::paint(
+        fill(bounds, palette.chip).corner_radii(corner),
+        style,
+        window,
+    );
     if let Some(fft) = &wave.fft {
         let bars = width.as_f32().ceil() as usize;
         for (i, level) in fft.read(cx).bars(bars, zoom.gain).enumerate() {
@@ -692,7 +698,11 @@ fn paint_wave(
     let head_x = bounds.left() + width * head.clamp(0.0, 1.0) as f32;
     if wave.loaded && head_x > bounds.left() {
         let played = Bounds::from_corners(bounds.origin, point(head_x, bounds.bottom()));
-        window.paint_quad(fill(played, fade(color, PLAYED_TINT)).corner_radii(corner));
+        corners::paint(
+            fill(played, fade(color, PLAYED_TINT)).corner_radii(corner),
+            style,
+            window,
+        );
     }
     if view == View::Waveform {
         paint_bars(wave, bounds, head_x, zoom, window, cx);
@@ -700,7 +710,7 @@ fn paint_wave(
         let _ = window.paint_image(
             bounds,
             bounds,
-            Corners::all(corner),
+            Corners::all(style.radius(corner)),
             image.clone(),
             0,
             false,
