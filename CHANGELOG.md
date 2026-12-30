@@ -14,6 +14,7 @@ A change that an app can notice gets a line under Unreleased in the pull request
 ### Fixed
 
 - The guide's sample of a headless test imports the trait it uses.
+- A press on a button that an app puts in a floating panel's header (`PaneContent::actions`, `GlassPanel::actions`) no longer drags the panel, or tears the lower pane out of a split one. An app that stopped the press itself can leave that out.
 
 ## [1.8.0] - 2026-12-30
 

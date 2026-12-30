@@ -340,8 +340,8 @@ impl<P: TabId> GlassPanel<P> {
         self
     }
 
-    /// The pane's own header buttons, left of minimize and close. They
-    /// should stop left mouse-down propagation so they do not drag the panel.
+    /// The pane's own header buttons, left of minimize and close. A press
+    /// there does not drag the panel.
     pub fn actions(mut self, actions: Option<AnyElement>) -> Self {
         self.actions = actions;
         self
@@ -415,7 +415,7 @@ impl<P: TabId> GlassPanel<P> {
         // one or two actions of its own, so they are counted as one and a half
         let mut button_count = 0.0;
         if let Some(actions) = self.actions.take().filter(|_| !self.minimized) {
-            buttons = buttons.child(actions);
+            buttons = buttons.child(kept_from_drag(actions));
             button_count += 1.5;
         }
         button_count += [
@@ -665,7 +665,7 @@ impl<P: TabId> LowerSection<P> {
         let s = theme::sizes(cx);
         let mut buttons = div().flex().items_center().gap(s.space_xs).flex_none();
         if let Some(actions) = self.actions.take() {
-            buttons = buttons.child(actions);
+            buttons = buttons.child(kept_from_drag(actions));
         }
         buttons = buttons.child(
             chrome_button(
@@ -951,6 +951,16 @@ fn drop_outline(kind: DropKind, radius: f32, cx: &App) -> impl IntoElement {
         DropKind::Merge => outline.top(px(-4.0)),
         DropKind::Split => outline.h(relative(0.5)),
     }
+}
+
+/// The app's own part of a header, which a press does not drag the panel by.
+fn kept_from_drag(actions: AnyElement) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .cursor_default()
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .child(actions)
 }
 
 /// A header button, the metrics' `field_h` square.

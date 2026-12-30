@@ -143,9 +143,8 @@ impl PaneContent {
         self
     }
 
-    /// The pane's own header buttons, left of minimize and close. They
-    /// should stop left mouse-down propagation so they do not drag the
-    /// panel.
+    /// The pane's own header buttons, left of minimize and close. A press
+    /// there does not drag the panel.
     pub fn actions(mut self, actions: impl IntoElement) -> Self {
         self.actions = Some(actions.into_any_element());
         self
@@ -530,8 +529,11 @@ mod tests {
     use core::prelude::v1::test;
 
     use super::{PaneContent, Panels, Titled};
+    use crate::icons::Glyph;
     use crate::layout::{Anchor, Pane, PanelLayout};
     use crate::theme;
+    use crate::widgets::{icon_button, ButtonLook};
+    use gpui_kit::test::TestQueryExt;
 
     #[derive(Clone, Copy, Debug, PartialEq)]
     enum Bench {
@@ -585,24 +587,43 @@ mod tests {
         asked: Rc<RefCell<Vec<Bench>>>,
         /// Presses of a close button, by pane.
         closed: Rc<RefCell<Vec<Bench>>>,
+        /// Presses of the app's own header button, by pane.
+        acted: Rc<RefCell<Vec<Bench>>>,
+    }
+
+    /// The name a pane's own header button is found by.
+    fn act_name(pane: Bench) -> &'static str {
+        match pane {
+            Bench::Left => "act-left",
+            Bench::Right => "act-right",
+        }
     }
 
     impl Render for Desk {
         fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
             self.asked.borrow_mut().clear();
             let (asked, closed) = (self.asked.clone(), self.closed.clone());
+            let acted = self.acted.clone();
             crate::app::root(cx).child(Panels::new(&self.layout).visible(&self.visible).show(
                 window,
                 cx,
-                |pane, _| {
+                |pane, cx| {
                     asked.borrow_mut().push(pane);
-                    let closed = closed.clone();
+                    let (closed, acted) = (closed.clone(), acted.clone());
                     PaneContent::new(
                         div()
                             .h(px(80.0))
                             .debug_selector(move || body_name(pane).into())
                             .child(pane.title()),
                     )
+                    .actions(icon_button(
+                        act_name(pane),
+                        Glyph::Plus,
+                        26.0,
+                        ButtonLook::Chip,
+                        move |_, _| acted.borrow_mut().push(pane),
+                        cx,
+                    ))
                     .on_close(move |_, _| closed.borrow_mut().push(pane))
                 },
             ))
@@ -619,6 +640,7 @@ mod tests {
             visible: Bench::FIXED.to_vec(),
             asked: Rc::default(),
             closed: Rc::default(),
+            acted: Rc::default(),
         });
         cx.run_until_parked();
         (view, cx)
@@ -770,6 +792,56 @@ mod tests {
         let upper = cx.debug_bounds(body_name(Bench::Right)).expect("drawn");
         let lower = cx.debug_bounds(body_name(Bench::Left)).expect("drawn");
         assert!(lower.origin.y > upper.origin.y, "the dropped pane is below");
+    }
+
+    /// Presses the app's own header button of `pane`, then drags from it.
+    fn press_then_drag_from_action(
+        view: &Entity<Desk>,
+        pane: Bench,
+        cx: &mut VisualTestContext,
+    ) -> [[f32; 4]; 2] {
+        let place = |cx: &mut VisualTestContext| {
+            cx.update(|window, _| window.find_by_label(act_name(pane)).bounds().center())
+        };
+        let from = place(cx);
+        click(cx, from);
+        let acted = cx.update(|_, cx| view.read(cx).acted.take());
+        assert_eq!(acted, [pane], "the button still works");
+        let before = panel_bounds(view, pane, cx);
+        drag_between(cx, from, at(500.0, 600.0));
+        [before, panel_bounds(view, pane, cx)]
+    }
+
+    #[gpui_kit::test]
+    fn a_drag_from_the_apps_own_header_button_leaves_the_panel(cx: &mut TestAppContext) {
+        let (view, cx) = desk(cx);
+        let [before, after] = press_then_drag_from_action(&view, Bench::Right, cx);
+        assert_eq!(after, before);
+    }
+
+    #[gpui_kit::test]
+    fn nor_does_a_button_in_the_lower_half_tear_it_out(cx: &mut TestAppContext) {
+        let (view, cx) = desk(cx);
+        let left = panel_bounds(&view, Bench::Left, cx);
+        let right = panel_bounds(&view, Bench::Right, cx);
+        let lower_part = at(right[0] + 60.0, right[1] + right[3] - 6.0);
+        drag_between(cx, header(left), lower_part);
+
+        let [before, after] = press_then_drag_from_action(&view, Bench::Left, cx);
+        assert_eq!(after, before);
+        let groups = cx.update(|_, cx| view.read(cx).layout.read(cx).groups.len());
+        assert_eq!(groups, 1, "still one split panel");
+
+        // the lower title still does, well left of the button
+        let button = cx.update(|window, _| {
+            window
+                .find_by_label(act_name(Bench::Left))
+                .bounds()
+                .center()
+        });
+        drag_between(cx, button - at(120.0, 0.0), at(500.0, 600.0));
+        let groups = cx.update(|_, cx| view.read(cx).layout.read(cx).groups.len());
+        assert_eq!(groups, 2);
     }
 
     #[gpui_kit::test]

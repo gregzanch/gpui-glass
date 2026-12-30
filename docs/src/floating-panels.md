@@ -120,6 +120,8 @@ PaneContent::new(body)
 # }}
 ```
 
+A press on the `.actions(..)` does not drag the panel. The rest of the header does.
+
 ### Panes that come and go
 
 `Panels::new(&layout).visible(&panes)` draws only those panes. One that is left out keeps its place for when it returns.

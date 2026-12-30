@@ -2,6 +2,12 @@
 
 The notes behind each piece of work, newest first. What each release changed for an app is in `CHANGELOG.md`.
 
+- [x] Keep the app's own header buttons from dragging their floating panel. Found while writing the coding skill; Greg asked for the fix.
+  - The comments on `actions` asked each app to stop the press itself, and the guide's sample did not. Both headers, a panel's and the lower half of a split one, now stop it around the whole `actions` element, as they already did for minimize and close. Text placed in `actions` no longer drags the panel either.
+  - Two tests cover it, and both fail without the change. They also check that the button still works and that the rest of the header still drags.
+  - Tried in a running window on Linux, under the driver: a click on the button works, a drag from it leaves the panel, a drag from the title moves it. All the commands CI runs pass there (672 tests passed, 3 ignored). Not run on macOS or Windows.
+  - Commit 2666126, unreleased on 1.7.0.
+
 - [x] Add `SliderRow::on_change_end`, asked for by Greg after a slow drag filled an undo history.
   - It covers the rail and the readout, a release outside the window, and one that the window never saw (the next movement without a button ends the drag). It comes after the last `on_change`, and not at all when nothing changed. An expression that follows its variables does not call it.
   - `NumberField` and `RangeSlider` do not have it. `scrub_layer`, which `NumberField` shares, already takes the handler.
