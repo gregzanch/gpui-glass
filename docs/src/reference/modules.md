@@ -38,6 +38,7 @@ Each module's page on docs.rs has every type and method. `prelude` brings in the
 | [`table`](https://docs.rs/gpui-glass/latest/gpui_glass/table/) | `Table`, `Column`, `Cell` | [Tables and trees](../tables-and-trees.md) |
 | [`theme`](https://docs.rs/gpui-glass/latest/gpui_glass/theme/) | `Tokens`, `Palette`, `Metrics`, `Density`, `ThemePreset` | [Theme](../theme.md) |
 | [`toolbar`](https://docs.rs/gpui-glass/latest/gpui_glass/toolbar/) | `Toolbar`, `ToolButton` | [Toolbar](../toolbar.md) |
+| [`transition`](https://docs.rs/gpui-glass/latest/gpui_glass/transition/) | `ViewTransition`, `Morphs`, `MorphPart`, `MorphShape` | [View transitions](../view-transitions.md) |
 | [`tree`](https://docs.rs/gpui-glass/latest/gpui_glass/tree/) | `Tree`, `TreeItem` | [Tables and trees](../tables-and-trees.md) |
 | [`units`](https://docs.rs/gpui-glass/latest/gpui_glass/units/) | `Unit`, `Prefix` | [Units](../units.md) |
 | [`variables`](https://docs.rs/gpui-glass/latest/gpui_glass/variables/) | `Variables`, `VariablesPanel` | [Expressions and variables](../expressions.md) |

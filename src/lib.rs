@@ -80,6 +80,8 @@
 //! - [`motion`]: state changes that ease instead of jumping
 //!   ([`motion::eased`]), content that fades in when it is swapped
 //!   ([`motion::switched`]) and rows that slide open ([`motion::Reveal`]).
+//! - [`transition`]: [`transition::ViewTransition`], one view turning into
+//!   the next: controls that run together into one, or split into several.
 //! - [`color_picker`]: a color swatch with a picker in the same style.
 //! - [`units`]: [`units::Unit`], what a field's number means: it writes
 //!   the value with its unit and reads typed units back ("12 cm" in a
@@ -160,6 +162,7 @@ mod spectrum;
 pub mod table;
 pub mod theme;
 pub mod toolbar;
+pub mod transition;
 pub mod tree;
 pub mod units;
 pub mod variables;
@@ -251,6 +254,7 @@ mod guide {
         settings: "settings.md",
         icons: "icons.md",
         motion: "motion.md",
+        view_transitions: "view-transitions.md",
         saving: "saving.md",
         testing: "testing.md",
         reference_expressions: "reference/expressions.md",

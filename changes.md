@@ -2,6 +2,15 @@
 
 The notes behind each piece of work, newest first. What each release changed for an app is in `CHANGELOG.md`.
 
+- [x] View transitions: the controls of one view turn into those of the next.
+  - What: `ViewTransition` draws the view its key names, and both views while the key changes. `.morph([..], [..])` says which named parts become which, many to one and one to many too. `Panels::morphs` does it for the tabs of floating panels. New: `src/transition/`, `examples/transition.rs` and a guide page.
+  - How it is drawn: gpui has no shaders of an app's own and no blur. Each shape is a signed distance, a smooth minimum runs neighbors together, and marching squares traces the outline on the processor into a path. Only blocks of the grid near the outline are worked out. Shapes that do not touch are plain quads. What the parts hold is painted over the shapes and crossfades, without a blur.
+  - Decisions: a control reports its shapes only while a change runs, and leaves out the ones the transition draws, so nothing is drawn twice and nothing changes at rest. Stock components that paint their own box keep it, and it fades as the flowing one comes up. Places are measured on the first frame, which still shows the old view. The way is a function of one number and reads the same backwards, so going back turns a change round. A third view finishes the one under way at once.
+  - Measured in release on a Linux cloud machine: 0.2 ms a frame for the outlines of the example's change, 0.5 ms at worst (`morph_timing`). Both views are also laid out and drawn while it runs.
+  - Not done: plots, tables, trees, players and editors move and crossfade but have no outline of their own. Corners are circular arcs. A disabled control's shape flows at full strength.
+  - Design library: no control looks different at rest, so nothing to redraw there.
+  - Verified on Linux (Ubuntu 24.04, x86-64, Rust 1.100.0): CI's commands, the doctests, and the example run under Xvfb with software Vulkan at twice the scale, both ways, with its frames looked at, and twelve kinds of control turning into each other. Not run on macOS or Windows; `mdbook build docs` not run.
+
 - [x] Add ten workbench controls and follow system motion preferences for 1.7.0.
   - Commit 413aa53: measurements, navigator and range slider, node, curve and timeline editors, grid editing, searchable multi-select, live console and animated notifications. Direct manipulation tracks the pointer. Reduced motion finishes transitions immediately.
   - macOS: 671 tests passed, 3 ignored. Checked formatting, Clippy with and without default features, rustdoc, mdBook and the workbench driver at two sizes, including notification entry and exit. Verified the design library with zero differences. Other platform preference changes have not been exercised locally.

@@ -51,6 +51,7 @@
 - [Interface settings](settings.md)
 - [Icons](icons.md)
 - [Motion](motion.md)
+- [View transitions](view-transitions.md)
 
 # Working on an app
 

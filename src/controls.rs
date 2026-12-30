@@ -36,6 +36,7 @@ use crate::debug::{Mark, Marked};
 use crate::motion::{self, child_id, Reveal};
 use crate::rich_text::RichText;
 use crate::theme::{self, accent, pal, pt};
+use crate::transition::{probe, Kind, Look};
 
 /// Test selector of a [`Collapsing`] group's heading.
 pub const COLLAPSING_HEAD: &str = "collapsing-head";
@@ -52,6 +53,12 @@ pub fn checkbox_row(
     cx: &App,
 ) -> impl IntoElement {
     let label: RichText = label.into();
+    let p = pal(cx);
+    let (fill, edge) = if on {
+        (accent(cx), accent(cx))
+    } else {
+        (p.chip, p.faint)
+    };
     let checkbox = Checkbox::new(id).checked(on);
     let checkbox = match label.as_plain() {
         Some(text) => checkbox.label(text.clone()),
@@ -64,7 +71,18 @@ pub fn checkbox_row(
         .items_center()
         .h(theme::sizes(cx).row_h)
         .text_size(pt(theme::TEXT_BODY, cx))
-        .child(checkbox.on_click(move |on: &bool, window, cx| on_change(*on, window, cx)))
+        .child(probe(
+            checkbox.on_click(move |on: &bool, window, cx| on_change(*on, window, cx)),
+            move |bounds| {
+                // the stock box: a point smaller than a line, at the left
+                let side = px(16.0);
+                let at = point(bounds.left(), bounds.center().y - side * 0.5);
+                vec![(
+                    Bounds::new(at, size(side, side)),
+                    Look::own(Kind::Body, 4.0, fill).edged(edge),
+                )]
+            },
+        ))
 }
 
 type OnToggle = Rc<dyn Fn(bool, &mut Window, &mut App)>;
@@ -270,6 +288,8 @@ impl RenderOnce for ProgressRow {
         let p = pal(cx);
         // the bar glides to a new value; the percentage says the real one
         let shown = motion::eased(child_id(&self.id, "value"), self.fraction, window, cx);
+        let color = self.color.unwrap_or_else(|| accent(cx));
+        let track = theme::fade(color, 0.2);
         let text = match (self.text, self.busy) {
             (Some(text), _) => Some(text),
             (None, true) => None,
@@ -299,13 +319,24 @@ impl RenderOnce for ProgressRow {
                     .child(self.label),
             )
             .child(
-                div().flex_1().min_w(theme::scaled(24.0, cx)).child(
+                div().flex_1().min_w(theme::scaled(24.0, cx)).child(probe(
                     Progress::new(self.id)
                         .value(shown * 100.0)
                         .loading(self.busy)
-                        .color(self.color.unwrap_or_else(|| accent(cx)))
+                        .color(color)
                         .small(),
-                ),
+                    move |bounds| {
+                        let round = f32::from(bounds.size.height) * 0.5;
+                        let done = size(bounds.size.width * shown, bounds.size.height);
+                        vec![
+                            (bounds, Look::own(Kind::Track, round, track)),
+                            (
+                                Bounds::new(bounds.origin, done),
+                                Look::own(Kind::Fill, round, color),
+                            ),
+                        ]
+                    },
+                )),
             )
             .when_some(text, |d, text| {
                 d.child(

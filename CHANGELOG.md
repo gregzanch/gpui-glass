@@ -6,6 +6,10 @@ A change that an app can notice gets a line under Unreleased in the pull request
 
 ## [Unreleased]
 
+### Added
+
+- `ViewTransition` turns the controls of one view into those of the next when a tab or page changes: several run together into one, one splits into several, and what they hold crossfades. Name the parts with `.morph_part("name")` and say what becomes what with `.morph([..], [..])`. `Panels::morphs` does it for the tabs of floating panels, and `GlassPanel::fade_body(false)` turns off the panel's own fade for one you place yourself. Run `cargo run --example transition` to try it.
+
 ## [1.7.0] - 2026-12-29
 
 ### Added

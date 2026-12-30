@@ -55,15 +55,16 @@
 //!   [`GlassPanel`], [`PanelLayout`], [`MenuBar`], [`Toolbar`],
 //!   [`ToolButton`], [`SplitButton`], [`SliderRow`], [`NumberField`], [`Segmented`],
 //!   [`color_swatch`], [`Plot`], [`PolarPlot`], [`Heatmap`], [`ColorScale`],
-//!   [`MetricTile`], [`Table`], [`Tree`], [`Panels`],
+//!   [`MetricTile`], [`Table`], [`Tree`], [`Panels`], [`ViewTransition`],
 //!   [`Viewport`], [`Camera`], [`RunLoop`], [`CommandRunner`],
 //!   [`VariablesPanel`], [`RichText`], [`CodeBlock`], `Math` (with the
 //!   `math` feature), [`InterfaceSettingsPanel`], [`Glyph`],
 //!   [`Help`] and the types they take.
 //! - **The traits that add methods**: [`Bind`] (`cx.bind(..)`,
 //!   `cx.bind_value(..)`, `cx.press(..)`), [`Pressable`]
-//!   (`.key_stop(cx)`, `.disabled(..)`), [`HelpExt`] (`.help(..)`) and
-//!   [`Emphasis`] (`"word".bold()`).
+//!   (`.key_stop(cx)`, `.disabled(..)`), [`HelpExt`] (`.help(..)`),
+//!   [`MorphPart`] (`.morph_part("name")`) and [`Emphasis`]
+//!   (`"word".bold()`).
 //! - **The live look**: [`pal`], [`accent`] and [`pt`]; and [`Unit`] for
 //!   values with units.
 //! - **Ten modules, as namespaces** for their plain functions:
@@ -166,6 +167,9 @@ pub use crate::viewport::{Camera, Viewport};
 // the app's menus, and the toolbar
 pub use crate::menu_bar::MenuBar;
 pub use crate::toolbar::{tool_for_key, ToolButton, Toolbar, ToolbarEdge};
+
+// one view turning into the next
+pub use crate::transition::{MorphPart, MorphShape, ViewTransition};
 
 // every command of the app by name
 pub use crate::command_runner::{Command, CommandRunner};

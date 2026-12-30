@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use gpui_kit::component::switch::Switch;
-use gpui_kit::component::{Sizable, Size};
+use gpui_kit::component::{ActiveTheme, Sizable, Size};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
@@ -14,6 +14,7 @@ use crate::help::{Help, HelpExt};
 use crate::motion;
 use crate::rich_text::RichText;
 use crate::theme::{self, accent, fade, pal, pt};
+use crate::transition::{probe, Kind, Look, Shelled};
 
 /// gpui-component's switch comes in three fixed sizes. The one nearest a
 /// row of the live density at the interface scale: small in compact
@@ -28,6 +29,30 @@ fn switch_size(cx: &App) -> Size {
         Size::Large
     } else {
         Size::Medium
+    }
+}
+
+/// What a switch is made of, for a view transition: its track, and the
+/// handle 2 points inside it at the end it rests at.
+fn switch_looks(on: bool, cx: &App) -> impl FnOnce(Bounds<Pixels>) -> Vec<(Bounds<Pixels>, Look)> {
+    let p = pal(cx);
+    let track = if on { accent(cx) } else { p.switch_off };
+    let handle = Rgba::from(cx.theme().switch_thumb);
+    move |bounds| {
+        let d = bounds.size.height - px(4.0);
+        let x = if on {
+            bounds.right() - px(2.0) - d
+        } else {
+            bounds.left() + px(2.0)
+        };
+        let round = f32::from(bounds.size.height) * 0.5;
+        vec![
+            (bounds, Look::own(Kind::Track, round, track)),
+            (
+                Bounds::new(point(x, bounds.top() + px(2.0)), size(d, d)),
+                Look::own(Kind::Handle, round, handle),
+            ),
+        ]
     }
 }
 
@@ -48,7 +73,7 @@ pub fn switch_row(
         .gap(theme::sizes(cx).space_m)
         .h(theme::sizes(cx).row_h)
         .child(row_label(label, cx))
-        .child(
+        .child(probe(
             Switch::new(id)
                 .with_size(switch_size(cx))
                 .checked(on)
@@ -56,7 +81,8 @@ pub fn switch_row(
                 .accessibility_label(words)
                 .color(accent(cx))
                 .on_click(move |v: &bool, window, cx| on_change(*v, window, cx)),
-        )
+            switch_looks(on, cx),
+        ))
 }
 
 /// A segmented control: one of a few values, the chosen one in white.
@@ -179,6 +205,7 @@ impl<T: Copy + PartialEq + 'static> RenderOnce for Segmented<T> {
             .gap(s.space_xxs)
             .rounded(s.r_group)
             .bg(p.track)
+            .shell(Kind::Body, px(0.0))
             .when(self.fill_width, |d| d.w_full())
             .when(disabled, |d| d.opacity(DISABLED_OPACITY))
             .when(!disabled, |d| {
@@ -230,6 +257,7 @@ impl<T: Copy + PartialEq + 'static> RenderOnce for Segmented<T> {
                     .text_size(pt(theme::TEXT_SMALL, cx))
                     .font_weight(FontWeight::MEDIUM)
                     .bg(fade(p.segment_on, t))
+                    .when(on, |d| d.shell(Kind::Fill, px(0.0)))
                     .text_color(motion::mix(p.ink_2, p.ink, t))
                     .when(!disabled, |d| {
                         d.cursor_pointer()

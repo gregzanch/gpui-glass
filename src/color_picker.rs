@@ -17,6 +17,7 @@ use gpui_kit::component::Sizable;
 use gpui_kit::*;
 
 use super::theme::{self, pal, pt};
+use super::transition::{probe, Kind, Look};
 
 /// Called with a control's new color.
 type ColorHandler = Rc<dyn Fn([u8; 3], &mut Window, &mut App)>;
@@ -277,14 +278,17 @@ impl RenderOnce for ColorSwatch {
             .unwrap_or_else(PoisonError::into_inner)
             .as_deref()
             .is_some_and(|want| !want.is_empty() && format!("{:?}", self.id).contains(want));
-        Popover::new(SharedString::from(format!("{:?}-picker", self.id)))
+        let round = f32::from(theme::sizes(cx).r_control) + 1.0;
+        let look = Look::own(Kind::Body, round, color).edged(p.glass_stroke);
+        let popover = Popover::new(SharedString::from(format!("{:?}-picker", self.id)))
             .anchor(Anchor::TopRight)
             .default_open(open)
             // a solid fill: through the panels' glass the rows behind the
             // picker would show between its bars
             .bg(p.glass_rgb)
             .trigger(trigger)
-            .content(move |_, window, cx| picker(&editor, window, cx))
+            .content(move |_, window, cx| picker(&editor, window, cx));
+        probe(popover, move |bounds| vec![(bounds, look)])
     }
 }
 

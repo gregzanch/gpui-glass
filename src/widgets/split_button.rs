@@ -16,6 +16,7 @@ use crate::focus::{Pressable, RING_W};
 use crate::motion::child_id;
 use crate::rich_text::RichText;
 use crate::theme;
+use crate::transition::{probe, Kind, Look};
 
 type Action = Rc<dyn Fn(&mut Window, &mut App)>;
 
@@ -90,11 +91,19 @@ impl SplitButton {
 impl RenderOnce for SplitButton {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let words = self.label.plain_text();
-        let primary = primary_action(self.id.clone(), self.label, self.primary, self.disabled, cx)
-            .role(Role::Button)
-            .aria_label(words.clone())
-            .when(!self.items.is_empty(), |d| d.rounded_r(px(0.0)))
-            .a11y_disabled(self.disabled);
+        let whole = self.items.is_empty();
+        let primary = primary_action(
+            self.id.clone(),
+            self.label,
+            self.primary,
+            self.disabled,
+            whole,
+            cx,
+        )
+        .role(Role::Button)
+        .aria_label(words.clone())
+        .when(!self.items.is_empty(), |d| d.rounded_r(px(0.0)))
+        .a11y_disabled(self.disabled);
         if self.items.is_empty() {
             return primary.into_any_element();
         }
@@ -162,12 +171,14 @@ impl RenderOnce for SplitButton {
                 })
                 .into_any_element()
         };
+        let halves = div().flex().flex_none().child(primary).child(menu);
+        let look = Look::own(Kind::Body, s.r_group.into(), fill);
+        // the row can be stretched by a column; the two halves are not
         div()
             .flex()
             .flex_none()
             .h(s.control_h)
-            .child(primary)
-            .child(menu)
+            .child(probe(halves, move |bounds| vec![(bounds, look)]))
             .into_any_element()
     }
 }

@@ -8,6 +8,7 @@ use crate::debug::{Mark, Marked};
 use crate::focus::{Pressable, RING_W};
 use crate::rich_text::RichText;
 use crate::theme::{self, pal, pt};
+use crate::transition::{Kind, Shelled};
 
 /// A small pill-shaped text button. Tab stops at it and Enter or Space
 /// press it; `.disabled(true)` ([`Pressable`]) switches it off.
@@ -35,6 +36,7 @@ pub fn chip_button(
         .text_size(pt(theme::TEXT_SMALL, cx))
         .font_weight(FontWeight::MEDIUM)
         .text_color(p.ink_2)
+        .shell(Kind::Body, px(RING_W))
         .child(label)
         .mark(Mark::button(words))
         .on_click(move |_, window, cx| on_click(window, cx))
@@ -51,14 +53,17 @@ pub fn primary_button(
     on_click: impl Fn(&mut Window, &mut App) + 'static,
     cx: &App,
 ) -> Stateful<Div> {
-    primary_action(id.into(), label.into(), on_click, false, cx)
+    primary_action(id.into(), label.into(), on_click, false, true, cx)
 }
 
+/// [`primary_button`]. `whole` is off for one half of a split button,
+/// which is one shape to a view transition only together with the other.
 pub(super) fn primary_action(
     id: ElementId,
     label: RichText,
     on_click: impl Fn(&mut Window, &mut App) + 'static,
     disabled: bool,
+    whole: bool,
     cx: &App,
 ) -> Stateful<Div> {
     let tokens = theme::tokens(cx);
@@ -81,6 +86,7 @@ pub(super) fn primary_action(
         .text_size(pt(theme::TEXT_BODY, cx))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(ink)
+        .when(whole, |d| d.shell(Kind::Body, px(RING_W)))
         .child(label)
         .mark(Mark::button(words).disabled(disabled))
         .on_click(move |_, window, cx| on_click(window, cx))
@@ -135,6 +141,7 @@ pub fn icon_button(
         .cursor_pointer()
         .when(selected, |d| d.bg(p.pure_white))
         .when(!selected, |d| d.bg(p.chip).hover(|s| s.bg(p.chip_hover)))
+        .shell(Kind::Body, px(RING_W))
         .child(icon.text_color(if selected { p.ground } else { p.icon }))
         .mark(mark)
         .on_click(move |_, window, cx| on_click(window, cx))
@@ -169,6 +176,7 @@ pub fn tool_button(
         .cursor_pointer()
         .when(on, |d| d.bg(p.chip_hover))
         .hover(|s| s.bg(p.chip_hover))
+        .shell(Kind::Body, px(RING_W))
         .child(
             icon.with_size(theme::scaled(16.0, cx))
                 .text_color(if on { p.ink } else { p.icon }),

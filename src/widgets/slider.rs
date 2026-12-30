@@ -15,6 +15,7 @@ use crate::help::Help;
 use crate::motion::Tween;
 use crate::rich_text::RichText;
 use crate::theme::{self, accent, fade, pal, pt};
+use crate::transition::{note, Kind, Look};
 
 /// A labeled slider with a typed-value readout.
 #[derive(IntoElement)]
@@ -286,6 +287,27 @@ pub fn rail(
     rail_canvas(id, value, spec, on_change, true, window, cx)
 }
 
+/// What a rail in `bounds` is made of, with its handle `t` of the way
+/// along and not hovered: the shapes a view transition moves.
+fn rail_looks(bounds: Bounds<Pixels>, t: f32, cx: &App) -> [(Bounds<Pixels>, Look); 4] {
+    let p = pal(cx);
+    let r = theme::sizes(cx).handle_r;
+    let thick = theme::scaled(2.0, cx).max(px(1.0));
+    let width = (bounds.size.width - r * 2.0).max(px(1.0));
+    let (left, cy) = (bounds.origin.x + r, bounds.center().y);
+    let bar = |w: Pixels| Bounds::new(point(left, cy - thick * 0.5), size(w, thick));
+    let circle =
+        |r: Pixels| Bounds::centered_at(point(left + width * t, cy), size(r * 2.0, r * 2.0));
+    let halo = r + theme::scaled(4.0, cx);
+    let look = |kind, radius: Pixels, fill| Look::new(kind, radius.into(), fill);
+    [
+        (bar(width), look(Kind::Track, thick * 0.5, p.track)),
+        (bar(width * t), look(Kind::Fill, thick * 0.5, accent(cx))),
+        (circle(halo), look(Kind::Halo, halo, fade(accent(cx), 0.18))),
+        (circle(r), look(Kind::Handle, r, p.ink)),
+    ]
+}
+
 /// [`rail`], or with `enabled` off a rail that only shows the value: no
 /// pointer cursor and no halo growing under the pointer.
 fn rail_canvas(
@@ -302,9 +324,16 @@ fn rail_canvas(
         halo: Tween::at(0.0),
     });
     let rail_h = theme::sizes(cx).rail_h;
+    let shapes_of = spec.clone();
     canvas(
-        |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
-        move |bounds, hitbox, window, cx| {
+        move |bounds, window, cx| {
+            // a view transition may be drawing the shapes in the rail's place
+            let taken = rail_looks(bounds, shapes_of.fraction_of(value), cx)
+                .into_iter()
+                .fold(false, |taken, (at, look)| note(at, look) || taken);
+            (window.insert_hitbox(bounds, HitboxBehavior::Normal), taken)
+        },
+        move |bounds, (hitbox, taken), window, cx| {
             let p = pal(cx);
             let handle_r = theme::sizes(cx).handle_r;
             // the rail is 2 pt thick, the halo 4 pt wider than the handle
@@ -315,11 +344,13 @@ fn rail_canvas(
             let t = spec.fraction_of(value);
             let hx = left + width * t;
             let rail = Bounds::new(point(left, cy - thick * 0.5), size(width, thick));
-            window.paint_quad(fill(rail, p.track).corner_radii(thick * 0.5));
-            window.paint_quad(
-                fill(Bounds::new(rail.origin, size(hx - left, thick)), accent(cx))
-                    .corner_radii(thick * 0.5),
-            );
+            if !taken {
+                window.paint_quad(fill(rail, p.track).corner_radii(thick * 0.5));
+                window.paint_quad(
+                    fill(Bounds::new(rail.origin, size(hx - left, thick)), accent(cx))
+                        .corner_radii(thick * 0.5),
+                );
+            }
             let dragging = state.read(cx).dragging;
             let hot = enabled && (dragging || hitbox.is_hovered(window));
             // the halo eases out to its hovered size and back
@@ -338,8 +369,10 @@ fn rail_canvas(
                 )
                 .corner_radii(r)
             };
-            window.paint_quad(circle(halo, fade(accent(cx), 0.18 + 0.10 * hot_t)));
-            window.paint_quad(circle(handle_r, p.ink));
+            if !taken {
+                window.paint_quad(circle(halo, fade(accent(cx), 0.18 + 0.10 * hot_t)));
+                window.paint_quad(circle(handle_r, p.ink));
+            }
             if !enabled {
                 return;
             }

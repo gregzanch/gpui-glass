@@ -128,6 +128,10 @@ PaneContent::new(body)
 
 A pane for each object the user opens, such as a plot of one probe, carries that object in the enum (`MyPane::Probe(u32)`). Leave it out of `FIXED`, and return `None` from `key` so that it is not saved. `layout.open_beside(pane, near, cascade)` opens one next to another panel, `layout.pin(live, pinned)` keeps what a live pane shows in a panel of its own, and `layout.remove_pane(pane)` closes one.
 
+### Tabs that turn into each other
+
+When a panel changes tab, the new pane fades in. `Panels::morphs` turns the controls of the one pane into those of the other instead: see [View transitions](view-transitions.md#the-tabs-of-floating-panels).
+
 ## Gestures
 
 | Gesture | What it does |

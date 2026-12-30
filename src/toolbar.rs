@@ -57,6 +57,7 @@ use super::focus::{self, Pressable, DISABLED_OPACITY};
 use super::glass::frosted_glass;
 use super::motion;
 use super::theme::{self, accent, fade, on_accent, pal, pt, Metrics, Sizes};
+use super::transition::{Kind, Shelled};
 use super::widgets::Segmented;
 
 /// Outer height of the bar in points at the comfortable density, the
@@ -250,6 +251,7 @@ impl RenderOnce for ToolButton {
                     .when(!self.selected, |d| d.hover(|s| s.bg(p.chip_hover)))
                     .key_stop_ring(ring)
             })
+            .shell(Kind::Body, px(focus::RING_W))
             .child(self.icon.with_size(px(16.0)).text_color(ink))
             .when_some(self.label, |d, label| {
                 d.tooltip(tool_tip(label, self.shortcut))
