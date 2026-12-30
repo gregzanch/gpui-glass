@@ -1,0 +1,14 @@
+[package]
+name = "APP_NAME"
+version = "0.1.0"
+edition = "2021"
+
+[features]
+# headless windows for the tests, and marks on every control for them to find
+test-support = ["gpui-glass/test-support"]
+# lets the gpui-glass-verify skill drive a debug build
+driver = ["gpui-glass/driver"]
+
+[dependencies]
+gpui-glass = "1.7"
+gpui-kit = "1.1"

@@ -2,6 +2,15 @@
 
 The notes behind each piece of work, newest first. What each release changed for an app is in `CHANGELOG.md`.
 
+- [x] Rework `skills/gpui-glass-code` for models that are less capable or have never seen the crate.
+  - `SKILL.md` is now seven steps with the exact commands, twelve rules as wrong and right pairs, and a table that gives the call for each part. New: three whole apps to start from (`templates/`), the calls of about 110 types and modules made from the source (`API.md`), and `scripts/glass` with `new`, `find`, `guide`, `check` and `api`. `REFERENCE.md` gained cards of an app's own, work that shows its progress, a question over the window, and how to run a `RunLoop` in a test.
+  - Measured with fresh agents that had one try each, only the skill's files, no compiler and no lookups. The same five requests, with the old skill and the new: 82 compiler errors, then 0. The apps are 600 to 1070 lines with their tests. Of their 27 tests 26 passed; the one that failed pressed a floating panel before its second draw, which the skill now explains, and a new try at that app passed all of its tests. All the agents ran on one recent model. No older model could be run here, so the effect on one is expected and not measured.
+  - One more agent followed the steps with the compiler and the script. No `cargo check` failed. Its trouble was in testing a playing run loop and a toast, which `REFERENCE.md` now covers.
+  - Kept true by `tests/skill.rs`: it runs the apps' own tests, compares `API.md` with the source, and tries the script. A change to a listed public call fails that test until the page is written again with `glass api`.
+  - Corrected: the skill said that a `LogConsole` takes `.fill()`. It fills its parent by itself.
+  - Verified on Linux: all the commands CI runs (695 tests passed, 3 ignored). Not run on macOS or Windows, no template was looked at in a window, and `mdbook build` was not run.
+  - Commit pending, unreleased on 1.7.0.
+
 - [x] An agent skill for writing apps with the crate, `skills/gpui-glass-code`.
   - `SKILL.md` has a whole small app, ten rules, which part to use for what, and what the common errors mean. `REFERENCE.md` has the guide page and example for each part, the order of every call's arguments, and recipes. It sends an agent to the guide inside the downloaded crate, so what it reads is for the version the app builds with.
   - Kept true by `tests/skill.rs`: every sample is a file in `tests/skill`, compiled and driven in a headless window, and the calls, pages and examples in the tables are looked up in the source. Neither file is in the package, like the skill.

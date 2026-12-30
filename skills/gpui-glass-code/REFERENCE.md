@@ -1,6 +1,15 @@
 # gpui-glass-code reference
 
-`$GLASS` is the crate's folder, found as [SKILL.md](SKILL.md) shows. Its guide is in `$GLASS/docs/src`, and also at https://gregzanch.github.io/gpui-glass/ (for `main`, which can be ahead of your version).
+The recipes of [SKILL.md](SKILL.md) that did not fit there, and where the crate's own guide says more. The calls are in [API.md](API.md).
+
+The guide, the examples and the changelog are inside the downloaded crate, for exactly the version the project builds with:
+
+```sh
+$S/scripts/glass guide                  # the path of every page
+$S/scripts/glass guide "dashed"         # the lines that speak of it
+```
+
+They are also at https://gregzanch.github.io/gpui-glass/, for `main`, which can be ahead of your version. Read the page of a part before you use more of it than the templates show. The examples are in `examples/` beside `docs/`.
 
 ## Which page to read
 
@@ -28,77 +37,14 @@
 | What to save, and when | `saving.md` | `workspace` |
 | Tests, the driver, the debug dump | `testing.md` | |
 
-## Calls
+## What to know of the calls
 
-The argument order is easy to get wrong: some calls end in `cx` and some take none. `on_change` and `on_click` are the handlers that `Bind` makes.
-
-### Functions that end in `cx`
-
-| Call | The handler gets |
-| --- | --- |
-| `widgets::switch_row(id, label, on, on_change, cx)` | `bool` |
-| `controls::checkbox_row(id, label, on, on_change, cx)` | `bool` |
-| `widgets::dropdown(id, value, options, on_change, cx)` | `usize`, the index |
-| `widgets::choice_row(id, label, value, options, on_change, cx)` | `usize` |
-| `widgets::help_choice_row(id, help, value, options, on_change, cx)` | `usize` |
-| `widgets::choice_block(id, caption, value, options, on_change, cx)` | `usize` |
-| `widgets::primary_button(id, label, on_click, cx)` | nothing |
-| `widgets::chip_button(id, label, on_click, cx)` | nothing |
-| `widgets::icon_button(id, icon, diameter, look, on_click, cx)` | nothing |
-| `widgets::tool_button(id, icon, on, on_click, cx)` | nothing |
-| `widgets::eyebrow(text, cx)` | |
-| `widgets::field_label(text, cx)` | |
-| `widgets::caption(text, cx)` | |
-| `widgets::note(text, cx)` | |
-| `widgets::warn_note(text, cx)` | |
-| `widgets::help_label(id, help, cx)` | |
-| `widgets::hairline(cx)` | |
-| `feedback::badge(text, tone, cx)` | |
-| `feedback::live_badge(id, text, tone, cx)` | |
-| `feedback::loading_row(id, label, cx)` | |
-| `glass::glass(radius, cx)` | |
-| `glass::frosted_glass(radius, cx)` | |
-
-The options of a dropdown are a `&[String]`. It always shows one of them. If the value it sets can also be changed elsewhere, add an option such as "Custom" and point `value` at it when none of the others fits.
-
-### Calls that take no `cx`
-
-| Call | The handler gets |
-| --- | --- |
-| `SliderRow::new(id, label, value, spec)` then `.on_change(..)` | `SliderEdit`; `bind_value` takes the `f64` out |
-| `NumberField::with_unit(id, prefix, value, unit)` then `.on_change(..)` | `SliderEdit`, the same |
-| `RangeSlider::new(id, label, range, spec)` then `.on_change(..)` | `[f64; 2]` |
-| `Segmented::new(id, value, options)` then `.on_change(..)` | the option; options are `&[(T, &str)]` |
-| `MultiSelect::new(id, label, options, selected, change)` | `Vec<usize>`, sorted |
-| `widgets::text_row(id, label, value, on_change)` | `String` |
-| `widgets::text_area_row(id, label, value, rows, on_change)` | `String` |
-| `color_picker::color_swatch(id, value, on_change)` | `[u8; 3]` |
-| `SplitButton::new(id, label, on_click)` then `.item(label, on_click)` | nothing |
-| `ToolButton::new(id, icon)` then `.on_click(..)` | nothing |
-| `Toolbar::new(id)` then `.modes(id, value, options, on_change)` | the option |
-| `Collapsing::new(id, title)` then `.on_toggle(..)` | `bool` |
-| `Table::new(id)` then `.on_select(..)` | `Option<usize>`, a row in your order |
-| `Tree::new(id, items)` then `.on_select(..)` | `SharedString`, the item's id |
-| `Viewport::new(id, camera)` then `.on_change(cx.listener(..))` | `&Camera` |
-| `Player::new(id, peaks, duration_s)` then `.on_seek(..)` | `f64`, seconds |
-| `NodeEditor::new(id, graph, change)` | a new `NodeGraph` |
-| `CurveEditor::new(id, curve, change)` | a new `Curve` |
-| `TimelineEditor::new(id, model, change)` | a new `Timeline` |
-| `controls::progress_row(id, label, fraction)` | |
-| `feedback::spinner(id)` | |
-| `feedback::empty_state(title)` | |
-| `feedback::skeleton(id)` | |
-| `MetricTile::new(label, value)` | |
-| `Plot::new(id)`, `PolarPlot::new(id)`, `Waveform::new(id)` | |
-| `GlassPanel::new(id, width, title)` | |
-
-Kept in the view and made with `cx.new(..)` in its constructor: `CommandRunner`, `ToastStack`, `LogConsole`, and, when you save them or change them from code, `PanelLayout`, `LayoutSizes` and `PlotState`. `run::drive` hands you an `Entity<RunLoop>` already made.
-
-`.disabled(on)` is on `SliderRow`, `NumberField`, `Segmented`, `SplitButton`, `ToolButton` and, through `Pressable`, on the buttons and any `div()` with an id. Call it last.
-
-A `GlassPanel` without tabs is written `GlassPanel::<()>::new(..)`.
-
-A label, caption, note, badge, button or table cell also takes a `RichText`. Panel titles, tabs, the toolbar, dropdown, segment and tree names and a plot's texts take plain strings.
+- `SliderRow` and `NumberField` report a `SliderEdit`. `cx.bind_value` takes the `f64` out of it; with `cx.bind_with(|view, edit: SliderEdit, window, cx| ..)` it is `edit.value`.
+- The options of `choice_row`, `choice_block` and `dropdown` are a `&[String]`, not `&[&str]`. They always show one of them. If the value can also be changed elsewhere, add an option such as "Custom" and point at it when none of the others fits.
+- Kept in a field and made with `cx.new(..)` in the constructor: `CommandRunner`, `ToastStack`, `LogConsole`, and, when you save them or change them from code, `PanelLayout`, `LayoutSizes` and `PlotState`. A `CommandRunner`, a `ToastStack` and a `LogConsole` are drawn with `.child(self.toasts.clone())`. `run::drive` hands you an `Entity<RunLoop>` already made.
+- To change such an entity: `self.toasts.update(cx, |toasts, cx| { toasts.push(toast, cx); })`. To read it: `self.run.read(cx).playing()`.
+- A label, caption, note, badge, button or table cell also takes a `RichText`. Panel titles, tabs, the toolbar, dropdown, segment and tree names and a plot's texts take plain strings.
+- A text box shows the value it is given only while it does not have the focus.
 
 ## Recipes
 
@@ -126,6 +72,84 @@ fn readout(label: &'static str, value: String, cx: &App) -> Div {
         )
 }
 ```
+
+### Cards or rows of your own that can be pressed
+
+What scrolls and what is pressed needs an id. `Mark` and `Marked` come from `gpui_glass::debug`. For a list, leave out `.flex_wrap()` and stack with `.flex_col()`:
+
+```rust
+struct Swatch {
+    id: u64,
+    name: String,
+    color: [u8; 3],
+}
+
+/// Cards that wrap onto the next line when the row is full, in an area that
+/// scrolls. Give it the height it may take: here all of its parent.
+fn cards(swatches: &[Swatch], chosen: Option<u64>, cx: &mut Context<Main>) -> AnyElement {
+    if swatches.is_empty() {
+        return feedback::empty_state("No colors")
+            .detail("Try another word")
+            .into_any_element();
+    }
+    let s = theme::sizes(cx);
+    let all: Vec<_> = swatches
+        .iter()
+        .map(|swatch| card(swatch, chosen == Some(swatch.id), cx))
+        .collect();
+    div()
+        .id("cards") // what scrolls needs an id
+        .size_full()
+        .overflow_y_scroll()
+        .flex()
+        .flex_wrap()
+        .content_start()
+        .gap(s.space_m)
+        .children(all)
+        .into_any_element()
+}
+
+fn card(swatch: &Swatch, on: bool, cx: &mut Context<Main>) -> AnyElement {
+    let (p, s) = (pal(cx), theme::sizes(cx));
+    let id = swatch.id;
+    let [r, g, b] = swatch.color;
+    div()
+        .id(("swatch", id))
+        .w(theme::scaled(96.0, cx))
+        .p(s.space_s)
+        .flex()
+        .flex_col()
+        .gap(s.space_xs)
+        .rounded(s.r_group)
+        .border_1()
+        .border_color(if on { accent(cx) } else { p.hairline })
+        .bg(p.chip)
+        .hover(|d| d.bg(p.chip_hover))
+        .cursor_pointer()
+        .on_click(cx.listener(move |main, _, _, cx| {
+            main.chosen = Some(id);
+            cx.notify();
+        }))
+        .child(
+            div()
+                .h(theme::scaled(40.0, cx))
+                .rounded(s.r_control)
+                .bg(theme::rgb8(r, g, b)),
+        )
+        .child(
+            div()
+                .text_size(pt(theme::TEXT_SMALL, cx))
+                .text_color(p.ink)
+                .truncate()
+                .child(swatch.name.clone()),
+        )
+        .key_stop(cx)
+        .mark(Mark::button(swatch.name.clone()).selected(on))
+        .into_any_element()
+}
+```
+
+`cx.listener` is right here because this is gpui's own `on_click`. Not every row of a long list is worth drawing: for thousands, use a `Table`, which draws those in view.
 
 ### A part that fills what the others leave
 
@@ -182,6 +206,77 @@ impl Response {
 ```
 
 A long recording is a `Signal` in a `Waveform`, also built once.
+
+### Work that shows how far it is
+
+```rust
+/// The work, one part at a time, so the row and a Cancel button keep up.
+/// To cancel, set `main.working` to `None`: dropping the task stops it.
+fn work(main: &mut Main, cx: &mut Context<Main>) {
+    const PARTS: u32 = 20;
+    main.done = 0.0;
+    main.working = Some(cx.spawn(async move |this, cx| {
+        for part in 0..PARTS {
+            cx.background_executor()
+                .spawn(async move { slow(part) })
+                .await;
+            let told = this.update(cx, |main, cx| {
+                main.done = (part + 1) as f32 / PARTS as f32;
+                cx.notify();
+            });
+            if told.is_err() {
+                return; // the view is gone
+            }
+        }
+        let _ = this.update(cx, |main, cx| {
+            main.working = None;
+            cx.notify();
+        });
+    }));
+    cx.notify();
+}
+```
+
+Draw `controls::progress_row("done", "Reading", self.done)` while `self.working.is_some()`.
+
+### A question before something is lost
+
+```rust
+/// A question over the window, as the root's last child but for the command
+/// runner. Nothing under it can be pressed.
+fn question(cx: &mut Context<Main>) -> Div {
+    let buttons = div()
+        .flex()
+        .justify_end()
+        .gap(theme::sizes(cx).space_s)
+        .child(widgets::chip_button(
+            "keep",
+            "Keep",
+            cx.press(|main| main.asking = false),
+            cx,
+        ))
+        .child(widgets::primary_button(
+            "delete",
+            "Delete",
+            cx.press(|main| {
+                main.asking = false;
+                main.parts = 0;
+            }),
+            cx,
+        ));
+    div()
+        .absolute()
+        .inset_0()
+        .occlude()
+        .flex()
+        .items_center()
+        .justify_center()
+        .bg(theme::fade(pal(cx).ground, 0.6))
+        .child(GlassPanel::<()>::new("ask", 320.0, "Delete all parts?").body(buttons))
+}
+```
+
+In `render`: `.children(self.asking.then(|| question(cx)))`, made in a `let` before the root.
 
 ### Shortcuts
 
@@ -313,6 +408,21 @@ fn the_switch_mutes(cx: &mut TestAppContext) {
 cargo test --features test-support        # without the feature these tests are left out
 ```
 
+A simulation that plays needs frames:
+
+```rust
+/// Lets a playing `RunLoop` run in a test, a tenth of a second a frame. It
+/// counts at most 0.25 s for one frame, and takes at most 8 steps in it
+/// unless `set_max_steps` says more.
+fn play(frames: usize, cx: &mut VisualTestContext) {
+    for _ in 0..frames {
+        cx.executor().advance_clock(std::time::Duration::from_millis(100));
+        cx.update(|window, cx| window.simulate_next_frame(cx));
+        cx.run_until_parked();
+    }
+}
+```
+
 What the label is, and what a press on it does:
 
 | Control | Label | A press |
@@ -323,7 +433,14 @@ What the label is, and what a press on it does:
 | `choice_row`, `choice_block` | the row's label | opens the menu; then press the option by its words |
 | `SliderRow` | the row's label | sets the middle of the range: do not press one just to focus it |
 | `text_row` | its placeholder, not its label | puts the cursor there |
+| `ToolButton` | its `.label(..)` | works it |
+| `Collapsing` | its title | folds it |
+| `Toast` | none; its button is `Dismiss`, and an action goes by its words | works it |
 
+- Keys: `cx.simulate_keystrokes("ctrl-z")`, several with spaces between them. Text: `cx.simulate_input("Hall")`, at the cursor. An action: `cx.dispatch_action(Undo)`.
+- Change the view from the test with `view.update(cx, |main, cx| { main.level = 1.0; cx.notify(); })`, then `cx.run_until_parked()`.
+- An app with floating panels is measured by its first draw. Draw it once more before the first press, as `open` in `templates/floating.rs` does.
+- A pressed control takes the keyboard. Before a bare key, give the focus back to the root.
 - `find_by_label` fails when two things have the label, and a table's column header counts. Give them different words, or take one from `find_all_by_label`.
 - Work on the background executor is done after `cx.run_until_parked()`. For a gpui timer, move the clock first: `cx.executor().advance_clock(duration)`.
 - What a plot or a viewport paints is not in the tree. Test the state behind it.

@@ -716,7 +716,11 @@ GLASS_SCREENSHOT=shot.png cargo run --features test-support --example toolbar
 
 ## The coding skill
 
-`skills/gpui-glass-code` is an agent skill for writing apps with the crate: where an agent finds the guide of the version it builds with, a whole small app to start from, ten rules (who keeps the state, no literal colors or sizes, what never belongs in `render`), which part to use for what, the order of every call's arguments, and what the common errors mean. Its samples are compiled and run by `tests/skill.rs`.
+`skills/gpui-glass-code` is an agent skill for writing apps with the crate: steps to follow in order, three whole apps to start from, twelve rules as wrong and right pairs (who keeps the state, no literal colors or sizes, what never belongs in `render`), which part to use for what, a page with the calls of those parts, and what the common errors mean. It is written so that a model that has never seen the crate, or a less capable one, can copy or look up every call instead of guessing it.
+
+Its script needs Python 3. `glass new` starts an app that builds, `glass find` shows a name as it is in the version the app uses or says that there is none, and `glass check` reads the app's code for broken rules.
+
+`tests/skill.rs` compiles and runs the samples and the three apps, and compares the page of calls with the source. After changing a public call, write that page again: `python3 skills/gpui-glass-code/scripts/glass api . > skills/gpui-glass-code/API.md`.
 
 ```bash
 scripts/install-skill.sh gpui-glass-code

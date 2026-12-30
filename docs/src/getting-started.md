@@ -143,7 +143,7 @@ Open windows with `gpui_kit::open_window`. It wraps your view in the root that h
 
 ## With a coding agent
 
-The repository has an agent skill, `gpui-glass-code`, for writing apps with the library. It sends the agent to the guide of the version you build with, and holds the rules, the calls and the common mistakes. Install it for every project of yours from a checkout of the repository:
+The repository has an agent skill, `gpui-glass-code`, for writing apps with the library. It has three apps to start from, the rules, the calls and the common mistakes, and a script (it needs Python 3) that looks up a name in the version you build with and checks your code for broken rules. Install it for every project of yours from a checkout of the repository:
 
 ```bash
 scripts/install-skill.sh gpui-glass-code

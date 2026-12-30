@@ -39,6 +39,17 @@ fn texts(dir: &str, extension: &str) -> Vec<(PathBuf, String)> {
     found
 }
 
+#[allow(dead_code)]
+#[path = "../skills/gpui-glass-code/templates/document.rs"]
+mod document;
+#[allow(dead_code)]
+#[path = "../skills/gpui-glass-code/templates/floating.rs"]
+mod floating;
+/// The apps an agent starts from. Each has its own tests, which run here.
+#[allow(dead_code)]
+#[path = "../skills/gpui-glass-code/templates/tiled.rs"]
+mod tiled;
+
 const PAGES: [&str; 2] = [
     "skills/gpui-glass-code/SKILL.md",
     "skills/gpui-glass-code/REFERENCE.md",
@@ -219,6 +230,164 @@ mod views {
     }
 }
 
+/// Cards of the app's own.
+mod own {
+    use gpui_glass::debug::{Mark, Marked};
+    use gpui_glass::prelude::*;
+    use gpui_kit::test::TestQueryExt;
+
+    include!("skill/cards.rs");
+
+    struct Main {
+        swatches: Vec<Swatch>,
+        chosen: Option<u64>,
+    }
+
+    impl Render for Main {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let grid = cards(&self.swatches, self.chosen, cx);
+            app::root(cx).child(div().w(theme::scaled(330.0, cx)).h_full().child(grid))
+        }
+    }
+
+    #[gpui_kit::test]
+    fn the_cards_wrap_and_are_pressed(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            gpui_glass::init(cx);
+        });
+        let swatch = |id: u64| Swatch {
+            id,
+            name: format!("Color {id}"),
+            color: [40, 90, 160],
+        };
+        let (view, cx) = cx.add_window_view(|_, _| Main {
+            swatches: (0..5).map(swatch).collect(),
+            chosen: None,
+        });
+        cx.run_until_parked();
+        let place = |label: &str, cx: &mut VisualTestContext| {
+            cx.update(|window, _| window.find_by_label(label).bounds())
+        };
+        let (first, last) = (place("Color 0", cx), place("Color 4", cx));
+        assert!(last.origin.y > first.origin.y, "the fifth is on a new line");
+        cx.simulate_click(last.center(), Modifiers::none());
+        assert_eq!(view.read_with(cx, |main, _| main.chosen), Some(4));
+
+        view.update(cx, |main, cx| {
+            main.swatches.clear();
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let none = cx.update(|window, _| window.find_all_by_label("Color 0").len());
+        assert_eq!(none, 0);
+    }
+}
+
+/// A question over the window, work in parts, and a clock that runs.
+mod recipes {
+    use gpui_glass::prelude::*;
+    use gpui_kit::test::TestQueryExt;
+
+    include!("skill/ask.rs");
+    include!("skill/progress.rs");
+    include!("skill/frames.rs");
+
+    fn slow(_part: u32) {}
+
+    struct Main {
+        parts: usize,
+        asking: bool,
+        done: f32,
+        working: Option<Task<()>>,
+        run: Entity<RunLoop>,
+        ran: u32,
+    }
+
+    impl Main {
+        fn new(cx: &mut Context<Self>) -> Self {
+            Main {
+                parts: 3,
+                asking: false,
+                done: 0.0,
+                working: None,
+                run: run::drive(20.0, cx, |main: &mut Main, steps, cx| {
+                    main.ran += steps;
+                    if main.ran >= 10 {
+                        main.run.update(cx, |run, cx| run.pause(cx));
+                    }
+                }),
+                ran: 0,
+            }
+        }
+    }
+
+    impl Render for Main {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let under = widgets::chip_button("ask", "Ask", cx.press(|main| main.asking = true), cx);
+            let question = self.asking.then(|| question(cx));
+            let row = controls::progress_row("done", "Reading", self.done);
+            app::root(cx).child(under).child(row).children(question)
+        }
+    }
+
+    fn open(cx: &mut TestAppContext) -> (Entity<Main>, &mut VisualTestContext) {
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            gpui_glass::init(cx);
+        });
+        let (view, cx) = cx.add_window_view(|_, cx| Main::new(cx));
+        cx.run_until_parked();
+        (view, cx)
+    }
+
+    #[gpui_kit::test]
+    fn the_question_covers_the_window_until_it_is_answered(cx: &mut TestAppContext) {
+        let (view, cx) = open(cx);
+        let press = |label: &str, cx: &mut VisualTestContext| {
+            let at = cx.update(|window, _| window.find_by_label(label).bounds().center());
+            cx.simulate_click(at, Modifiers::none());
+            cx.run_until_parked();
+        };
+        let state =
+            |cx: &mut VisualTestContext| view.read_with(cx, |main, _| (main.asking, main.parts));
+        press("Ask", cx);
+        assert_eq!(state(cx), (true, 3));
+        press("Keep", cx);
+        assert_eq!(state(cx), (false, 3));
+        press("Ask", cx);
+        press("Delete", cx);
+        assert_eq!(state(cx), (false, 0));
+    }
+
+    #[gpui_kit::test]
+    fn the_parts_add_up_and_the_task_ends(cx: &mut TestAppContext) {
+        let (view, cx) = open(cx);
+        view.update(cx, work);
+        assert!(view.read_with(cx, |main, _| main.working.is_some()));
+        cx.run_until_parked();
+        view.read_with(cx, |main, _| {
+            assert_eq!(main.done, 1.0);
+            assert!(main.working.is_none());
+        });
+    }
+
+    #[gpui_kit::test]
+    fn the_run_loop_runs_frame_by_frame_and_may_stop_itself(cx: &mut TestAppContext) {
+        let (view, cx) = open(cx);
+        let run = view.read_with(cx, |main, _| main.run.clone());
+        cx.update(|window, cx| run.update(cx, |run, cx| run.play(window, cx)));
+        play(4, cx);
+        let ran = view.read_with(cx, |main, _| main.ran);
+        assert!(
+            (4..=8).contains(&ran),
+            "{ran} steps in 0.4 s at 20 a second"
+        );
+        play(10, cx);
+        assert!(!run.read_with(cx, |run, _| run.playing()));
+    }
+}
+
 /// What `REFERENCE.md` says of labels and presses.
 mod labels {
     use gpui_glass::prelude::*;
@@ -394,24 +563,125 @@ fn declared(sources: &[(PathBuf, String)], owner: Option<&str>, name: &str) -> O
     })
 }
 
+/// Runs the skill's `glass`. `None` where there is no Python to run it.
+fn glass(arguments: &[&str]) -> Option<std::process::Output> {
+    let script = root().join("skills/gpui-glass-code/scripts/glass");
+    let python = || std::process::Command::new("python3");
+    // Windows may have a `python3` that only offers to install one
+    let there = python().arg("--version").output();
+    if !there.is_ok_and(|run| run.status.success()) {
+        eprintln!("skipped: there is no python3");
+        return None;
+    }
+    let run = python()
+        .arg(script)
+        .args(arguments)
+        .env("PYTHONIOENCODING", "utf-8")
+        .current_dir(root())
+        .output();
+    Some(run.expect("python3 runs"))
+}
+
+fn printed(run: &std::process::Output) -> String {
+    String::from_utf8_lossy(&run.stdout).replace("\r\n", "\n")
+}
+
+/// After a change to the crate's calls, write the page again:
+/// `python3 skills/gpui-glass-code/scripts/glass api . > skills/gpui-glass-code/API.md`
+#[test]
+fn the_page_of_calls_is_the_source() {
+    let Some(run) = glass(&["api", "."]) else {
+        return;
+    };
+    assert!(run.status.success());
+    assert!(
+        printed(&run) == read("skills/gpui-glass-code/API.md"),
+        "API.md is behind the source: write it again with `glass api`"
+    );
+}
+
+#[test]
+fn the_checker_passes_the_templates_and_finds_each_mistake() {
+    let templates = "skills/gpui-glass-code/templates";
+    let Some(run) = glass(&["check", templates]) else {
+        return;
+    };
+    assert!(run.status.success(), "{}", printed(&run));
+
+    let bad = r##"use gpui_kit::*;
+fn render(&mut self, cx: &mut Context<Self>) {
+    let made = cx.new(|_| 1);
+    let text = std::fs::read_to_string("a");
+    div().p(px(12.0)).bg(rgb(0x112233)).border(px(0.0)); // px(9.0)
+    SliderRow::new("a", "A", 1.0, spec);
+    widgets::text_row("a", "px(3.0)", "", change);
+    Section::new("t").content(Table::new("x").fill());
+}
+#[cfg(test)]
+mod tests { fn t() { px(4.0); } }
+"##;
+    let file = std::env::temp_dir().join(format!("glass-check-{}.rs", std::process::id()));
+    std::fs::write(&file, bad).unwrap();
+    let run = glass(&["check", file.to_str().unwrap()]);
+    std::fs::remove_file(&file).unwrap();
+    let run = run.expect("it ran a moment ago");
+    assert!(!run.status.success());
+    let found = printed(&run);
+    let lines: Vec<&str> = found
+        .lines()
+        .filter_map(|line| line.rsplit_once(".rs:")?.1.split(':').next())
+        .collect();
+    assert_eq!(lines, ["1", "3", "4", "5", "5", "6", "7", "8"], "{found}");
+}
+
+#[test]
+fn a_new_app_has_all_its_files() {
+    let folder = std::env::temp_dir().join(format!("Glass App {}", std::process::id()));
+    for template in ["tiled", "floating", "document"] {
+        let Some(run) = glass(&["new", folder.to_str().unwrap(), template]) else {
+            return;
+        };
+        assert!(run.status.success());
+        let made = |file: &str| std::fs::read_to_string(folder.join(file)).unwrap();
+        let written = read(format!("skills/gpui-glass-code/templates/{template}.rs"));
+        assert!(made("src/main.rs").replace("\r\n", "\n") == written);
+        assert!(made("Cargo.toml").contains("name = \"glass-app-"));
+        assert_eq!(
+            made("rust-toolchain.toml").lines().next(),
+            Some("[toolchain]")
+        );
+        // it does not write over an app that is there
+        let again = glass(&["new", folder.to_str().unwrap(), template]).unwrap();
+        assert!(!again.status.success());
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+}
+
 #[test]
 fn the_calls_in_the_tables_are_the_sources() {
     let sources = texts("src", "rs");
-    let page = read(PAGES[1]);
+    let page = read(PAGES[0]);
+    let table = page
+        .split("## Which part to use")
+        .nth(1)
+        .and_then(|rest| rest.split("\n## ").next())
+        .expect("the table of parts");
     let mut checked = 0;
-    for row in page.lines().filter(|line| line.starts_with("| `")) {
-        let cell = row.split('|').nth(1).unwrap_or_default();
+    for row in table.lines().filter(|line| line.starts_with("| ")) {
         let mut owner = None;
-        // the code spans of the row's first cell
-        for span in cell.split('`').skip(1).step_by(2) {
+        for span in row.split('`').skip(1).step_by(2) {
             let Some((path, arguments)) = span.split_once('(') else {
                 continue;
             };
             let arguments = arguments.trim_end_matches(')');
-            if arguments == ".." || arguments.contains('(') {
+            if span.starts_with('&') || arguments == ".." || arguments.contains('(') {
                 continue;
             }
-            let written: Vec<&str> = arguments.split(',').map(str::trim).collect();
+            let written: Vec<&str> = arguments
+                .split(',')
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+                .collect();
             let (before, name) = path.rsplit_once(['.', ':']).unwrap_or(("", path));
             let before = before.trim_end_matches(':');
             if before.starts_with(|c: char| c.is_uppercase()) {
@@ -424,7 +694,7 @@ fn the_calls_in_the_tables_are_the_sources() {
         }
     }
     assert!(
-        checked > 40,
+        checked > 30,
         "only {checked} calls were found in the tables"
     );
 }
