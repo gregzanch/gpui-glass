@@ -8,6 +8,7 @@ The notes behind each piece of work, newest first. What each release changed for
   - Found on the way: the guide's sample of a headless test imported `TestWindowExt` where `find_by_label` needs `TestQueryExt` (fixed). A button in a floating panel's header drags the panel unless it stops the press, which the guide's `PaneContent` sample does not say. `Bind::press` has no form that hands over the window and the context, so the skill has a helper. 15 of the 19 examples import module by module where the guide says to use the prelude, and six of them set gaps with `px(..)`.
   - Tried: another agent wrote an app of three panels, a plot, a table and a background task from the skill alone. Its first build had one error, a name outside the prelude. The skill now lists the names most often needed from there, and says how to press each control in a test.
   - Verified on Linux: all the commands CI runs (681 tests passed, 3 ignored). The samples also build in an app of edition 2024. Not run on macOS or Windows, no sample was looked at in a window, and `mdbook build` was not run.
+  - Commit 57f8c9a, unreleased on 1.7.0.
 
 - [x] Add ten workbench controls and follow system motion preferences for 1.7.0.
   - Commit 413aa53: measurements, navigator and range slider, node, curve and timeline editors, grid editing, searchable multi-select, live console and animated notifications. Direct manipulation tracks the pointer. Reduced motion finishes transitions immediately.
