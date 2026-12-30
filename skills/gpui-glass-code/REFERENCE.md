@@ -243,7 +243,7 @@ Draw `controls::progress_row("done", "Reading", self.done)` while `self.working.
 
 `on_change` of a slider or a number field is called for every movement. The value follows each one. The history gets one entry, when the drag has ended.
 
-A `SliderRow` newer than 1.8.0 says when that is. Look whether yours has the call: `$S/scripts/glass find SliderRow` lists `on_change_end`. It is called once, with the last value, for a drag and for a typed value or an arrow key:
+A `SliderRow` from 1.8.0 on says when that is. Look whether yours has the call: `$S/scripts/glass find SliderRow` lists `on_change_end`. It is called once, with the last value, for a drag and for a typed value or an arrow key:
 
 ```rust
 struct Main {
@@ -453,7 +453,7 @@ Give the same actions to the menus and the `CommandRunner`: they read the shortc
 
 ### A button in a panel's header
 
-In 1.8.0 and older, the header starts a drag on any press, so a button there keeps its press to itself. Newer versions do that for you, and the line does no harm there:
+Before 1.8.0, the header starts a drag on any press, so a button there keeps its press to itself. Newer versions do that for you, and the line does no harm there:
 
 ```rust
 use gpui_glass::panels::PaneContent;
