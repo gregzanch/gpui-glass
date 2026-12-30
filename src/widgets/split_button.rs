@@ -17,6 +17,7 @@ use crate::focus::{Pressable, RING_W};
 use crate::motion::child_id;
 use crate::rich_text::RichText;
 use crate::theme;
+use crate::transition::{probe, Kind, Look};
 
 type Action = Rc<dyn Fn(&mut Window, &mut App)>;
 
@@ -91,9 +92,10 @@ impl SplitButton {
 impl RenderOnce for SplitButton {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let words = self.label.plain_text();
+        let whole = self.items.is_empty();
         // the halves meet in a straight line
         let (round, square) = (theme::sizes(cx).r_group, px(0.0));
-        let inner = if self.items.is_empty() { round } else { square };
+        let inner = if whole { round } else { square };
         let halves = |left: Pixels, right: Pixels| Corners {
             top_left: left,
             top_right: right,
@@ -106,12 +108,13 @@ impl RenderOnce for SplitButton {
             halves(round, inner),
             self.primary,
             self.disabled,
+            whole,
             cx,
         )
         .role(Role::Button)
         .aria_label(words.clone())
         .a11y_disabled(self.disabled);
-        if self.items.is_empty() {
+        if whole {
             return primary.into_any_element();
         }
 
@@ -177,12 +180,14 @@ impl RenderOnce for SplitButton {
                 })
                 .into_any_element()
         };
+        let halves = div().flex().flex_none().child(primary).child(menu);
+        let look = Look::own(Kind::Body, tokens.corners.radius(s.r_group).into(), fill);
+        // the row can be stretched by a column; the two halves are not
         div()
             .flex()
             .flex_none()
             .h(s.control_h)
-            .child(primary)
-            .child(menu)
+            .child(probe(halves, move |bounds| vec![(bounds, look)]))
             .into_any_element()
     }
 }

@@ -2,6 +2,16 @@
 
 The notes behind each piece of work, newest first. What each release changed for an app is in `CHANGELOG.md`.
 
+- [x] View transitions: the controls of one view turn into those of the next.
+  - What: `ViewTransition` draws the view its key names, and both views while the key changes. `.morph([..], [..])` says which named parts become which, many to one and one to many too. `Panels::morphs` does it for the tabs of floating panels. New: `src/transition/`, `examples/transition.rs` and a guide page.
+  - How it is drawn: gpui has no shaders of an app's own and no blur. Each shape is a signed distance, a smooth minimum runs neighbors together, and marching squares traces the outline on the processor into a path. Only blocks of the grid near the outline are worked out. Shapes that do not touch are plain quads. What the parts hold is painted over the shapes and crossfades, without a blur.
+  - Decisions: a control reports its shapes only while a change runs, and leaves out the ones the transition draws, so nothing is drawn twice and nothing changes at rest. Stock components that paint their own box keep it, and it fades as the flowing one comes up. Places are measured on the first frame, which still shows the old view. The way is a function of one number and reads the same backwards, so going back turns a change round. A third view finishes the one under way at once.
+  - Measured in release on a Linux cloud machine: 0.2 ms a frame for the outlines of the example's change, 0.5 ms at worst (`morph_timing`). Both views are also laid out and drawn while it runs.
+  - Not done: plots, tables, trees, players and editors move and crossfade but have no outline of their own. Corners are circular arcs. A disabled control's shape flows at full strength.
+  - Design library: no control looks different at rest, so nothing to redraw there.
+  - Verified on Linux (Ubuntu 24.04, x86-64, Rust 1.100.0): CI's commands, the doctests, and the example run under Xvfb with software Vulkan at twice the scale, both ways, with its frames looked at, and twelve kinds of control turning into each other. Not run on macOS or Windows; `mdbook build docs` not run.
+  - Commit efd6f6e, unreleased on 1.8.0.
+
 - [x] Merge the coding skill, `SliderRow::on_change_end` and the header button fix into `staging`, after the squircle corners. Asked for by Greg.
   - The skill now shows `on_change_end`, with a sample that is compiled and dragged in a test, and keeps the way that works in 1.8.0 and older. An app finds out which one it has with `glass find SliderRow`. The starter apps stay on the older way, since they build on the crates.io version.
   - `API.md` no longer names a version. Its test compares it with the source, so the version line would have failed that test on every release commit.

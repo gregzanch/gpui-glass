@@ -64,6 +64,7 @@ use gpui_kit::*;
 use super::theme;
 #[cfg(doc)]
 use super::theme::Tokens;
+use super::transition::{self, Kind, Shelled};
 
 /// How the corners of everything the crate draws are shaped: a part of
 /// the live look, [`Tokens::corners`].
@@ -744,6 +745,7 @@ pub struct Skin {
     fill: Option<Background>,
     hover: Option<Background>,
     edge: Option<(Pixels, Hsla)>,
+    shell: Option<Kind>,
 }
 
 impl Skin {
@@ -755,7 +757,14 @@ impl Skin {
             fill: None,
             hover: None,
             edge: None,
+            shell: None,
         }
+    }
+
+    /// Let a running view transition take over this control's fill and edge.
+    pub(crate) fn shell(mut self, kind: Kind) -> Self {
+        self.shell = transition::flying().then_some(kind);
+        self
     }
 
     /// Fill it with a color or a gradient.
@@ -786,6 +795,7 @@ impl Skin {
             fill: rest,
             hover,
             edge,
+            ..
         } = self;
         let out = |width: AbsoluteLength| match width {
             AbsoluteLength::Pixels(v) => Length::from(-v),
@@ -849,13 +859,17 @@ where
         corners.top_right = Some(radii.top_right.into());
         corners.bottom_right = Some(radii.bottom_right.into());
         corners.bottom_left = Some(radii.bottom_left.into());
-        if style.is_round() {
+        // A moving outline uses circular arcs at the theme's scaled radius.
+        // Keep the fill on the element so `shell` can take it over. A separate
+        // squircle layer would leave a second fill behind the moving content.
+        if style.is_round() || skin.shell.is_some() {
             return self
                 .when_some(skin.fill, |d, fill| d.bg(fill))
                 .when_some(skin.edge, |d, (width, color)| {
                     d.border(width).border_color(color)
                 })
-                .when_some(skin.hover, |d, hover| d.hover(move |s| s.bg(hover)));
+                .when_some(skin.hover, |d, hover| d.hover(move |s| s.bg(hover)))
+                .when_some(skin.shell, |d, kind| d.shell(kind, px(0.0)));
         }
         if let Some((width, _)) = skin.edge {
             // the room for it, and nothing drawn there

@@ -6,7 +6,7 @@ State changes ease instead of jumping. The library's own controls do this alread
 | --- | --- |
 | The chosen segment, tool or tab | The fill fades across in 0.15 s |
 | A panel minimized or restored | Folds to its header and back in 0.22 s |
-| A panel's tab | The new body fades in over 0.2 s |
+| A panel's tab | The new body fades in over 0.2 s, or its controls turn into the new ones with a [view transition](view-transitions.md) |
 | A `Collapsing` group | Its rows slide open and shut |
 | A `progress_row` | The bar glides, and the percentage shows the real value at once |
 | Notifications | Slide and fade in and out over 0.2 s. Other cards move to make room. Progress eases to each update. |

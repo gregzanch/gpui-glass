@@ -92,6 +92,7 @@ use super::glass::{GlassPanel, LowerSection};
 use super::layout::{
     GroupId, Pane, PanelLayout, Placement, Position, SPLIT_FRACTION, SPLIT_HEIGHT,
 };
+use super::transition::{self, Morphs, ViewTransition};
 
 /// A pane with a fixed name for its tab and its panel's header.
 pub trait Titled: Pane {
@@ -172,6 +173,7 @@ pub struct Panels<'a, P: Pane> {
     layout: Entity<PanelLayout<P>>,
     visible: &'a [P],
     titles: Box<dyn Fn(P) -> SharedString + 'a>,
+    morphs: Option<Morphs>,
 }
 
 impl<'a, P: Titled> Panels<'a, P> {
@@ -192,7 +194,21 @@ impl<'a, P: Pane> Panels<'a, P> {
             layout: layout.clone(),
             visible: P::FIXED,
             titles: Box::new(titles),
+            morphs: None,
         }
+    }
+
+    /// When a panel's tab changes, turn the parts of the one pane into the
+    /// parts of the other in place of fading the new body in: a
+    /// [view transition](crate::transition) for every panel. The parts are
+    /// the elements the panes' bodies name with
+    /// [`morph_part`](crate::transition::MorphPart::morph_part).
+    ///
+    /// While one runs, [`show`](Self::show) asks for the body of the pane
+    /// that leaves too.
+    pub fn morphs(mut self, morphs: Morphs) -> Self {
+        self.morphs = Some(morphs);
+        self
     }
 
     /// The panes that exist right now. Without this it is every fixed
@@ -229,16 +245,42 @@ impl<'a, P: Pane> Panels<'a, P> {
         );
         let mut layer = div().absolute().inset_0();
         for group in drawn {
-            let content = body(group.shown, cx).into();
-            let lower = group.below.map(|pane| body(pane, cx).into());
-            let panel = group.panel(
-                &self.layout,
-                self.visible,
-                &*self.titles,
-                content,
-                lower,
-                <C as Borrow<App>>::borrow(cx),
-            );
+            let mut section = |pane: P, lower: bool, cx: &mut C| -> PaneContent {
+                let Some(morphs) = &self.morphs else {
+                    return body(pane, cx).into();
+                };
+                let (from, busy) = self
+                    .layout
+                    .update(<C as BorrowMut<App>>::borrow_mut(cx), |l, _| {
+                        l.turn(group.group, lower, pane)
+                    });
+                // a pane that is gone from the app has no body to leave with
+                let from = from.filter(|pane| self.visible.contains(pane));
+                let (mut content, leaving): (PaneContent, _) = match from {
+                    None => (body(pane, cx).into(), None),
+                    Some(from) => transition::drawing(|| {
+                        let leaving: PaneContent = body(from, cx).into();
+                        (body(pane, cx).into(), Some((from, leaving.body)))
+                    }),
+                };
+                content.body = ViewTransition::new("view", pane)
+                    .morphs(morphs.clone())
+                    .drawn(content.body, leaving, busy)
+                    .into_any_element();
+                content
+            };
+            let content = section(group.shown, false, cx);
+            let lower = group.below.map(|pane| section(pane, true, cx));
+            let panel = group
+                .panel(
+                    &self.layout,
+                    self.visible,
+                    &*self.titles,
+                    content,
+                    lower,
+                    <C as Borrow<App>>::borrow(cx),
+                )
+                .fade_body(self.morphs.is_none());
             layer = layer.child(group.place(panel));
         }
         // panel drags follow the pointer anywhere in the window
@@ -532,6 +574,7 @@ mod tests {
     use crate::icons::Glyph;
     use crate::layout::{Anchor, Pane, PanelLayout};
     use crate::theme;
+    use crate::transition::Morphs;
     use crate::widgets::{icon_button, ButtonLook};
     use gpui_kit::test::TestQueryExt;
 
@@ -589,6 +632,7 @@ mod tests {
         closed: Rc<RefCell<Vec<Bench>>>,
         /// Presses of the app's own header button, by pane.
         acted: Rc<RefCell<Vec<Bench>>>,
+        morphs: Option<Morphs>,
     }
 
     /// The name a pane's own header button is found by.
@@ -604,29 +648,29 @@ mod tests {
             self.asked.borrow_mut().clear();
             let (asked, closed) = (self.asked.clone(), self.closed.clone());
             let acted = self.acted.clone();
-            crate::app::root(cx).child(Panels::new(&self.layout).visible(&self.visible).show(
-                window,
-                cx,
-                |pane, cx| {
-                    asked.borrow_mut().push(pane);
-                    let (closed, acted) = (closed.clone(), acted.clone());
-                    PaneContent::new(
-                        div()
-                            .h(px(80.0))
-                            .debug_selector(move || body_name(pane).into())
-                            .child(pane.title()),
-                    )
-                    .actions(icon_button(
-                        act_name(pane),
-                        Glyph::Plus,
-                        26.0,
-                        ButtonLook::Chip,
-                        move |_, _| acted.borrow_mut().push(pane),
-                        cx,
-                    ))
-                    .on_close(move |_, _| closed.borrow_mut().push(pane))
-                },
-            ))
+            let mut panels = Panels::new(&self.layout).visible(&self.visible);
+            if let Some(morphs) = &self.morphs {
+                panels = panels.morphs(morphs.clone());
+            }
+            crate::app::root(cx).child(panels.show(window, cx, |pane, cx| {
+                asked.borrow_mut().push(pane);
+                let (closed, acted) = (closed.clone(), acted.clone());
+                PaneContent::new(
+                    div()
+                        .h(px(80.0))
+                        .debug_selector(move || body_name(pane).into())
+                        .child(pane.title()),
+                )
+                .actions(icon_button(
+                    act_name(pane),
+                    Glyph::Plus,
+                    26.0,
+                    ButtonLook::Chip,
+                    move |_, _| acted.borrow_mut().push(pane),
+                    cx,
+                ))
+                .on_close(move |_, _| closed.borrow_mut().push(pane))
+            }))
         }
     }
 
@@ -641,6 +685,7 @@ mod tests {
             asked: Rc::default(),
             closed: Rc::default(),
             acted: Rc::default(),
+            morphs: None,
         });
         cx.run_until_parked();
         (view, cx)
@@ -727,6 +772,77 @@ mod tests {
         cx.run_until_parked();
         assert_eq!(asked(&view, cx), [Bench::Right]);
         assert!(cx.debug_bounds(body_name(Bench::Left)).is_none());
+        assert!(cx.debug_bounds(body_name(Bench::Right)).is_some());
+    }
+
+    /// Both panes in one panel, the left one on show, with view
+    /// transitions of a second between them.
+    fn tabbed(cx: &mut TestAppContext) -> (Entity<Desk>, &mut VisualTestContext) {
+        let (view, cx) = desk(cx);
+        cx.update(|_, cx| {
+            cx.set_reduce_motion(false);
+            view.update(cx, |desk, cx| {
+                desk.morphs = Some(Morphs::new().seconds(1.0));
+                desk.layout.update(cx, |l, _| {
+                    let [left, right] = Bench::FIXED else {
+                        panic!("two panes")
+                    };
+                    let (a, b) = (l.group_of(*left).unwrap(), l.group_of(*right).unwrap());
+                    l.merge(b, a);
+                    l.focus(*left);
+                });
+                cx.notify();
+            })
+        });
+        cx.run_until_parked();
+        wait(1.2, cx);
+        assert_eq!(asked(&view, cx), [Bench::Left]);
+        (view, cx)
+    }
+
+    fn wait(seconds: f32, cx: &mut VisualTestContext) {
+        let time = std::time::Duration::from_secs_f32(seconds);
+        cx.executor().advance_clock(time);
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+    }
+
+    fn focus(view: &Entity<Desk>, pane: Bench, cx: &mut VisualTestContext) {
+        view.update(cx, |desk, cx| {
+            desk.layout.update(cx, |l, _| l.focus(pane));
+            cx.notify();
+        });
+        cx.run_until_parked();
+        wait(0.001, cx);
+    }
+
+    #[gpui_kit::test]
+    fn with_morphs_the_pane_that_leaves_is_drawn_until_it_has(cx: &mut TestAppContext) {
+        let (view, cx) = tabbed(cx);
+        focus(&view, Bench::Right, cx);
+        assert_eq!(asked(&view, cx), [Bench::Left, Bench::Right]);
+        wait(0.5, cx);
+        assert_eq!(asked(&view, cx), [Bench::Left, Bench::Right]);
+        assert!(cx.debug_bounds(body_name(Bench::Left)).is_some());
+        // the change ends, and with the next frame the old pane is let go
+        wait(0.6, cx);
+        wait(0.0, cx);
+        assert_eq!(asked(&view, cx), [Bench::Right]);
+        assert!(cx.debug_bounds(body_name(Bench::Left)).is_none());
+    }
+
+    #[gpui_kit::test]
+    fn a_pane_taken_away_mid_change_ends_the_change(cx: &mut TestAppContext) {
+        let (view, cx) = tabbed(cx);
+        focus(&view, Bench::Right, cx);
+        view.update(cx, |desk, cx| {
+            desk.visible = vec![Bench::Right];
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert_eq!(asked(&view, cx), [Bench::Right]);
+        wait(0.1, cx);
+        assert_eq!(asked(&view, cx), [Bench::Right]);
         assert!(cx.debug_bounds(body_name(Bench::Right)).is_some());
     }
 

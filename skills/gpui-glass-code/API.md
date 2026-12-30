@@ -409,7 +409,7 @@ Fields: `name: SharedString`, `regions: Vec<Region>`, `keys: Vec<f64>`
 **Panels**
 
 - `Panels::new(layout: &Entity<PanelLayout<P>>)` `Panels::titled(layout: &Entity<PanelLayout<P>>, titles: impl Fn(P) -> SharedString + 'a)`
-- `.visible(visible: &'a [P])` `.show<C, E>(window: &Window, cx: &mut C, body: impl FnMut(P, &mut C) -> E) -> Div`
+- `.morphs(morphs: Morphs)` `.visible(visible: &'a [P])` `.show<C, E>(window: &Window, cx: &mut C, body: impl FnMut(P, &mut C) -> E) -> Div`
 
 **PaneContent** `use gpui_glass::panels::PaneContent;`
 
@@ -452,7 +452,7 @@ Fields, each `f32`: `top`, `right`, `bottom`, `left`
 **GlassPanel**
 
 - `GlassPanel::new(id, width: f32, title: text)`
-- `.height(height: Option<f32>)` `.pin(pinned: bool, tip: text, f: handler())` `.drop_hint(hint: Option<DropKind>)` `.lower(lower: Option<LowerSection<P>>)` `.on_reset_size(f: handler(ResizeEdges))` `.on_tab_press(f: handler(P, [f32; 2]))` `.on_resize(f: handler(ResizeEdges, [f32; 2]))` `.eyebrow(text: text)` `.compact(compact: bool)` `.summary(text: Option<SharedString>)` `.tabs(tabs: Vec<(P, SharedString)>, active: Option<P>, on_tab: handler(P))` `.minimized(minimized: bool)` `.max_height(height: f32)` `.body(element)` `.actions(actions: Option<AnyElement>)` `.on_close(f: handler())` `.on_minimize(f: handler())` `.on_drag_start(f: handler([f32; 2]))` `.on_bounds(f: impl Fn([f32; 4], f32, &mut App))`
+- `.height(height: Option<f32>)` `.pin(pinned: bool, tip: text, f: handler())` `.drop_hint(hint: Option<DropKind>)` `.lower(lower: Option<LowerSection<P>>)` `.on_reset_size(f: handler(ResizeEdges))` `.on_tab_press(f: handler(P, [f32; 2]))` `.on_resize(f: handler(ResizeEdges, [f32; 2]))` `.eyebrow(text: text)` `.compact(compact: bool)` `.summary(text: Option<SharedString>)` `.tabs(tabs: Vec<(P, SharedString)>, active: Option<P>, on_tab: handler(P))` `.minimized(minimized: bool)` `.max_height(height: f32)` `.body(element)` `.fade_body(fade: bool)` `.actions(actions: Option<AnyElement>)` `.on_close(f: handler())` `.on_minimize(f: handler())` `.on_drag_start(f: handler([f32; 2]))` `.on_bounds(f: impl Fn([f32; 4], f32, &mut App))`
 
 **glass** `use gpui_glass::glass;`
 

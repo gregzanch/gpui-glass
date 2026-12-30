@@ -9,6 +9,7 @@ use crate::debug::{Mark, Marked};
 use crate::focus::{Pressable, RING_W};
 use crate::rich_text::RichText;
 use crate::theme::{self, pal, pt};
+use crate::transition::{Kind, Shelled};
 
 /// A small pill-shaped text button. Tab stops at it and Enter or Space
 /// press it; `.disabled(true)` ([`Pressable`]) switches it off.
@@ -36,6 +37,7 @@ pub fn chip_button(
         .text_size(pt(theme::TEXT_SMALL, cx))
         .font_weight(FontWeight::MEDIUM)
         .text_color(p.ink_2)
+        .shell(Kind::Body, px(RING_W))
         .child(label)
         .mark(Mark::button(words))
         .on_click(move |_, window, cx| on_click(window, cx))
@@ -53,15 +55,18 @@ pub fn primary_button(
     cx: &App,
 ) -> Stateful<Div> {
     let corners = Corners::all(theme::sizes(cx).r_group);
-    primary_action(id.into(), label.into(), corners, on_click, false, cx)
+    primary_action(id.into(), label.into(), corners, on_click, false, true, cx)
 }
 
+/// [`primary_button`]. `whole` is off for one half of a split button,
+/// which is one shape to a view transition only together with the other.
 pub(super) fn primary_action(
     id: ElementId,
     label: RichText,
     radii: Corners<Pixels>,
     on_click: impl Fn(&mut Window, &mut App) + 'static,
     disabled: bool,
+    whole: bool,
     cx: &App,
 ) -> Stateful<Div> {
     let tokens = theme::tokens(cx);
@@ -78,7 +83,12 @@ pub(super) fn primary_action(
         .justify_center()
         .gap(s.space_m)
         .key_stop_ring(tokens.palette.ink)
-        .skin(Skin::new(radii).fill(fill), cx)
+        .skin(
+            Skin::new(radii)
+                .fill(fill)
+                .when(whole, |s| s.shell(Kind::Body)),
+            cx,
+        )
         .when(!disabled, |d| d.hover(|s| s.opacity(0.9)))
         .cursor_pointer()
         .text_size(pt(theme::TEXT_BODY, cx))
@@ -137,6 +147,7 @@ pub fn icon_button(
         .cursor_pointer()
         .when(selected, |d| d.bg(p.pure_white))
         .when(!selected, |d| d.bg(p.chip).hover(|s| s.bg(p.chip_hover)))
+        .shell(Kind::Body, px(RING_W))
         .child(icon.text_color(if selected { p.ground } else { p.icon }))
         .mark(mark)
         .on_click(move |_, window, cx| on_click(window, cx))
@@ -171,7 +182,8 @@ pub fn tool_button(
         .skin(
             Skin::new(s.r_group)
                 .when(on, |s| s.fill(p.chip_hover))
-                .hover(p.chip_hover),
+                .hover(p.chip_hover)
+                .shell(Kind::Body),
             cx,
         )
         .cursor_pointer()

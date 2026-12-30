@@ -8,6 +8,7 @@ use crate::corners::{Skin, Skinned};
 use crate::help::{Help, HelpExt};
 use crate::rich_text::RichText;
 use crate::theme::{self, pal, pt};
+use crate::transition::{Kind, Shelled};
 
 /// A caption, a prominent monospaced value, and an optional explanation.
 /// Values are formatted by the caller so a row of tiles can mix units.
@@ -51,7 +52,12 @@ impl RenderOnce for MetricTile {
             .flex_col()
             .flex_1()
             .min_w(px(0.))
-            .skin(Skin::new(theme::sizes(cx).r_group).fill(p.chip), cx)
+            .skin(
+                Skin::new(theme::sizes(cx).r_group)
+                    .fill(p.chip)
+                    .shell(Kind::Body),
+                cx,
+            )
             .px(theme::scaled(12., cx))
             .py(theme::scaled(8., cx))
             .child(
@@ -103,7 +109,11 @@ pub fn warn_note(text: impl Into<RichText>, cx: &App) -> Div {
 
 /// A 1 px separator.
 pub fn hairline(cx: &App) -> Div {
-    div().h(px(1.0)).w_full().bg(pal(cx).hairline)
+    div()
+        .h(px(1.0))
+        .w_full()
+        .bg(pal(cx).hairline)
+        .shell(Kind::Body, px(0.0))
 }
 
 /// A 13 px row label, for a control laid out by hand.

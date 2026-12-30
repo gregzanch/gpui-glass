@@ -185,6 +185,7 @@ pub struct GlassPanel<P: TabId> {
     active: Option<P>,
     minimized: bool,
     body: Option<AnyElement>,
+    fade_body: bool,
     max_height: Option<f32>,
     height: Option<f32>,
     actions: Option<AnyElement>,
@@ -214,6 +215,7 @@ impl<P: TabId> GlassPanel<P> {
             active: None,
             minimized: false,
             body: None,
+            fade_body: true,
             max_height: None,
             height: None,
             actions: None,
@@ -337,6 +339,14 @@ impl<P: TabId> GlassPanel<P> {
 
     pub fn body(mut self, body: impl IntoElement) -> Self {
         self.body = Some(body.into_any_element());
+        self
+    }
+
+    /// Whether the body fades in when another tab is chosen. It does unless
+    /// told; turn it off for a body that makes the change itself, as a
+    /// [`ViewTransition`](crate::transition::ViewTransition) does.
+    pub fn fade_body(mut self, fade: bool) -> Self {
+        self.fade_body = fade;
         self
     }
 
@@ -1028,6 +1038,7 @@ impl<P: TabId> RenderOnce for GlassPanel<P> {
             window,
             cx,
         );
+        let enter = if self.fade_body { enter } else { 1.0 };
         let tabs = self.tab_strip(window, cx).filter(|_| !minimized);
         let header = self.header(tabs, cx);
         let body = self.body.take();
@@ -1064,6 +1075,7 @@ impl<P: TabId> RenderOnce for GlassPanel<P> {
                     &key,
                     b,
                     lower,
+                    self.fade_body,
                     enter,
                     content_h.clone(),
                     viewport_h.clone(),
@@ -1156,12 +1168,15 @@ impl<P: TabId> RenderOnce for GlassPanel<P> {
 
 /// A split panel's body: the upper pane's body, a divider to drag, and the
 /// lower section's header and body, sharing the height by the section's
-/// fraction. The upper body's heights go to `content_h` and `viewport_h`.
+/// fraction. The lower body fades in with its tab if `fade`; `enter` is
+/// how far the upper one has. The upper body's heights go to `content_h`
+/// and `viewport_h`.
 #[allow(clippy::too_many_arguments)]
 fn split_body<P: TabId>(
     key: &ElementId,
     upper: AnyElement,
     mut lower: LowerSection<P>,
+    fade: bool,
     enter: f32,
     content_h: Rc<Cell<f32>>,
     viewport_h: Rc<Cell<f32>>,
@@ -1176,6 +1191,7 @@ fn split_body<P: TabId>(
         window,
         cx,
     );
+    let lower_enter = if fade { lower_enter } else { 1.0 };
     let header = lower.header(&owner, window, cx);
     let lower_body = scroll_body(
         key,

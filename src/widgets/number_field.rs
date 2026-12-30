@@ -17,6 +17,7 @@ use crate::corners::{Skin, Skinned};
 use crate::debug::{Mark, Marked};
 use crate::focus::{self, DISABLED_OPACITY};
 use crate::theme::{self, pal, pt};
+use crate::transition::{probe, Kind, Look};
 use crate::units::Unit;
 
 /// Parses a typed plain number (not an `=expression`) in the field's unit.
@@ -205,6 +206,11 @@ impl RenderOnce for NumberField {
             (false, true) => format!("{prefix} = {value_text}"),
         };
         let radius = s.r_control;
+        let look = {
+            let look = Look::own(Kind::Body, theme::corner_radius(radius, cx).into(), p.chip)
+                .edged(p.hairline);
+            move |bounds| vec![(bounds, look)]
+        };
         // named by its prefix ("x"), or by its id when it has none
         let mark = Mark::new(
             Role::SpinButton,
@@ -220,7 +226,7 @@ impl RenderOnce for NumberField {
         .disabled(self.disabled);
         if self.disabled {
             // the same chip with nothing to press: no editor, no tab stop
-            return div()
+            let chip = div()
                 .w_full()
                 .h(s.field_h)
                 .px(s.field_pad)
@@ -241,8 +247,8 @@ impl RenderOnce for NumberField {
                         .child(text.to_uppercase())
                 }))
                 .child(div().truncate().child(shown))
-                .mark(mark)
-                .into_any_element();
+                .mark(mark);
+            return probe(chip, look);
         }
         let edit_text = formula
             .current()
@@ -341,7 +347,7 @@ impl RenderOnce for NumberField {
         // a quiet box with a hairline edge; the accent is kept for editing
         let error = error.or_else(|| formula.error.clone());
         let tip = error.clone().map(SharedString::from).or(formula.tip());
-        div()
+        let chip = div()
             .id(self.id)
             .relative()
             .when_some(tip, |d, tip| {
@@ -382,7 +388,7 @@ impl RenderOnce for NumberField {
             }))
             .child(div().truncate().child(shown))
             .child(layer)
-            .mark(mark)
-            .into_any_element()
+            .mark(mark);
+        probe(chip, look)
     }
 }
