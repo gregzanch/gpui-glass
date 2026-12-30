@@ -37,6 +37,26 @@ SliderRow::new(
 
 By default a typed value may go past the ends of the rail: the rail covers the usual range, and typing covers the rest. Use `.strict()` where a value outside makes no sense, such as a percentage.
 
+### When a drag ends
+
+A slider calls `on_change` for every movement of a drag. For what should happen once, such as an entry in the undo history, a saved file or a slow calculation, add `on_change_end`:
+
+```rust,no_run
+# use gpui_glass::prelude::*;
+# use std::time::Instant;
+# struct Main { gain: f64, history: History<f64> }
+# impl Main {
+# fn f(&self, cx: &mut Context<Self>) -> impl IntoElement {
+SliderRow::new("gain", "Gain", self.gain, SliderSpec::with_unit(-60.0, 12.0, Unit::DECIBEL))
+    .on_change(cx.bind_value(|main, v| main.gain = v))
+    .on_change_end(cx.bind_value(|main, _| {
+        main.history.record(main.gain, |_| "Gain".into(), Instant::now());
+    }))
+# }}
+```
+
+It is called when the button comes up, even outside the window, and at once for a typed value, an arrow key or a double click. `on_change` always comes first, with the same value, and still has to store it.
+
 ## Number fields
 
 ```rust,no_run

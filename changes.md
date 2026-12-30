@@ -2,6 +2,13 @@
 
 The notes behind each piece of work, newest first. What each release changed for an app is in `CHANGELOG.md`.
 
+- [x] Add `SliderRow::on_change_end`, asked for by Greg after a slow drag filled an undo history.
+  - It covers the rail and the readout, a release outside the window, and one that the window never saw (the next movement without a button ends the drag). It comes after the last `on_change`, and not at all when nothing changed. An expression that follows its variables does not call it.
+  - `NumberField` and `RangeSlider` do not have it. `scrub_layer`, which `NumberField` shares, already takes the handler.
+  - Tried in a running window on Linux, under the driver: a drag with two pauses of 1.4 seconds was undone in one step.
+  - Verified on Linux with all the commands CI runs (674 tests passed, 3 ignored). Not run on macOS or Windows.
+  - Commit pending, unreleased on 1.7.0.
+
 - [x] Add ten workbench controls and follow system motion preferences for 1.7.0.
   - Commit 413aa53: measurements, navigator and range slider, node, curve and timeline editors, grid editing, searchable multi-select, live console and animated notifications. Direct manipulation tracks the pointer. Reduced motion finishes transitions immediately.
   - macOS: 671 tests passed, 3 ignored. Checked formatting, Clippy with and without default features, rustdoc, mdBook and the workbench driver at two sizes, including notification entry and exit. Verified the design library with zero differences. Other platform preference changes have not been exercised locally.

@@ -6,6 +6,10 @@ A change that an app can notice gets a line under Unreleased in the pull request
 
 ## [Unreleased]
 
+### Added
+
+- `SliderRow::on_change_end` is called once when the user has finished a change, with its last value: at the end of a drag, and at once for a typed value, an arrow key or a double click. Use it for undo entries, saving and slow work.
+
 ## [1.7.0] - 2026-12-29
 
 ### Added

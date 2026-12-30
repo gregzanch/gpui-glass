@@ -25,6 +25,7 @@ pub struct SliderRow {
     spec: SliderSpec,
     expressions: Expressions,
     on_change: Option<EditHandler>,
+    on_change_end: Option<EditHandler>,
     help: Option<Help>,
     disabled: bool,
 }
@@ -43,6 +44,7 @@ impl SliderRow {
             spec,
             expressions: Expressions::default(),
             on_change: None,
+            on_change_end: None,
             help: None,
             disabled: false,
         }
@@ -94,9 +96,31 @@ impl SliderRow {
         self
     }
 
-    /// Called with each change: a drag, a click on the rail, or a typed value.
+    /// Called with each change: every movement of a drag, a click on the
+    /// rail, an arrow key, or a typed value. For what should happen once a
+    /// change, see [`on_change_end`](Self::on_change_end).
     pub fn on_change(mut self, f: impl Fn(SliderEdit, &mut Window, &mut App) + 'static) -> Self {
         self.on_change = Some(Rc::new(f));
+        self
+    }
+
+    /// Called once when the user has finished a change, with the last value
+    /// given to [`on_change`](Self::on_change) and after it: when the button
+    /// comes up at the end of a drag, wherever the pointer is by then, and
+    /// at once for a typed value, an arrow key or a double click. A press
+    /// that changes nothing is not reported.
+    ///
+    /// This is the place to add to an undo history, write a file or start
+    /// slow work. `on_change` still has to store the value: the row shows
+    /// what it is given.
+    ///
+    /// A kept expression that follows its variables only calls `on_change`,
+    /// since nobody is at the slider then.
+    pub fn on_change_end(
+        mut self,
+        f: impl Fn(SliderEdit, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_change_end = Some(Rc::new(f));
         self
     }
 }
@@ -153,6 +177,7 @@ impl RenderOnce for SliderRow {
                         self.value,
                         self.spec,
                         None,
+                        None,
                         false,
                         window,
                         cx,
@@ -167,16 +192,16 @@ impl RenderOnce for SliderRow {
             let spec = self.spec.clone();
             let shown = self.value;
             let formula = formula.clone();
-            let f = self.on_change.clone();
+            let (f, end) = (self.on_change.clone(), self.on_change_end.clone());
             Rc::new(move |text: &str, window: &mut Window, cx: &mut App| {
                 let edit = formula.commit(text, &spec, shown)?;
-                if let Some(f) = &f {
-                    f(edit, window, cx);
+                for f in [&f, &end].into_iter().flatten() {
+                    f(edit.clone(), window, cx);
                 }
                 Ok(())
             })
         };
-        let on_drag = self.on_change.clone().filter(|_| !locked).map(|f| {
+        let of_number = |f: EditHandler| {
             Rc::new(move |v: f64, window: &mut Window, cx: &mut App| {
                 f(
                     SliderEdit {
@@ -187,7 +212,9 @@ impl RenderOnce for SliderRow {
                     cx,
                 )
             }) as ChangeHandler<f64>
-        });
+        };
+        let on_drag = self.on_change.filter(|_| !locked).map(of_number);
+        let on_drag_end = self.on_change_end.filter(|_| !locked).map(of_number);
         let mark = Mark::new(Role::Slider, self.label.plain_text())
             .id(self.id.clone())
             .value(shown.clone())
@@ -204,6 +231,7 @@ impl RenderOnce for SliderRow {
                 value: self.value,
                 scrub: Scrub::for_slider(&self.spec),
                 on_scrub: on_drag.clone(),
+                on_scrub_end: on_drag_end.clone(),
                 on_click: None,
                 text: Some({
                     let spec = self.spec.clone();
@@ -249,6 +277,7 @@ impl RenderOnce for SliderRow {
                         self.value,
                         self.spec,
                         on_drag,
+                        on_drag_end,
                         !locked,
                         window,
                         cx,
@@ -268,6 +297,8 @@ fn marked_rail(mark: Mark, rail: impl IntoElement) -> Div {
 /// grown toward the hovered size; kept per rail across frames.
 struct RailState {
     dragging: bool,
+    /// The last value this drag has reported, if it has changed any.
+    changed: Option<f64>,
     halo: Tween,
 }
 
@@ -283,22 +314,26 @@ pub fn rail(
     window: &mut Window,
     cx: &mut App,
 ) -> impl IntoElement {
-    rail_canvas(id, value, spec, on_change, true, window, cx)
+    rail_canvas(id, value, spec, on_change, None, true, window, cx)
 }
 
 /// [`rail`], or with `enabled` off a rail that only shows the value: no
-/// pointer cursor and no halo growing under the pointer.
+/// pointer cursor and no halo growing under the pointer. `on_end` hears the
+/// last value of each drag once it is over.
+#[allow(clippy::too_many_arguments)]
 fn rail_canvas(
     id: ElementId,
     value: f64,
     spec: SliderSpec,
     on_change: Option<ChangeHandler<f64>>,
+    on_end: Option<ChangeHandler<f64>>,
     enabled: bool,
     window: &mut Window,
     cx: &mut App,
 ) -> impl IntoElement {
     let state = window.use_keyed_state(id, cx, |_, _| RailState {
         dragging: false,
+        changed: None,
         halo: Tween::at(0.0),
     });
     let rail_h = theme::sizes(cx).rail_h;
@@ -348,6 +383,19 @@ fn rail_canvas(
             let Some(on_change) = on_change else {
                 return;
             };
+            // the drag is over: say so if it changed anything
+            let finish = {
+                let (state, on_end) = (state.clone(), on_end.clone());
+                move |window: &mut Window, cx: &mut App| {
+                    let last = state.update(cx, |s, _| {
+                        s.dragging = false;
+                        s.changed.take()
+                    });
+                    if let (Some(v), Some(f)) = (last, &on_end) {
+                        f(v, window, cx);
+                    }
+                }
+            };
             let default = spec.default;
             let value_at = {
                 let spec = spec.clone();
@@ -371,11 +419,17 @@ fn rail_canvas(
                             state.update(cx, |s, _| s.dragging = false);
                             if d != value {
                                 on_change(d, window, cx);
+                                if let Some(f) = &on_end {
+                                    f(d, window, cx);
+                                }
                             }
                             return;
                         }
-                        state.update(cx, |s, _| s.dragging = true);
                         let v = value_at(e.position.x);
+                        state.update(cx, |s, _| {
+                            s.dragging = true;
+                            s.changed = (v != value).then_some(v);
+                        });
                         if v != value {
                             on_change(v, window, cx);
                         }
@@ -384,20 +438,23 @@ fn rail_canvas(
                 });
             }
             {
-                let (state, on_change) = (state.clone(), on_change.clone());
+                let (state, finish) = (state.clone(), finish.clone());
                 window.on_mouse_event(move |e: &MouseMoveEvent, phase, window, cx| {
                     if phase == DispatchPhase::Bubble && state.read(cx).dragging {
                         if e.dragging() {
-                            on_change(value_at(e.position.x), window, cx);
+                            let v = value_at(e.position.x);
+                            state.update(cx, |s, _| s.changed = Some(v));
+                            on_change(v, window, cx);
                         } else {
-                            state.update(cx, |s, _| s.dragging = false);
+                            // the button came up where we did not see it
+                            finish(window, cx);
                         }
                     }
                 });
             }
             window.on_mouse_event(move |_: &MouseUpEvent, phase, window, cx| {
                 if phase == DispatchPhase::Bubble && state.read(cx).dragging {
-                    state.update(cx, |s, _| s.dragging = false);
+                    finish(window, cx);
                     window.refresh();
                 }
             });

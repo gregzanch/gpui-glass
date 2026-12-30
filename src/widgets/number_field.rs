@@ -331,6 +331,7 @@ impl RenderOnce for NumberField {
                 value: self.value,
                 scrub,
                 on_scrub,
+                on_scrub_end: None,
                 on_click: Some(open),
                 text: None,
                 locked,
