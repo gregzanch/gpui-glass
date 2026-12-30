@@ -6,6 +6,11 @@ A change that an app can notice gets a line under Unreleased in the pull request
 
 ## [Unreleased]
 
+### Changed
+
+- The design library is now a FigCraft file, `assets/gpui-glass.figcraft`, in place of the Lunacy file `assets/gpui-glass.free`. It has the same variables, text styles, icons and components, and it is published as a local library, so an app's own design file can use the components and follow their updates.
+- The agent skill `gpui-glass-figcraft` replaces `gpui-glass-lunacy`. It reads, changes and renders design files with `figcraft-cli`, offline and with no plugin or open window. `scripts/install-skill.sh` installs it and removes the old one.
+
 ## [1.8.0] - 2026-12-30
 
 ### Added

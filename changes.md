@@ -2,6 +2,15 @@
 
 The notes behind each piece of work, newest first. What each release changed for an app is in `CHANGELOG.md`.
 
+- [x] Move the design library and its agent skill from Lunacy to the offline FigCraft.
+  - `assets/gpui-glass.figcraft` replaces `assets/gpui-glass.free`, and `skills/gpui-glass-figcraft` replaces `skills/gpui-glass-lunacy` with its `lunacyctl`. FigCraft's own `figcraft-cli` reads, changes and renders the file, so the skill brings no helper: no plugin, server or open window.
+  - The file was converted layer by layer from the Lunacy one: 6 pages, 283 components (35 sets), 123 variables in the Theme and Metrics collections, 28 text styles and the glass effect. Colors stay bound to variables, and everything is still editable shapes and text. It is published as a local library for apps' own design files.
+  - Changed on the way: the panel shadow is the code's 60 points (Lunacy stopped at 50); a component with several labels has a property for each (`Label`, `Label 2`), where an instance showed one text in all; mockup screens clip what reaches past them; icon strokes scale with an instance; the Widgets mockup has the Merge button and the kept expression of the example; color captions read RRGGBBAA. Lunacy's stock `Collection` of ten colors is gone.
+  - Known: a run inside a text cannot be bound to a variable in FigCraft, so the colored words of code blocks and rich text keep their Midnight colors under another theme.
+  - `scripts/install-skill.sh` removes the old skill where it had installed it.
+  - Verified on Linux with figcraft-cli 0.21.0 from the fork's `offline` branch: every layer's place and size is within about 1 point of the Lunacy file (up to 4 for text with glyphs Geist lacks, whose fallback font differs by computer); every palette color, preset and density value equals `src/theme.rs`; all six pages were rendered and looked at, the Widgets and Command runner mockups beside the guide's screenshots; saving again changes nothing; an app file placed components, switched to Ember and took a published update. The FigCraft app of that branch opens the file with its pages, components, variables and styles, and shows an edit made by `figcraft-cli` without reopening. `mdbook build docs`, the guide checks and `scripts/test-release.sh` pass; no Rust source changed. Not tried on macOS.
+  - Commit 1d5bde6, unreleased on 1.8.0.
+
 - [x] View transitions: the controls of one view turn into those of the next.
   - What: `ViewTransition` draws the view its key names, and both views while the key changes. `.morph([..], [..])` says which named parts become which, many to one and one to many too. `Panels::morphs` does it for the tabs of floating panels. New: `src/transition/`, `examples/transition.rs` and a guide page.
   - How it is drawn: gpui has no shaders of an app's own and no blur. Each shape is a signed distance, a smooth minimum runs neighbors together, and marching squares traces the outline on the processor into a path. Only blocks of the grid near the outline are worked out. Shapes that do not touch are plain quads. What the parts hold is painted over the shapes and crossfades, without a blur.

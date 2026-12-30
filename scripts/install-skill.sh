@@ -3,11 +3,14 @@
 #
 #   gpui-glass-code     write apps with gpui-glass
 #   gpui-glass-verify   test, drive and inspect gpui apps
-#   gpui-glass-lunacy   build and maintain Lunacy (.free) design files for them
+#   gpui-glass-figcraft build and maintain FigCraft (.figcraft) design files
+#                       for them
 #
 # Each skill is copied to ~/.agents/skills/<name>, the directory agents
 # share, and linked from ~/.claude/skills, where Claude Code looks. Nothing
-# else is touched, and running it again replaces the earlier copy.
+# else is touched, and running it again replaces the earlier copy. Installing
+# or removing gpui-glass-figcraft also removes gpui-glass-lunacy, the skill it
+# replaced, if this script had installed it.
 #
 #   scripts/install-skill.sh                 copy every skill and link it
 #   scripts/install-skill.sh NAME...         only the named skills
@@ -41,7 +44,7 @@ while [ $# -gt 0 ]; do
       shift
       ;;
     -h | --help)
-      sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'
+      sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
       ;;
     -*)
@@ -92,6 +95,18 @@ link_into() {
   ln -s "$3" "$1/$2"
   echo "linked    $1/$2 -> $3"
 }
+
+# the skill gpui-glass-figcraft replaced, which is no longer in skills/
+for name in "${names[@]}"; do
+  [ "$name" = gpui-glass-figcraft ] || continue
+  for dir in "$agents_skills" "$claude_skills" ${extra_dirs[@]+"${extra_dirs[@]}"}; do
+    old="$dir/gpui-glass-lunacy"
+    if is_ours "$old" gpui-glass-lunacy; then
+      rm -rf "$old"
+      echo "removed   $old (replaced by $name)"
+    fi
+  done
+done
 
 if $uninstall; then
   for name in "${names[@]}"; do
