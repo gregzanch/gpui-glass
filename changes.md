@@ -5,6 +5,7 @@ The notes behind each piece of work, newest first. What each release changed for
 - [x] Describe every widget in one file that other tools can read, `assets/widgets.json` (`gpui_glass::catalog::JSON`).
   - 86 entries: 68 elements, 15 parts and 3 entities, each with an id that stays, properties, variants, states, the calls that make it and an example. Everything but the id, the name, the group and the states a user brings about is read from the source with `syn`, a dev-dependency that was already in the lock file.
   - The tests fail when a public element has no entry, when an id is gone, when the file is behind the source or when an example does not compile or draw. Doc comments were added to ten public functions that had none, and five one-line summaries say what the widget is.
+  - Commit 4c9aed5, unreleased on 1.7.0. Linux: 678 tests passed, 3 ignored. Checked formatting, Clippy with and without default features, the driver build and rustdoc. Not run on macOS or Windows, and the guide was not built with mdBook.
   - Decisions: the generator is a test, so nothing of it is in the crate; gpui's own `div()` and the models some widgets show are not listed; the Lunacy library is untouched, since no widget changed its look.
 
 - [x] Add ten workbench controls and follow system motion preferences for 1.7.0.
