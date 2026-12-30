@@ -13,6 +13,7 @@ use super::{
     CommitHandler, EditHandler, Expressions, Nudge, Scrub, ScrubTarget, SliderEdit, SliderSpec,
     ValueEditor,
 };
+use crate::corners::{Skin, Skinned};
 use crate::debug::{Mark, Marked};
 use crate::focus::{self, DISABLED_OPACITY};
 use crate::theme::{self, pal, pt};
@@ -223,10 +224,7 @@ impl RenderOnce for NumberField {
                 .w_full()
                 .h(s.field_h)
                 .px(s.field_pad)
-                .rounded(radius)
-                .border_1()
-                .border_color(p.hairline)
-                .bg(p.chip)
+                .skin(Skin::new(radius).fill(p.chip).edge(px(1.0), p.hairline), cx)
                 .opacity(DISABLED_OPACITY)
                 .flex()
                 .items_center()
@@ -310,7 +308,7 @@ impl RenderOnce for NumberField {
                 editor,
                 // `Input::h` is multi-line only; the frame height is `Styled::h`
                 Styled::h(Input::new(&input).small(), s.field_h)
-                    .rounded(radius)
+                    .rounded(theme::corner_radius(radius, cx))
                     .px(s.field_pad),
                 cx,
             )
@@ -351,13 +349,21 @@ impl RenderOnce for NumberField {
             .w_full()
             .h(s.field_h)
             .px(s.field_pad)
-            .rounded(radius)
-            .border_1()
-            .border_color(p.hairline)
-            // the keyboard rests on this chip
-            .when(resting, |d| d.border_color(focus::ring_color(cx)))
-            .bg(p.chip)
-            .hover(|s| s.bg(p.chip_hover))
+            .skin(
+                Skin::new(radius)
+                    .fill(p.chip)
+                    .hover(p.chip_hover)
+                    // the keyboard rests on this chip
+                    .edge(
+                        px(1.0),
+                        if resting {
+                            focus::ring_color(cx)
+                        } else {
+                            p.hairline
+                        },
+                    ),
+                cx,
+            )
             .flex()
             .items_center()
             .justify_center()

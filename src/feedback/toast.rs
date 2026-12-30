@@ -1,5 +1,6 @@
 use super::Tone;
 use crate::{
+    corners::{Skin, Skinned},
     motion::{self, Tween},
     theme::{pal, pt},
     widgets::chip_button,
@@ -202,11 +203,13 @@ impl Render for ToastStack {
                     .flex()
                     .flex_col()
                     .gap(pt(6., cx))
-                    .rounded(pt(10., cx))
                     .shadow_lg()
-                    .bg(p.float_chip)
-                    .border_1()
-                    .border_color(p.glass_stroke)
+                    .skin(
+                        Skin::new(pt(10., cx))
+                            .fill(p.float_chip)
+                            .edge(px(1.0), p.glass_stroke),
+                        cx,
+                    )
                     .child(
                         div()
                             .flex()

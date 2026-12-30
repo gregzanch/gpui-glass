@@ -4,6 +4,7 @@
 
 use gpui_kit::*;
 
+use crate::corners::{Skin, Skinned};
 use crate::help::{Help, HelpExt};
 use crate::rich_text::RichText;
 use crate::theme::{self, pal, pt};
@@ -50,8 +51,7 @@ impl RenderOnce for MetricTile {
             .flex_col()
             .flex_1()
             .min_w(px(0.))
-            .rounded(theme::sizes(cx).r_group)
-            .bg(p.chip)
+            .skin(Skin::new(theme::sizes(cx).r_group).fill(p.chip), cx)
             .px(theme::scaled(12., cx))
             .py(theme::scaled(8., cx))
             .child(

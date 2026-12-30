@@ -56,6 +56,7 @@ use gpui_kit::component::{Icon, IconName, Sizable, Size, Theme};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
+use crate::corners::{Skin, Skinned};
 use crate::rich_text::RichText;
 use crate::theme::{self, fade, pal, pt};
 mod grid;
@@ -851,10 +852,8 @@ impl RenderOnce for Table {
                 Some(height) => d.h(px(height)).flex_none(),
                 None => d.h_full().min_h(px(80.0)),
             })
-            .rounded(px(theme::R_CARD))
+            .skin(Skin::new(px(theme::R_CARD)).edge(px(1.0), p.hairline), cx)
             .overflow_hidden()
-            .border_1()
-            .border_color(p.hairline)
             .text_color(p.ink)
             .child(
                 DataTable::new(&state)

@@ -20,6 +20,7 @@ use gpui_kit::*;
 
 use std::fmt::Debug;
 
+use super::corners::{self, Skin, Skinned};
 use super::debug::{Mark, Marked};
 use super::motion::{self, child_id};
 use super::theme::{self, pal, pt};
@@ -98,14 +99,22 @@ fn panel_pad(cx: &App) -> f32 {
     theme::tokens(cx).metrics.panel_pad.min(theme::PANEL_PAD)
 }
 
-/// The glass container: fill, 1 px edge, soft shadow, rounded corners.
+/// The glass container: fill, 1 px edge, soft shadow, rounded corners (or
+/// squircles, when the live corners are).
 pub fn glass(radius: f32, cx: &App) -> Div {
+    filled_glass(radius, theme::glass_fill(cx), cx)
+}
+
+/// [`glass`] with a fill of its own.
+pub(crate) fn filled_glass(radius: f32, fill: Rgba, cx: &App) -> Div {
     let p = pal(cx);
     div()
-        .bg(theme::glass_fill(cx))
-        .border_1()
-        .border_color(p.glass_stroke)
-        .rounded(px(radius))
+        .skin(
+            Skin::new(px(radius))
+                .fill(fill)
+                .edge(px(1.0), p.glass_stroke),
+            cx,
+        )
         .shadow(vec![BoxShadow {
             color: p.shadow.into(),
             offset: point(px(0.0), px(24.0)),
@@ -146,10 +155,14 @@ fn frosted((image, at): (Arc<RenderImage>, Bounds<Pixels>), radius: f32) -> impl
     canvas(
         |_, _, _| {},
         move |bounds, _, window, cx| {
-            let corners = Corners::all(px((radius - 1.0).max(0.0)));
-            window.paint_quad(fill(bounds, pal(cx).ground).corner_radii(corners));
-            let _ = window.paint_image(bounds, at, corners, image, 0, false);
-            window.paint_quad(fill(bounds, theme::glass_fill(cx)).corner_radii(corners));
+            corners::paint_frosted(
+                bounds,
+                px(radius),
+                theme::tokens(cx).corners,
+                (&image, at),
+                [pal(cx).ground, theme::glass_fill(cx)],
+                window,
+            );
         },
     )
     .absolute()
@@ -567,8 +580,7 @@ fn tab_strip<P: TabId>(
         .overflow_hidden()
         .gap(s.space_xxs)
         .p(s.space_xxs)
-        .rounded(s.r_group)
-        .bg(p.track);
+        .skin(Skin::new(s.r_group).fill(p.track), cx);
     for (pane, label) in tabs {
         let on = Some(*pane) == active;
         let f = on_tab.clone();
@@ -585,13 +597,16 @@ fn tab_strip<P: TabId>(
             .min_w(s.button_h)
             .px(s.button_pad)
             .py(s.tab_pad_y)
-            .rounded(s.r_control)
+            .skin(
+                Skin::new(s.r_control)
+                    .fill(theme::fade(p.segment_on, chosen))
+                    .when(!on, |s| s.hover(p.chip_hover)),
+                cx,
+            )
             .text_size(pt(theme::TEXT_SMALL, cx))
             .font_weight(FontWeight::MEDIUM)
             .cursor_pointer()
-            .bg(theme::fade(p.segment_on, chosen))
             .text_color(motion::mix(p.ink_2, p.ink, chosen))
-            .when(!on, |d| d.hover(|s| s.bg(p.chip_hover)))
             .child(div().truncate().child(label.clone()))
             .mark(Mark::new(Role::Tab, label.clone()).selected(on))
             .tooltip(move |window, cx| {
@@ -825,9 +840,12 @@ fn pin_button(
         .flex()
         .items_center()
         .justify_center()
-        .rounded(theme::sizes(cx).r_control)
-        .when(pinned, |d| d.bg(p.segment_on))
-        .hover(|s| s.bg(p.chip_hover))
+        .skin(
+            Skin::new(theme::sizes(cx).r_control)
+                .when(pinned, |s| s.fill(p.segment_on))
+                .hover(p.chip_hover),
+            cx,
+        )
         .cursor_pointer()
         .child(
             Icon::new(super::icons::Glyph::Pin)
@@ -923,10 +941,12 @@ fn drop_outline(kind: DropKind, radius: f32, cx: &App) -> impl IntoElement {
         .left(px(-4.0))
         .right(px(-4.0))
         .bottom(px(-4.0))
-        .rounded(px(radius + 4.0))
-        .border_2()
-        .border_color(theme::accent(cx))
-        .bg(theme::fade(theme::accent(cx), 0.08));
+        .skin(
+            Skin::new(px(radius + 4.0))
+                .fill(theme::fade(theme::accent(cx), 0.08))
+                .edge(px(2.0), theme::accent(cx)),
+            cx,
+        );
     match kind {
         DropKind::Merge => outline.top(px(-4.0)),
         DropKind::Split => outline.h(relative(0.5)),
@@ -945,8 +965,10 @@ fn chrome_button(id: ElementId, icon: IconName, f: Handler, cx: &App) -> Statefu
         .flex()
         .items_center()
         .justify_center()
-        .rounded(theme::sizes(cx).r_control)
-        .hover(|s| s.bg(p.chip_hover))
+        .skin(
+            Skin::new(theme::sizes(cx).r_control).hover(p.chip_hover),
+            cx,
+        )
         .cursor_pointer()
         .child(Icon::new(icon).small().text_color(p.icon))
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -1112,7 +1134,11 @@ impl<P: TabId> RenderOnce for GlassPanel<P> {
                 )
             })
             .when_some(on_resize, |d, f| {
-                d.children(resize_grips(f, on_reset, radius))
+                d.children(resize_grips(
+                    f,
+                    on_reset,
+                    f32::from(theme::corner_radius(px(radius), cx)),
+                ))
             })
             .when_some(drop_hint, |d, kind| d.child(drop_outline(kind, radius, cx)))
     }
@@ -1217,7 +1243,9 @@ fn split_body<P: TabId>(
 /// behind a centered dialog do not show through it.
 pub fn dialog_backing(panel: impl IntoElement, cx: &App) -> Div {
     div()
-        .rounded(px(theme::R_PANEL))
-        .bg(theme::fade(pal(cx).ground, 0.92))
+        .skin(
+            Skin::new(px(theme::R_PANEL)).fill(theme::fade(pal(cx).ground, 0.92)),
+            cx,
+        )
         .child(panel)
 }

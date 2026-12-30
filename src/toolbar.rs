@@ -51,6 +51,7 @@ use gpui_kit::component::{Icon, Sizable};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
+use super::corners::{Skin, Skinned};
 use super::debug::{Mark, Marked};
 
 use super::focus::{self, Pressable, DISABLED_OPACITY};
@@ -234,22 +235,23 @@ impl RenderOnce for ToolButton {
             .flex_none()
             .items_center()
             .justify_center()
-            .rounded(sizes.r_group)
-            .when(self.toggled || chosen > 0.0, |d| {
-                // from the quiet fill of a toggle that is on, or from nothing
-                let rest = if self.toggled {
-                    p.chip_hover
-                } else {
-                    fade(accent(cx), 0.0)
-                };
-                d.bg(motion::mix(rest, accent(cx), chosen))
-            })
             .when(disabled, |d| d.opacity(DISABLED_OPACITY))
-            .when(!disabled, |d| {
-                d.cursor_pointer()
-                    .when(!self.selected, |d| d.hover(|s| s.bg(p.chip_hover)))
-                    .key_stop_ring(ring)
-            })
+            .when(!disabled, |d| d.cursor_pointer().key_stop_ring(ring))
+            .skin(
+                Skin::new(sizes.r_group)
+                    .when(self.toggled || chosen > 0.0, |s| {
+                        // from the quiet fill of a toggle that is on, or
+                        // from nothing
+                        let rest = if self.toggled {
+                            p.chip_hover
+                        } else {
+                            fade(accent(cx), 0.0)
+                        };
+                        s.fill(motion::mix(rest, accent(cx), chosen))
+                    })
+                    .when(!disabled && !self.selected, |s| s.hover(p.chip_hover)),
+                cx,
+            )
             .child(self.icon.with_size(px(16.0)).text_color(ink))
             .when_some(self.label, |d, label| {
                 d.tooltip(tool_tip(label, self.shortcut))

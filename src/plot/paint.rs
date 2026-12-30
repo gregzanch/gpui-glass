@@ -15,6 +15,7 @@ use super::spectrogram::{Spectrogram, View};
 use super::state::{Annotation, Callout, LineStyle, MarkerLine, PlotState, PlotStyle};
 use super::MarkerShape;
 use super::{AxisLink, MenuItems, Signal, ValueFormat, ZoomHandler};
+use crate::corners;
 use crate::spectrum::{decibels, FLOOR_DB};
 use crate::theme::{self, fade, pal, pt, Palette};
 
@@ -497,7 +498,11 @@ impl Frame {
         let well = map.well;
         let line_h = line_height(size, cx);
 
-        window.paint_quad(fill(well, inks.background).corner_radii(px(6.0)));
+        corners::paint(
+            fill(well, inks.background).corner_radii(px(6.0)),
+            theme::tokens(cx).corners,
+            window,
+        );
         if let (Some((_, field)), Some(raster)) = (&self.layers.field, &self.raster) {
             raster.update(cx, |cache, cx| cache.paint(field, &map, window, cx));
         }
@@ -685,7 +690,8 @@ impl Frame {
             .tile(signal)
             .and_then(|tile| Some((tile.image.clone(), tile.place(map)?)));
         if let Some((image, place)) = drawn {
-            let _ = window.paint_image(well, place, Corners::all(px(6.0)), image, 0, false);
+            let corners = Corners::all(theme::corner_radius(px(6.0), cx));
+            let _ = window.paint_image(well, place, corners, image, 0, false);
             return;
         }
         let size = self.style.text_size;
@@ -1025,11 +1031,13 @@ impl Frame {
                 }
             }
         }
-        window.paint_quad(
+        corners::paint(
             fill(frame, p.float_chip)
                 .corner_radii(px(7.0))
                 .border_widths(px(1.5))
                 .border_color(color),
+            theme::tokens(cx).corners,
+            window,
         );
         let mut at = frame.origin + point(CALLOUT_PAD.0, CALLOUT_PAD.1);
         for line in &lines {
@@ -1199,11 +1207,13 @@ impl Frame {
         if frame.size.width > well.size.width || frame.size.height > well.size.height {
             return;
         }
-        window.paint_quad(
+        corners::paint(
             fill(frame, p.float_chip)
                 .corner_radii(px(8.0))
                 .border_widths(px(1.0))
                 .border_color(p.float_chip_stroke),
+            theme::tokens(cx).corners,
+            window,
         );
         let mut y = frame.top() + pad - px(1.0);
         draw(&head, point(frame.left() + pad, y), size, window, cx);

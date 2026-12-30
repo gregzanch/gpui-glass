@@ -9,6 +9,7 @@ use gpui_kit::*;
 use super::paint::{disc, draw, line_height, shape, Frame};
 use super::series::{color_of, Data};
 use super::{series_color, tick_text, MarkerShape, Series, SeriesKind};
+use crate::corners::{Skin, Skinned};
 use crate::debug::{Mark, Marked};
 use crate::focus::Pressable;
 use crate::theme::{self, fade, pal};
@@ -446,9 +447,8 @@ impl RenderOnce for PolarPlot {
             .flex_1()
             .min_h(px(0.))
             .w_full()
-            .rounded(px(6.))
             .overflow_hidden()
-            .bg(p.plot_bg)
+            .skin(Skin::new(px(6.)).fill(p.plot_bg), cx)
             .mark(mark);
         if self.interactive {
             let (moving, exiting) = (state.clone(), state.clone());

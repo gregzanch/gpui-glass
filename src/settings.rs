@@ -36,6 +36,7 @@
 use gpui_kit::*;
 
 use super::color_picker::{color_swatch, hex_text, parse_hex};
+use super::corners::{Skin, Skinned};
 use super::debug::{Mark, Marked};
 use super::icons::Glyph;
 use super::theme::{self, pal, pt, Density, ThemePreset, Tokens, UiColors, UiRole};
@@ -357,12 +358,11 @@ fn scale_row(id: &ElementId, scale: f32, cx: &App) -> Div {
         .flex()
         .items_center()
         .justify_center()
-        .rounded(s.r_control)
+        .skin(Skin::new(s.r_control).hover(p.chip_hover), cx)
         .font_family(theme::FONT_MONO)
         .text_size(pt(theme::TEXT_BODY, cx))
         .text_color(if at_default { p.ink_2 } else { p.ink })
         .cursor_pointer()
-        .hover(|s| s.bg(p.chip_hover))
         .child(scale_text(scale))
         .mark(
             Mark::button("Scale")

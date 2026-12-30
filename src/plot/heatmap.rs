@@ -241,7 +241,8 @@ impl Raster {
             self.0 = Some((field.clone(), view, image));
         }
         if let Some((_, _, image)) = &self.0 {
-            let _ = window.paint_image(well, well, Corners::all(px(6.0)), image.clone(), 0, false);
+            let corners = Corners::all(theme::corner_radius(px(6.0), cx));
+            let _ = window.paint_image(well, well, corners, image.clone(), 0, false);
         }
     }
 }

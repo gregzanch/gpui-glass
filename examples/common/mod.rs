@@ -25,6 +25,13 @@
 //! ```text
 //! GLASS_SETTINGS="1|scale=1.25 density=compact" cargo run --example widgets
 //! ```
+//!
+//! `GLASS_CORNERS=squircle` starts any example with squircle corners, and
+//! `GLASS_CORNERS=<smoothing>,<scale>` with a [`CornerStyle`] of your own:
+//!
+//! ```text
+//! GLASS_CORNERS=0.6,1 cargo run --example workspace
+//! ```
 
 // each example uses its own part of this module
 #![allow(dead_code)]
@@ -38,6 +45,7 @@ use gpui_glass::app::GlassApp;
 use gpui_glass::frost::{self, Picture};
 use gpui_glass::icons::Assets;
 use gpui_glass::settings::InterfaceSettings;
+use gpui_glass::theme::{self, CornerStyle};
 use gpui_kit::*;
 
 pub use backdrop::PICTURE;
@@ -96,6 +104,22 @@ pub fn root(cx: &App) -> Div {
 /// `element` with its top left corner at `x`, `y` in the window.
 pub fn place(x: f32, y: f32, element: impl IntoElement) -> Div {
     div().absolute().left(px(x)).top(px(y)).child(element)
+}
+
+/// The corners `GLASS_CORNERS` asks for: `round`, `squircle`, or a
+/// smoothing and a scale.
+fn corners(text: &str) -> Option<CornerStyle> {
+    match text.trim() {
+        "round" => Some(CornerStyle::ROUND),
+        "squircle" => Some(CornerStyle::SQUIRCLE),
+        numbers => {
+            let (smoothing, scale) = numbers.split_once(',')?;
+            Some(CornerStyle {
+                smoothing: smoothing.trim().parse().ok()?,
+                scale: scale.trim().parse().ok()?,
+            })
+        }
+    }
 }
 
 /// The file `GLASS_SCREENSHOT` names, if it is set.
@@ -194,6 +218,12 @@ pub fn run<V: Render + 'static>(
                 .and_then(|line| InterfaceSettings::from_pref(&line));
             if let Some(saved) = saved {
                 saved.apply(cx);
+            }
+            let corners = std::env::var("GLASS_CORNERS")
+                .ok()
+                .and_then(|text| corners(&text));
+            if let Some(corners) = corners {
+                theme::update(cx, |t| t.corners = corners);
             }
         })
         .run(build);

@@ -36,6 +36,7 @@ These need the `driver` feature.
 | Variable | Example | What it does |
 | --- | --- | --- |
 | `GLASS_SETTINGS=<line>` | All | Starts with this [settings line](../settings.md#the-saved-line) |
+| `GLASS_CORNERS=squircle` or `<smoothing>,<scale>` | All | Starts with these [corners](../theme.md#squircle-corners) |
 | `GLASS_SCREENSHOT=<file.png>` | All | Saves a picture and quits. Needs `test-support` |
 | `GLASS_LAYOUT=<line>` | `workspace` | Starts with this panel layout |
 | `GLASS_LAYOUT_SIZES=<line>` | `layout` | Starts with these section sizes |

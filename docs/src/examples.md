@@ -40,6 +40,12 @@ Start at another scale, density or color with a [saved settings line](settings.m
 GLASS_SETTINGS="1|scale=1.25 density=compact" cargo run --example widgets
 ```
 
+Start with [squircle corners](theme.md#squircle-corners), or with a smoothing and a scale of your own (`GLASS_CORNERS=0.6,1`):
+
+```bash
+GLASS_CORNERS=squircle cargo run --example workspace
+```
+
 Save a picture of the window and quit, without taking the keyboard from the window you are working in:
 
 ```bash

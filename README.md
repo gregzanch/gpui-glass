@@ -10,7 +10,7 @@ It started as the `ui` module of beluga's app (`crates/fdtd-ui`), which now uses
 
 | Module | What it gives you |
 | --- | --- |
-| `theme` | Design tokens (colors, radii, type sizes, spacing and control sizes) and the live look, `Tokens`: the palette, the accent, glass opacity and blur, the interface scale and the `Metrics` of a `Density`, kept in one gpui global (`pal(cx)`, `sizes(cx)`, `tokens(cx)`, `update(cx, ..)`). Five color themes, and the bundled Geist fonts with their bold and italic faces (`install`). |
+| `theme` | Design tokens (colors, radii, type sizes, spacing and control sizes) and the live look, `Tokens`: the palette, the accent, glass opacity and blur, the interface scale, the `CornerStyle` (round or squircle) and the `Metrics` of a `Density`, kept in one gpui global (`pal(cx)`, `sizes(cx)`, `tokens(cx)`, `update(cx, ..)`). Five color themes, and the bundled Geist fonts with their bold and italic faces (`install`). |
 | `glass` | `glass(radius, cx)` and `frosted_glass(radius, cx)` containers, and `GlassPanel`: a floating panel with a header, tabs, pin, minimize and close, a scrolling body, a split lower section and resize grips. |
 | `layout` | `PanelLayout<P>`: where the panels sit and the gestures that change it: move, merge into tabs, split, tear a tab out, resize, pin in place, pin a pane to something. Saved to and read from one line of text. You describe your panes with the `Pane` trait. |
 | `panels` | `Panels`: draws a `PanelLayout`'s panels and connects every gesture on them to it, in one call. You say what each pane holds; a pane can add a caption, header buttons and a close button (`PaneContent`). The steps it takes (`arrange`, `Drawn`, `drags`) are there for an app that needs to do them itself. |
@@ -209,6 +209,8 @@ cx.observe_global::<theme::Tokens>(|cx| { /* .. */ }).detach();
 ```
 
 The helpers that take their colors from the theme take the app context as their last argument: `widgets::eyebrow("Scale", cx)`, `widgets::hairline(cx)`, `widgets::chip_button(id, "Apply", on_click, cx)`, `glass(radius, cx)`, `app::root(cx)`. The palette is any `Palette` value, so an app can set one of its own with `theme::update`.
+
+Corners are round by default. `theme::update(cx, |t| t.corners = CornerStyle::SQUIRCLE)` turns them into squircles in everything the crate draws, and `.skin(Skin::new(px(12.0)).fill(p.chip), cx)` gives an element of your own the same ones. Popups and text boxes are gpui-component's and stay round.
 
 A `PanelLayout` widens its panes with the interface scale, which it is told each frame with what was drawn: `layout.set_drawn(drawn, viewport, theme::tokens(cx).text_scale)`.
 

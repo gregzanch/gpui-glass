@@ -13,6 +13,7 @@ use super::{
     at_rest, editing_box, scrub_layer, set_nudge, tab_stop, ChangeHandler, ClickHandler,
     CommitHandler, Completer, EditText, Nudge, Scrub, ScrubTarget, ValueEditor,
 };
+use crate::corners::{Skin, Skinned};
 use crate::debug::{Mark, Marked};
 use crate::focus;
 use crate::theme::{self, pal, pt};
@@ -82,7 +83,7 @@ impl RenderOnce for EditCell {
                 editor,
                 // `Input::h` is multi-line only; the frame height is `Styled::h`
                 Styled::h(Input::new(&input).small(), s.field_h)
-                    .rounded(s.r_control)
+                    .rounded(theme::corner_radius(s.r_control, cx))
                     .when(self.mono, |i| i.font_family(theme::FONT_MONO))
                     .px(s.space_xs),
                 cx,
@@ -142,11 +143,17 @@ impl RenderOnce for EditCell {
             .w_full()
             .h(s.field_h)
             .px(s.space_xs)
-            .rounded(s.r_control)
-            .border_1()
-            .border_color(transparent_black())
-            .when(resting, |d| d.border_color(focus::ring_color(cx)))
-            .hover(|d| d.bg(p.chip_hover))
+            .skin(
+                Skin::new(s.r_control).hover(p.chip_hover).edge(
+                    px(1.0),
+                    if resting {
+                        focus::ring_color(cx).into()
+                    } else {
+                        transparent_black()
+                    },
+                ),
+                cx,
+            )
             .when_some(tip, |d, tip| {
                 d.tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
             })
