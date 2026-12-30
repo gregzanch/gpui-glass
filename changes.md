@@ -7,7 +7,7 @@ The notes behind each piece of work, newest first. What each release changed for
   - `NumberField` and `RangeSlider` do not have it. `scrub_layer`, which `NumberField` shares, already takes the handler.
   - Tried in a running window on Linux, under the driver: a drag with two pauses of 1.4 seconds was undone in one step.
   - Verified on Linux with all the commands CI runs (674 tests passed, 3 ignored). Not run on macOS or Windows.
-  - Commit pending, unreleased on 1.7.0.
+  - Commit 18cd227, unreleased on 1.7.0.
 
 - [x] Add ten workbench controls and follow system motion preferences for 1.7.0.
   - Commit 413aa53: measurements, navigator and range slider, node, curve and timeline editors, grid editing, searchable multi-select, live console and animated notifications. Direct manipulation tracks the pointer. Reduced motion finishes transitions immediately.
