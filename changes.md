@@ -10,7 +10,7 @@ The notes behind each piece of work, newest first. What each release changed for
   - Cost, measured in release on 4 cores of a cloud machine with `tests/corners.rs`'s `frame_timing`: a frame of a panel of ten controls and a loose piece of glass takes 0.2 ms of the processor's time with round corners and 0.5 to 0.6 ms with squircles. The graphics card's part was not measured.
   - Design library: not changed. Nothing looks different by default; `assets/gpui-glass.free` has no squircle variant yet, which needs Lunacy on a Mac.
   - Verified on Linux (Ubuntu 24.04, x86-64, Rust 1.100.0): CI's commands, the doctests and `mdbook build docs`; 13 examples looked at with squircles under Xvfb with software Vulkan at twice the scale, one also at the plain scale, with a hover, a focus ring, a folded panel and the open command runner. `workspace`, `widgets` and `toolbar` with round corners are the same as on `main`, pixel for pixel. Not run on macOS or Windows.
-  - Commit 7e22489, on branch `squircle-corners`, unreleased on 1.7.0.
+  - Commit 7e22489, pull request 23, released in 1.8.0.
 
 - [x] Add ten workbench controls and follow system motion preferences for 1.7.0.
   - Commit 413aa53: measurements, navigator and range slider, node, curve and timeline editors, grid editing, searchable multi-select, live console and animated notifications. Direct manipulation tracks the pointer. Reduced motion finishes transitions immediately.

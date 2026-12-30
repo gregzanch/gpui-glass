@@ -6,6 +6,8 @@ A change that an app can notice gets a line under Unreleased in the pull request
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-30
+
 ### Added
 
 - Squircle corners: `theme::update(cx, |t| t.corners = CornerStyle::SQUIRCLE)` draws panels, buttons, tabs, fields, rows, plots and notifications with corners that ease into their sides. `CornerStyle` sets the smoothing and the size of the corners. The default, `CornerStyle::ROUND`, looks as before. Popups and text boxes, which gpui-component draws, stay round.
@@ -171,7 +173,8 @@ The crate as it left beluga's app and became a repository of its own. It was not
 - `color_picker`, `help`, `icons` (39 glyphs), `hide`, `rest` and `pointer`.
 - Examples: `gallery`, `minimal`, `widgets`, `icons`, `settings`, `toolbar`, `frost`, `workspace` and `layout`.
 
-[Unreleased]: https://github.com/gregzanch/gpui-glass/compare/v1.7.0...HEAD
+[Unreleased]: https://github.com/gregzanch/gpui-glass/compare/v1.8.0...HEAD
+[1.8.0]: https://github.com/gregzanch/gpui-glass/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/gregzanch/gpui-glass/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/gregzanch/gpui-glass/compare/v1.4.0...v1.6.0
 [1.4.0]: https://github.com/gregzanch/gpui-glass/compare/v1.3.0...v1.4.0
