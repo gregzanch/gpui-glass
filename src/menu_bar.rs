@@ -79,6 +79,7 @@ use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
+use super::corners::{Skin, Skinned};
 use super::debug::{Mark, Marked};
 use super::focus::DISABLED_OPACITY;
 use super::glass;
@@ -699,9 +700,11 @@ fn title(
         .px(theme::scaled(9.0, cx))
         .flex()
         .items_center()
-        .rounded(theme::scaled(5.0, cx))
+        .skin(
+            Skin::new(theme::scaled(5.0, cx)).when(is_open, |s| s.fill(p.segment_on)),
+            cx,
+        )
         .when(index == 0, |d| d.font_weight(FontWeight::SEMIBOLD))
-        .when(is_open, |d| d.bg(p.segment_on))
         .when(off, |d| d.opacity(DISABLED_OPACITY))
         .child(menu.name.clone())
         .when(!off, |d| {

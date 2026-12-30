@@ -71,6 +71,8 @@
 use std::cell::Cell;
 use std::fmt::Debug;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::Instant;
 
 use gpui_kit::*;
@@ -203,7 +205,7 @@ enum Source<K> {
     Drawn {
         shown: AnyElement,
         leaving: Option<(K, AnyElement)>,
-        busy: Rc<Cell<bool>>,
+        busy: Arc<AtomicBool>,
     },
 }
 
@@ -294,7 +296,7 @@ impl<K: Clone + PartialEq + Debug + 'static> ViewTransition<K> {
         mut self,
         shown: AnyElement,
         leaving: Option<(K, AnyElement)>,
-        busy: Rc<Cell<bool>>,
+        busy: Arc<AtomicBool>,
     ) -> Self {
         self.source = Source::Drawn {
             shown,
@@ -447,7 +449,7 @@ impl<K: Clone + PartialEq + Debug + 'static> RenderOnce for ViewTransition<K> {
                 if moment.is_none() {
                     kept.flight = None;
                 }
-                busy.set(moment.is_some());
+                busy.store(moment.is_some(), Ordering::Relaxed);
             }
             (moment, kept.height.clone())
         });

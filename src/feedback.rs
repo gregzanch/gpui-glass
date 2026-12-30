@@ -43,6 +43,7 @@ use gpui_kit::component::{Icon, Sizable};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
+use crate::corners::{Skin, Skinned};
 use crate::motion::{self, child_id};
 use crate::rich_text::RichText;
 use crate::theme::{self, accent, fade, pal, pt};
@@ -413,8 +414,10 @@ impl RenderOnce for Skeleton {
             .id(self.id)
             .flex_none()
             .h(height)
-            .rounded(radius)
-            .bg(fade(pal(cx).chip_hover, breath(phase)))
+            .skin(
+                Skin::new(radius).fill(fade(pal(cx).chip_hover, breath(phase))),
+                cx,
+            )
             .map(|d| match self.width {
                 Some(width) => d.w(theme::scaled(width, cx)),
                 None => d.w_full(),
@@ -517,9 +520,7 @@ impl RenderOnce for EmptyState {
             .gap(s.space_s)
             .px(s.space_xl)
             .py(s.space_xl * 1.5)
-            .rounded(px(theme::R_CARD))
-            .border_1()
-            .border_color(p.hairline)
+            .skin(Skin::new(px(theme::R_CARD)).edge(px(1.0), p.hairline), cx)
             .text_center()
             .when_some(self.icon, |d, icon| {
                 d.child(

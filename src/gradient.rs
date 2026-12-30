@@ -20,6 +20,7 @@
 
 use gpui_kit::*;
 
+use crate::corners;
 use crate::theme;
 
 /// A gradient keeps at least this many stops.
@@ -394,6 +395,7 @@ impl RenderOnce for GradientBar {
             None => theme::sizes(cx).space_l,
         };
         let radius = self.radius.map_or(height * 0.5, |r| theme::pt(r, cx));
+        let style = theme::tokens(cx).corners;
         let stretches = stretches(&self.stops);
         canvas(
             |_, _, _| {},
@@ -414,12 +416,13 @@ impl RenderOnce for GradientBar {
                         linear_color_stop(rgba(*left), 0.0),
                         linear_color_stop(rgba(*right), 1.0),
                     );
-                    window.paint_quad(fill(place, blend).corner_radii(Corners {
+                    let bar = fill(place, blend).corner_radii(Corners {
                         top_left: start,
                         bottom_left: start,
                         top_right: end,
                         bottom_right: end,
-                    }));
+                    });
+                    corners::paint(bar, style, window);
                 }
             },
         )

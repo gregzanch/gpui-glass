@@ -54,6 +54,8 @@ use std::borrow::Cow;
 use gpui_kit::component::theme::{Theme, ThemeMode};
 use gpui_kit::{px, App, Global, Hsla, Pixels, Rgba};
 
+pub use super::corners::CornerStyle;
+
 /// sRGB color with straight alpha from bytes.
 pub const fn rgba8(r: u8, g: u8, b: u8, a: u8) -> Rgba {
     Rgba {
@@ -674,6 +676,9 @@ pub struct Tokens {
     /// Spacing steps and control sizes in design points (at a scale of
     /// 100%): a [`Density`]'s table, or values of the app's own.
     pub metrics: Metrics,
+    /// How corners are shaped: plain round ones, or squircles
+    /// ([`corners`](crate::corners)).
+    pub corners: CornerStyle,
 }
 
 impl Global for Tokens {}
@@ -722,17 +727,20 @@ impl Default for Tokens {
             blur_radius: DEFAULT_BLUR_RADIUS,
             text_scale: 1.0,
             metrics: Metrics::COMFORTABLE,
+            corners: CornerStyle::ROUND,
         }
     }
 }
 
 impl Tokens {
-    /// These tokens with the opacity, blur, scale and metrics in range.
+    /// These tokens with the opacity, blur, scale, metrics and corners in
+    /// range.
     pub fn clamped(mut self) -> Self {
         self.glass_opacity = clamp_glass_opacity(self.glass_opacity);
         self.blur_radius = clamp_blur_radius(self.blur_radius);
         self.text_scale = clamp_text_scale(self.text_scale);
         self.metrics = self.metrics.clamped();
+        self.corners = self.corners.clamped();
         self
     }
 
@@ -800,10 +808,11 @@ pub fn tokens(cx: &App) -> Tokens {
     cx.try_global::<Tokens>().copied().unwrap_or_default()
 }
 
-/// Change the live tokens. The opacity, blur, scale and metrics are clamped, then
-/// gpui-component's theme is pointed at the result and every window is
-/// redrawn. A change that leaves the tokens as they were does nothing, so
-/// `cx.observe_global::<Tokens>(..)` hears only real changes.
+/// Change the live tokens. The opacity, blur, scale, metrics and corners
+/// are clamped, then gpui-component's theme is pointed at the result and
+/// every window is redrawn. A change that leaves the tokens as they were
+/// does nothing, so `cx.observe_global::<Tokens>(..)` hears only real
+/// changes.
 pub fn update(cx: &mut App, f: impl FnOnce(&mut Tokens)) {
     let before = tokens(cx);
     let mut after = before;
@@ -874,6 +883,14 @@ pub fn pt(v: f32, cx: &App) -> Pixels {
 /// the scale, so nothing built from them needs either.
 pub fn sizes(cx: &App) -> Sizes {
     tokens(cx).sizes()
+}
+
+/// The radius drawn where the design says `radius`, for a box that stays
+/// round-cornered beside squircles: the live corners' scale is applied to
+/// it. An element with a fill or an edge takes a
+/// [`Skin`](crate::corners::Skin) instead.
+pub fn corner_radius(radius: Pixels, cx: &App) -> Pixels {
+    tokens(cx).corners.radius(radius)
 }
 
 /// The live density.

@@ -1,6 +1,6 @@
 [package]
 name = "gpui-glass"
-version = "1.7.0"
+version = "1.8.0"
 edition = "2021"
 # the code is MIT or Apache-2.0; the Geist fonts it carries are OFL-1.1
 license = "(MIT OR Apache-2.0) AND OFL-1.1"
@@ -105,6 +105,11 @@ required-features = ["test-support"]
 # the command runner driven with simulated keys and a simulated pointer
 [[test]]
 name = "commands"
+required-features = ["test-support"]
+
+# the parts drawn with squircles, in the same places as with round corners
+[[test]]
+name = "corners"
 required-features = ["test-support"]
 
 # the density and the scale, measured in gpui's headless windows

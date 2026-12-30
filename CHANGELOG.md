@@ -8,7 +8,19 @@ A change that an app can notice gets a line under Unreleased in the pull request
 
 ### Added
 
-- `ViewTransition` turns the controls of one view into those of the next when a tab or page changes: several run together into one, one splits into several, and what they hold crossfades. Name the parts with `.morph_part("name")` and say what becomes what with `.morph([..], [..])`. `Panels::morphs` does it for the tabs of floating panels, and `GlassPanel::fade_body(false)` turns off the panel's own fade for one you place yourself. Run `cargo run --example transition` to try it.
+- `ViewTransition` animates tab and page changes. Name controls with `.morph_part("name")` and map them with `.morph([..], [..])` to move, merge or split them while their contents crossfade. Run `cargo run --example transition` to try it.
+- `Panels::morphs` adds transitions to floating panel tabs. Use `GlassPanel::fade_body(false)` to disable the built-in fade when you supply your own transition.
+
+## [1.8.0] - 2026-12-30
+
+### Added
+
+- Squircle corners: `theme::update(cx, |t| t.corners = CornerStyle::SQUIRCLE)` draws panels, buttons, tabs, fields, rows, plots and notifications with corners that ease into their sides. `CornerStyle` sets the smoothing and the size of the corners. The default, `CornerStyle::ROUND`, looks as before. Popups and text boxes, which gpui-component draws, stay round.
+- `Skin` gives an element of your own the same corners (`div().skin(Skin::new(px(12.0)).fill(color), cx)`). `corners::paint` and `corners::path` do the same in a canvas. `GLASS_CORNERS=squircle` starts any example with them.
+
+### Changed
+
+- `theme::Tokens` has a new field, `corners`. Code that lists every field of `Tokens` needs it too.
 
 ## [1.7.0] - 2026-12-29
 
@@ -166,7 +178,8 @@ The crate as it left beluga's app and became a repository of its own. It was not
 - `color_picker`, `help`, `icons` (39 glyphs), `hide`, `rest` and `pointer`.
 - Examples: `gallery`, `minimal`, `widgets`, `icons`, `settings`, `toolbar`, `frost`, `workspace` and `layout`.
 
-[Unreleased]: https://github.com/gregzanch/gpui-glass/compare/v1.7.0...HEAD
+[Unreleased]: https://github.com/gregzanch/gpui-glass/compare/v1.8.0...HEAD
+[1.8.0]: https://github.com/gregzanch/gpui-glass/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/gregzanch/gpui-glass/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/gregzanch/gpui-glass/compare/v1.4.0...v1.6.0
 [1.4.0]: https://github.com/gregzanch/gpui-glass/compare/v1.3.0...v1.4.0

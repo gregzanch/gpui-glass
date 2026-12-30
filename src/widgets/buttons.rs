@@ -4,6 +4,7 @@ use gpui_kit::component::{Icon, IconName, Sizable};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
+use crate::corners::{Skin, Skinned};
 use crate::debug::{Mark, Marked};
 use crate::focus::{Pressable, RING_W};
 use crate::rich_text::RichText;
@@ -53,7 +54,8 @@ pub fn primary_button(
     on_click: impl Fn(&mut Window, &mut App) + 'static,
     cx: &App,
 ) -> Stateful<Div> {
-    primary_action(id.into(), label.into(), on_click, false, true, cx)
+    let corners = Corners::all(theme::sizes(cx).r_group);
+    primary_action(id.into(), label.into(), corners, on_click, false, true, cx)
 }
 
 /// [`primary_button`]. `whole` is off for one half of a split button,
@@ -61,6 +63,7 @@ pub fn primary_button(
 pub(super) fn primary_action(
     id: ElementId,
     label: RichText,
+    radii: Corners<Pixels>,
     on_click: impl Fn(&mut Window, &mut App) + 'static,
     disabled: bool,
     whole: bool,
@@ -79,18 +82,21 @@ pub(super) fn primary_action(
         .items_center()
         .justify_center()
         .gap(s.space_m)
-        .rounded(s.r_group)
-        .bg(fill)
+        .key_stop_ring(tokens.palette.ink)
+        .skin(
+            Skin::new(radii)
+                .fill(fill)
+                .when(whole, |s| s.shell(Kind::Body)),
+            cx,
+        )
         .when(!disabled, |d| d.hover(|s| s.opacity(0.9)))
         .cursor_pointer()
         .text_size(pt(theme::TEXT_BODY, cx))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(ink)
-        .when(whole, |d| d.shell(Kind::Body, px(RING_W)))
         .child(label)
         .mark(Mark::button(words).disabled(disabled))
         .on_click(move |_, window, cx| on_click(window, cx))
-        .key_stop_ring(tokens.palette.ink)
         .disabled(disabled)
 }
 
@@ -172,18 +178,21 @@ pub fn tool_button(
         .flex_none()
         .items_center()
         .justify_center()
-        .rounded(s.r_group)
+        .key_stop(cx)
+        .skin(
+            Skin::new(s.r_group)
+                .when(on, |s| s.fill(p.chip_hover))
+                .hover(p.chip_hover)
+                .shell(Kind::Body),
+            cx,
+        )
         .cursor_pointer()
-        .when(on, |d| d.bg(p.chip_hover))
-        .hover(|s| s.bg(p.chip_hover))
-        .shell(Kind::Body, px(RING_W))
         .child(
             icon.with_size(theme::scaled(16.0, cx))
                 .text_color(if on { p.ink } else { p.icon }),
         )
         .mark(mark)
         .on_click(move |_, window, cx| on_click(window, cx))
-        .key_stop(cx)
 }
 
 /// A thin vertical rule between groups of dock or toolbar controls.

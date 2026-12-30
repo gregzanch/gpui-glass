@@ -14,6 +14,9 @@
 //!   [`theme::pal`] and [`theme::sizes`] and changed with
 //!   [`theme::update`]), color themes, a comfortable and a compact
 //!   [`theme::Density`], and the bundled Geist fonts.
+//! - [`corners`]: [`theme::CornerStyle`], round corners or squircles for
+//!   everything the crate draws, and [`corners::Skin`], which gives an
+//!   app's own elements the same.
 //! - [`glass`]: the glass container and [`glass::GlassPanel`], a floating
 //!   panel with a header, tabs, a scrolling body, a split lower section
 //!   and resize grips.
@@ -133,6 +136,7 @@ pub mod code;
 pub mod color_picker;
 pub mod command_runner;
 pub mod controls;
+pub mod corners;
 pub mod debug;
 mod drag;
 pub mod editors;

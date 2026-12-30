@@ -63,10 +63,10 @@
 //! - **The traits that add methods**: [`Bind`] (`cx.bind(..)`,
 //!   `cx.bind_value(..)`, `cx.press(..)`), [`Pressable`]
 //!   (`.key_stop(cx)`, `.disabled(..)`), [`HelpExt`] (`.help(..)`),
-//!   [`MorphPart`] (`.morph_part("name")`) and [`Emphasis`]
-//!   (`"word".bold()`).
-//! - **The live look**: [`pal`], [`accent`] and [`pt`]; and [`Unit`] for
-//!   values with units.
+//!   [`MorphPart`] (`.morph_part("name")`), [`Emphasis`] (`"word".bold()`)
+//!   and [`Skinned`] (`.skin(..)`, a fill and an edge with the live corners).
+//! - **The live look**: [`pal`], [`accent`] and [`pt`], [`CornerStyle`]
+//!   to turn on squircles; and [`Unit`] for values with units.
 //! - **Ten modules, as namespaces** for their plain functions:
 //!   [`app`] (`app::root(cx)`), [`widgets`] (`widgets::switch_row(..)`,
 //!   `widgets::caption(..)`), [`controls`] (`controls::checkbox_row(..)`),
@@ -175,8 +175,9 @@ pub use crate::transition::{MorphPart, MorphShape, ViewTransition};
 pub use crate::command_runner::{Command, CommandRunner};
 
 // the look and the settings that change it
+pub use crate::corners::{Skin, Skinned};
 pub use crate::settings::{InterfaceSettings, InterfaceSettingsPanel};
-pub use crate::theme::{accent, pal, pt, sizes, Density, ThemePreset};
+pub use crate::theme::{accent, pal, pt, sizes, CornerStyle, Density, ThemePreset};
 
 // help, icons, hold-to-hide
 pub use crate::help::{Help, HelpExt};

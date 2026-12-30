@@ -8,13 +8,14 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::{row_label, ChangeHandler};
+use crate::corners::{Skin, Skinned};
 use crate::debug::{Mark, Marked};
 use crate::focus::{self, DISABLED_OPACITY, RING_W};
 use crate::help::{Help, HelpExt};
 use crate::motion;
 use crate::rich_text::RichText;
 use crate::theme::{self, accent, fade, pal, pt};
-use crate::transition::{probe, Kind, Look, Shelled};
+use crate::transition::{probe, Kind, Look};
 
 /// gpui-component's switch comes in three fixed sizes. The one nearest a
 /// row of the live density at the interface scale: small in compact
@@ -203,9 +204,7 @@ impl<T: Copy + PartialEq + 'static> RenderOnce for Segmented<T> {
             .border(px(RING_W))
             .border_color(transparent_black())
             .gap(s.space_xxs)
-            .rounded(s.r_group)
-            .bg(p.track)
-            .shell(Kind::Body, px(0.0))
+            .skin(Skin::new(s.r_group).fill(p.track).shell(Kind::Body), cx)
             .when(self.fill_width, |d| d.w_full())
             .when(disabled, |d| d.opacity(DISABLED_OPACITY))
             .when(!disabled, |d| {
@@ -253,22 +252,24 @@ impl<T: Copy + PartialEq + 'static> RenderOnce for Segmented<T> {
                     .items_center()
                     .justify_center()
                     .when(self.fill_width, |d| d.flex_1())
-                    .rounded(s.r_control)
+                    .skin(
+                        Skin::new(s.r_control)
+                            .fill(fade(p.segment_on, t))
+                            .when(!disabled && !on, |s| s.hover(p.chip_hover))
+                            .when(on, |s| s.shell(Kind::Fill)),
+                        cx,
+                    )
                     .text_size(pt(theme::TEXT_SMALL, cx))
                     .font_weight(FontWeight::MEDIUM)
-                    .bg(fade(p.segment_on, t))
-                    .when(on, |d| d.shell(Kind::Fill, px(0.0)))
                     .text_color(motion::mix(p.ink_2, p.ink, t))
                     .when(!disabled, |d| {
-                        d.cursor_pointer()
-                            .when(!on, |d| d.hover(|s| s.bg(p.chip_hover)))
-                            .on_click(move |_, window, cx| {
-                                if let Some(f) = &f {
-                                    if !on {
-                                        f(v, window, cx);
-                                    }
+                        d.cursor_pointer().on_click(move |_, window, cx| {
+                            if let Some(f) = &f {
+                                if !on {
+                                    f(v, window, cx);
                                 }
-                            })
+                            }
+                        })
                     })
                     .mark(
                         Mark::new(Role::RadioButton, label.clone())

@@ -535,7 +535,7 @@ fn every_control_can_become_another(cx: &mut TestAppContext) {
 }
 
 /// A view measured on its own: what each part said of its shape.
-fn measured(cx: &mut TestAppContext) -> Vec<Rest> {
+fn measured(cx: &mut TestAppContext, corners: crate::corners::CornerStyle) -> Vec<Rest> {
     struct Probed {
         view: Rc<View>,
     }
@@ -560,6 +560,7 @@ fn measured(cx: &mut TestAppContext) -> Vec<Rest> {
         }
     }
     start(cx);
+    cx.update(|cx| crate::theme::update(cx, |theme| theme.corners = corners));
     let view = Rc::new(View::new(Vec::new()));
     let kept = view.clone();
     let (_, cx) = cx.add_window_view(|_, _| Probed { view });
@@ -569,7 +570,16 @@ fn measured(cx: &mut TestAppContext) -> Vec<Rest> {
 
 #[gpui_kit::test]
 fn every_control_says_what_it_is_made_of(cx: &mut TestAppContext) {
-    let found = measured(cx);
+    check_shapes(cx, crate::corners::CornerStyle::ROUND);
+}
+
+#[gpui_kit::test]
+fn squircle_controls_keep_their_fills_during_a_transition(cx: &mut TestAppContext) {
+    check_shapes(cx, crate::corners::CornerStyle::SQUIRCLE);
+}
+
+fn check_shapes(cx: &mut TestAppContext, corners: crate::corners::CornerStyle) {
+    let found = measured(cx, corners);
     let expected: Vec<(&str, usize)> =
         cx.update(|cx| controls(cx).into_iter().map(|(n, s, _)| (n, s)).collect());
     assert_eq!(found.len(), expected.len());

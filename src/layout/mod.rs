@@ -29,10 +29,10 @@
 //! pointer, `snap` is the snapping arithmetic, `edit` merges, splits and
 //! pins, and `pref` is the saved line.
 
-use std::cell::Cell;
 use std::collections::HashMap;
 use std::fmt::Debug;
-use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 
 use super::theme;
 
@@ -378,7 +378,9 @@ pub struct PanelLayout<P: Pane> {
 struct Turn<P> {
     shown: P,
     from: Option<P>,
-    busy: Rc<Cell<bool>>,
+    // Keep PanelLayout Send + Sync for thread-safe panes. This flag
+    // communicates only its own value, so relaxed ordering suffices.
+    busy: Arc<AtomicBool>,
 }
 
 impl<P: Pane> Default for PanelLayout<P> {
@@ -423,7 +425,7 @@ impl<P: Pane> PanelLayout<P> {
     /// # Returns
     ///
     /// The pane it is turning from, if a view transition is under way, and
-    /// the cell that says whether it still is, which the transition keeps.
+    /// the flag that says whether it still is, which the transition keeps.
     /// A pane that left the group is not turned from: it is drawn wherever
     /// it went.
     pub(crate) fn turn(
@@ -431,7 +433,7 @@ impl<P: Pane> PanelLayout<P> {
         g: GroupId,
         lower: bool,
         shown: P,
-    ) -> (Option<P>, Rc<Cell<bool>>) {
+    ) -> (Option<P>, Arc<AtomicBool>) {
         let section: Vec<P> = match self.group(g) {
             Some(group) if !lower => group.panes.clone(),
             Some(group) => group
@@ -444,12 +446,12 @@ impl<P: Pane> PanelLayout<P> {
         let turn = self.turns.entry((g, lower)).or_insert_with(|| Turn {
             shown,
             from: None,
-            busy: Rc::default(),
+            busy: Arc::default(),
         });
         if turn.shown != shown {
             turn.from = Some(std::mem::replace(&mut turn.shown, shown));
-            turn.busy.set(true);
-        } else if !turn.busy.get() {
+            turn.busy.store(true, Ordering::Relaxed);
+        } else if !turn.busy.load(Ordering::Relaxed) {
             turn.from = None;
         }
         turn.from = turn.from.filter(|pane| section.contains(pane));

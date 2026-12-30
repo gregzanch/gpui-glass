@@ -11,6 +11,7 @@ use gpui_kit::*;
 
 use super::buttons::primary_action;
 use crate::bind::PressHandler;
+use crate::corners::{Skin, Skinned};
 use crate::debug::{Mark, Marked};
 use crate::focus::{Pressable, RING_W};
 use crate::motion::child_id;
@@ -92,9 +93,19 @@ impl RenderOnce for SplitButton {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let words = self.label.plain_text();
         let whole = self.items.is_empty();
+        // the halves meet in a straight line
+        let (round, square) = (theme::sizes(cx).r_group, px(0.0));
+        let inner = if whole { round } else { square };
+        let halves = |left: Pixels, right: Pixels| Corners {
+            top_left: left,
+            top_right: right,
+            bottom_right: right,
+            bottom_left: left,
+        };
         let primary = primary_action(
             self.id.clone(),
             self.label,
+            halves(round, inner),
             self.primary,
             self.disabled,
             whole,
@@ -102,9 +113,8 @@ impl RenderOnce for SplitButton {
         )
         .role(Role::Button)
         .aria_label(words.clone())
-        .when(!self.items.is_empty(), |d| d.rounded_r(px(0.0)))
         .a11y_disabled(self.disabled);
-        if self.items.is_empty() {
+        if whole {
             return primary.into_any_element();
         }
 
@@ -134,10 +144,9 @@ impl RenderOnce for SplitButton {
                 .justify_center()
                 .size(s.control_h)
                 .on_prepaint(move |rect, _, cx| bounds.read(cx).set(rect))
-                .rounded_r(s.r_group)
-                .bg(fill)
                 .cursor_pointer()
                 .key_stop_ring(tokens.palette.ink)
+                .skin(Skin::new(halves(square, round)).fill(fill), cx)
                 .child(self.icon.with_size(tokens.scaled(16.0)).text_color(ink))
                 // Keep the divider inside the hit target, including the ring's border.
                 .child(
@@ -172,7 +181,7 @@ impl RenderOnce for SplitButton {
                 .into_any_element()
         };
         let halves = div().flex().flex_none().child(primary).child(menu);
-        let look = Look::own(Kind::Body, s.r_group.into(), fill);
+        let look = Look::own(Kind::Body, tokens.corners.radius(s.r_group).into(), fill);
         // the row can be stretched by a column; the two halves are not
         div()
             .flex()

@@ -135,6 +135,7 @@ fn card(cx: &App) -> impl IntoElement {
 - The view that leaves is drawn from your state as it is now, so it must still be drawable. It takes no presses. The next view takes them from the start.
 - Going back before it has finished turns it round where it is. Going on to a third view finishes the first change at once.
 - With [less motion](motion.md#less-motion) asked for, the next view is simply there.
+- If you use [squircle corners](theme.md), the moving outlines use circular arcs at the theme's scaled radius. The controls return to their squircle shape when the transition ends.
 - Each view is drawn under its key's name, so two views can use the same ids for different things. Scroll positions and open groups are kept for the view on show, not for one that has left.
 
 gpui gives an app no shaders and no blur, so the outline is worked out on the processor and painted as a path, and what the controls hold fades without a blur. Between changes it costs nothing.

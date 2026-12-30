@@ -1,5 +1,9 @@
 use super::*;
-use crate::{drag, theme::fade, widgets::ChangeHandler};
+use crate::{
+    corners, drag,
+    theme::{self, fade},
+    widgets::ChangeHandler,
+};
 use std::rc::Rc;
 
 /// A named interval in seconds.
@@ -228,16 +232,19 @@ impl RenderOnce for TimelineEditor {
                             cx,
                         )
                     });
+                    let style = theme::tokens(cx).corners;
                     for region in &tr.regions {
                         let rect = Bounds::from_corners(
                             point(x(region.span[0]), y),
                             point(x(region.span[1]), y + px(26.)),
                         );
-                        w.paint_quad(
+                        corners::paint(
                             fill(rect, fade(color, 0.25))
                                 .border_widths(px(1.))
                                 .border_color(color)
                                 .corner_radii(px(5.)),
+                            style,
+                            w,
                         );
                         w.with_content_mask(Some(ContentMask { bounds: rect }), |w| {
                             label(
