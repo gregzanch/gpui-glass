@@ -742,17 +742,18 @@ printf 'click label:Muted\nkey ctrl-alt-shift-d\nscreenshot /tmp/shot.png\n' \
 scripts/install-skill.sh              # --link keeps it in step with this checkout; --uninstall removes it
 ```
 
-## Design library and the Lunacy skill
+## Design library and the FigCraft skill
 
-`assets/gpui-glass.free` is the crate as a [Lunacy](https://icons8.com/lunacy) design file, for mockups that look like the coded result: the palette as color variables with a theme per `ThemePreset`, the density tokens, the text styles, all the icons, and every control as a component with its states (pages Foundations, Icons, Widgets, Panels and Toolbar, Feedback and Data, Mockups). It needs the Geist fonts of `assets/fonts` installed.
+`assets/gpui-glass.figcraft` is the crate as a [FigCraft](https://github.com/gregzanch/figcraft/tree/offline) design file, for mockups that look like the coded result: the palette as color variables with a mode per `ThemePreset`, the density tokens, the text styles, all the icons, and every control as a component with its states (pages Foundations, Icons, Widgets, Panels and Toolbar, Feedback and Data, Mockups). It is published as a local library, so your app's own design file can place its components and take their updates. It needs the Geist fonts of `assets/fonts` installed.
 
-`skills/gpui-glass-lunacy` is an agent skill for working on such files, this one or an app's own: how to drive Lunacy through its MCP server, the layer JSON the server does not document (variable bindings, state sets, text properties, themes), and how to keep a design file in step with the code. Lunacy is sandboxed and its server cannot save, so the skill brings `lunacyctl`, which writes an open document to a `.free` file and checks it by loading the file back and comparing every layer:
+`skills/gpui-glass-figcraft` is an agent skill for working on such files, this one or an app's own: how to read, change and render them with `figcraft-cli`, and how to keep a design file in step with the code. The tool works on the file itself, offline, with no plugin, server or open window:
 
 ```bash
-skills/gpui-glass-lunacy/scripts/lunacyctl export --out assets/gpui-glass.free --verify
+figcraft-cli run edit.jsonl --in assets/gpui-glass.figcraft --out assets/gpui-glass.figcraft --in-place
+figcraft-cli render assets/gpui-glass.figcraft --page Widgets -o widgets.png
 ```
 
-`scripts/install-skill.sh` installs both skills; give it a name (`scripts/install-skill.sh gpui-glass-lunacy`) for one. The Lunacy skill needs macOS, Lunacy 16 or later running, and Python 3.8 or later; an agent reaches the server with `claude mcp add lunacy -- /Applications/Lunacy.app/Contents/MacOS/Lunacy -mcp`.
+`scripts/install-skill.sh` installs both skills; give it a name (`scripts/install-skill.sh gpui-glass-figcraft`) for one. `figcraft-cli` is inside `FigCraft.app` (`Contents/MacOS/figcraft-cli`), or build it from the `offline` branch with `cargo build --release -p figcraft-cli`.
 
 ## Keyboard, disabled controls and motion
 

@@ -13,7 +13,7 @@ exclude = [
     "/.github",
     "/AGENTS.md",
     "/RELEASING.md",
-    "/assets/gpui-glass.free",
+    "/assets/gpui-glass.figcraft",
     "/changes.md",
     # the guide's pages stay, since the doctests include them
     "/docs/book.toml",
