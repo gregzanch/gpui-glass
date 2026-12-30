@@ -25,7 +25,7 @@ assert!(!state.muted);
 
 The first state you record is where the history starts. After that, a state equal to the last one is ignored, so it is fine to call `record` on every draw. The closure names the change, and gets the previous state to compare with.
 
-- **A dragged slider is one undo.** Changes with the same name less than a second apart become one entry. `.merge_window(duration)` changes that.
+- **A dragged slider is one undo.** Changes with the same name less than a second apart become one entry. `.merge_window(duration)` changes that. A drag with a longer pause in it becomes two, unless you record in the slider's [`on_change_end`](numbers.md#when-a-drag-ends).
 - **It keeps 200 entries**, or as many as `.capacity(n)` says.
 - `entries()` and `at()` are for a list of changes, `jump(index)` goes to one, and `history::ago(when, now)` writes how long ago it was.
 - `can_undo()` and `can_redo()` say when to disable the buttons.

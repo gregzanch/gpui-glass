@@ -22,6 +22,8 @@ exclude = [
     "/scripts",
     "/skills",
     "/tests/guide.rs",
+    "/tests/skill",
+    "/tests/skill.rs",
 ]
 
 [features]
@@ -130,6 +132,11 @@ required-features = ["test-support"]
 # styled text, code blocks and math, laid out and pressed the same way
 [[test]]
 name = "text"
+required-features = ["test-support"]
+
+# the samples of the coding skill, compiled and driven the same way
+[[test]]
+name = "skill"
 required-features = ["test-support"]
 
 # styled text, code and math

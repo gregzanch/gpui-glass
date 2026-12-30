@@ -126,6 +126,7 @@ impl RenderOnce for EditCell {
                 value,
                 scrub,
                 on_scrub,
+                on_scrub_end: None,
                 on_click: Some(open),
                 text: None,
                 locked,

@@ -2,7 +2,8 @@ use super::{chip_button, text_row, ChangeHandler};
 use crate::{
     controls::checkbox_row,
     motion::child_id,
-    theme::{pal, pt},
+    theme::{self, pal, pt},
+    transition::{probe, Kind, Look},
 };
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::popover::Popover;
@@ -130,6 +131,7 @@ impl RenderOnce for MultiSelect {
         let query = w.use_keyed_state(child_id(&self.id, "query"), cx, |_, _| String::new());
         let chips = crate::motion::switched(child_id(&self.id, "chips"), &self.selected, w, cx);
         let this = Rc::new(self);
+        let (chip, radius) = (pal(cx).chip, theme::sizes(cx).r_control.into());
         let select = this.clone();
         let trigger = Button::new(child_id(&this.id, "open"))
             .ghost()
@@ -152,7 +154,9 @@ impl RenderOnce for MultiSelect {
             .items_center()
             .flex_wrap()
             .gap(pt(4., cx))
-            .child(popover)
+            .child(probe(popover, move |bounds| {
+                vec![(bounds, Look::own(Kind::Body, radius, chip))]
+            }))
             .children(this.selected.iter().map(|&i| {
                 let select = this.clone();
                 chip_button(

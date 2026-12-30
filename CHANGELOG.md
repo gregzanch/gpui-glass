@@ -17,10 +17,19 @@ A change that an app can notice gets a line under Unreleased in the pull request
 
 - Squircle corners: `theme::update(cx, |t| t.corners = CornerStyle::SQUIRCLE)` draws panels, buttons, tabs, fields, rows, plots and notifications with corners that ease into their sides. `CornerStyle` sets the smoothing and the size of the corners. The default, `CornerStyle::ROUND`, looks as before. Popups and text boxes, which gpui-component draws, stay round.
 - `Skin` gives an element of your own the same corners (`div().skin(Skin::new(px(12.0)).fill(color), cx)`). `corners::paint` and `corners::path` do the same in a canvas. `GLASS_CORNERS=squircle` starts any example with them.
+- `skills/gpui-glass-code`: an agent skill for writing apps with the crate, with three apps to start from, the rules, a page of the calls, the common mistakes, and a script that looks up a name in the version an app uses and checks its code. `scripts/install-skill.sh` installs it with the others, or by name.
+- `SliderRow::on_change_end` is called once when the user has finished a change, with its last value: at the end of a drag, and at once for a typed value, an arrow key or a double click. Use it for undo entries, saving and slow work.
+- `ViewTransition` animates tab and page changes. Name controls with `.morph_part("name")` and map them with `.morph([..], [..])` to move, merge or split them while their contents crossfade. Run `cargo run --example transition` to try it.
+- `Panels::morphs` adds transitions to floating panel tabs. Use `GlassPanel::fade_body(false)` to disable the built-in fade when you supply your own transition.
 
 ### Changed
 
 - `theme::Tokens` has a new field, `corners`. Code that lists every field of `Tokens` needs it too.
+
+### Fixed
+
+- The guide's sample of a headless test imports the trait it uses.
+- A press on a button that an app puts in a floating panel's header (`PaneContent::actions`, `GlassPanel::actions`) no longer drags the panel, or tears the lower pane out of a split one. An app that stopped the press itself can leave that out.
 
 ## [1.7.0] - 2026-12-29
 

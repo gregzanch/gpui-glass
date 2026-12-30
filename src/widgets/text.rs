@@ -3,13 +3,26 @@
 use std::rc::Rc;
 
 use gpui_kit::component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
-use gpui_kit::component::Sizable;
+use gpui_kit::component::{ActiveTheme, Sizable};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 use super::{row_label, ChangeHandler};
 use crate::rich_text::RichText;
 use crate::theme;
+use crate::transition::{probe, Kind, Look};
+
+/// A stock text box, with its box reported to a view transition.
+fn boxed(input: impl IntoElement, cx: &App) -> AnyElement {
+    let stock = cx.theme();
+    let look = Look::own(
+        Kind::Body,
+        stock.radius.into(),
+        stock.input_background().into(),
+    )
+    .edged(stock.input.into());
+    probe(input, move |bounds| vec![(bounds, look)])
+}
 
 /// The text box behind a [`text_row`], kept per field across frames.
 pub struct TextEditor {
@@ -111,12 +124,13 @@ impl RenderOnce for TextRow {
             .when(!self.label.is_empty(), |d| {
                 d.child(row_label(self.label, cx))
             })
-            .child(
+            .child(boxed(
                 Input::new(&input)
                     .small()
                     // `Input::h` sizes multi-line boxes only
                     .when_some(box_height, Styled::h),
-            )
+                cx,
+            ))
     }
 }
 
@@ -195,6 +209,9 @@ impl RenderOnce for TextAreaRow {
             .child(row_label(self.label, cx))
             // 18 pt a line and the box's own padding; text does not
             // tighten with the density, so neither does this
-            .child(Textarea::new(&area).h(theme::scaled(self.rows * 18.0 + 16.0, cx)))
+            .child(boxed(
+                Textarea::new(&area).h(theme::scaled(self.rows * 18.0 + 16.0, cx)),
+                cx,
+            ))
     }
 }

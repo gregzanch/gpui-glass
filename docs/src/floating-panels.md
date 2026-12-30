@@ -120,6 +120,8 @@ PaneContent::new(body)
 # }}
 ```
 
+A press on the `.actions(..)` does not drag the panel. The rest of the header does.
+
 ### Panes that come and go
 
 `Panels::new(&layout).visible(&panes)` draws only those panes. One that is left out keeps its place for when it returns.
@@ -127,6 +129,10 @@ PaneContent::new(body)
 `Panels::titled(&layout, |pane| name)` takes the names from a closure, for panes whose names change.
 
 A pane for each object the user opens, such as a plot of one probe, carries that object in the enum (`MyPane::Probe(u32)`). Leave it out of `FIXED`, and return `None` from `key` so that it is not saved. `layout.open_beside(pane, near, cascade)` opens one next to another panel, `layout.pin(live, pinned)` keeps what a live pane shows in a panel of its own, and `layout.remove_pane(pane)` closes one.
+
+### Tabs that turn into each other
+
+When a panel changes tab, the new pane fades in. `Panels::morphs` turns the controls of the one pane into those of the other instead: see [View transitions](view-transitions.md#the-tabs-of-floating-panels).
 
 ## Gestures
 

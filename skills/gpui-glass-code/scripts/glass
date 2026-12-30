@@ -1,0 +1,637 @@
+#!/usr/bin/env python3
+"""glass: look up gpui-glass, start an app with it, and check an app's code.
+
+    glass find NAME...          what NAME is in the version this project uses:
+                                signature, comment, methods or variants
+    glass api                   the calls of the parts apps use most, as API.md
+                                has them, for the version this project uses
+    glass guide [WORD]          the guide's pages, or the lines with WORD
+    glass new DIR [TEMPLATE]    a new app that builds: tiled (default),
+                                floating or document
+    glass check [PATH...]       read the app's code (src by default) for
+                                broken rules of the skill
+
+`find`, `api`, `guide` and `check` run in the app's folder. Needs Python 3.8 or
+later, and cargo for all but `new` and `check`.
+"""
+
+import difflib
+import json
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent.parent
+# where a name is looked for once gpui-glass does not have it
+OTHERS = ["gpui-kit", "gpui-component", "gpui-base", "gpui"]
+ITEM = r"pub (?:const |async |unsafe )*(?:fn|struct|enum|trait|type|const|static) "
+
+
+def fail(text):
+    print(text, file=sys.stderr)
+    sys.exit(1)
+
+
+# ---- finding the crates ----
+
+
+def crates():
+    """The folder of each crate this project builds with, by name."""
+    try:
+        run = subprocess.run(
+            ["cargo", "metadata", "--format-version", "1"], capture_output=True, text=True
+        )
+    except FileNotFoundError:
+        fail("cargo is not installed, or not on the PATH")
+    if run.returncode != 0:
+        fail(run.stderr.strip() or "cargo metadata failed")
+    packages = json.loads(run.stdout)["packages"]
+    found = {p["name"]: (Path(p["manifest_path"]).parent, p["version"]) for p in packages}
+    if "gpui-glass" not in found:
+        fail("this project does not use gpui-glass: run this in the app's folder")
+    return found
+
+
+def sources(folder):
+    for path in sorted((folder / "src").rglob("*.rs")):
+        if "test" not in path.stem:
+            yield path, path.read_text(encoding="utf-8", errors="replace")
+
+
+# ---- reading Rust, well enough ----
+
+
+def matching(text, at):
+    """The index just past the bracket that closes the one at `at`."""
+    pairs = {"(": ")", "[": "]", "{": "}"}
+    stack = []
+    i = at
+    while i < len(text):
+        c = text[i]
+        if c == '"':
+            i = string_end(text, i)
+            continue
+        if text.startswith("//", i):
+            i = text.find("\n", i)
+            if i < 0:
+                return len(text)
+        elif c in pairs:
+            stack.append(pairs[c])
+        elif stack and c == stack[-1]:
+            stack.pop()
+            if not stack:
+                return i + 1
+        i += 1
+    return len(text)
+
+
+def string_end(text, at):
+    i = at + 1
+    while i < len(text) and text[i] != '"':
+        i += 2 if text[i] == "\\" else 1
+    return i + 1
+
+
+def comment_above(text, at):
+    """The doc comment that ends on the line before `at`."""
+    lines = []
+    for line in reversed(text[:at].rstrip(" ").split("\n")[:-1]):
+        line = line.strip()
+        if line.startswith("///"):
+            lines.append(line[3:].strip())
+        elif not line.startswith("#["):
+            break
+    return list(reversed(lines))
+
+
+def signature(text, at):
+    """The declaration at `at`, on one line, without its body."""
+    head = re.compile(r"[{;(]").search(text, at)
+    if not head:
+        return text[at:].split("\n")[0]
+    end = head.start()
+    if text[end] == "(":
+        end = matching(text, end)
+        while end < len(text) and text[end] not in "{;":
+            end = matching(text, end) if text[end] in "([" else end + 1
+    return re.sub(r",\s*\)", ")", re.sub(r"\s+", " ", text[at:end])).replace("( ", "(").replace("(mut self", "(self").strip()
+
+
+def methods(files, owner):
+    """The public methods of `owner`: (line, signature, first comment line)."""
+    found = []
+    block = re.compile(r"^impl(?:<[^{]*?>)? (?:Bind<V> for )?" + owner + r"\b(?![^{]*\bfor\b)[^{]*\{", re.M)
+    for path, text in files:
+        for m in block.finditer(text):
+            body_from = m.end() - 1
+            body = text[body_from : matching(text, body_from)]
+            for f in re.finditer(r"^    (pub (?:const )?fn \w+|pub const \w+)", body, re.M):
+                at = f.start(1)
+                doc = comment_above(body, body.rfind("\n", 0, at) + 1)
+                sign = re.sub(r"^pub (?:const )?(?:fn )?", "", signature(body, at))
+                if f.group(1).startswith("pub const ") and "const fn" not in f.group(1):
+                    sign = sign.split(":")[0]
+                found.append((sign, doc[0] if doc else ""))
+    return found
+
+
+OWNER = r"^(?:impl(?:<[^{]*?>)?|pub trait) ([^{]+?) \{"
+
+
+def in_public_trait(text, at):
+    """Whether the block that holds `at` is a `pub trait`."""
+    start = max(text.rfind("\n}", 0, at), 0)
+    return re.search(r"^pub trait ", text[start:at], re.M) is not None
+
+
+def describe(name, crate, folder, limit=60):
+    """Print what `name` is in `crate`. False if it is not there."""
+    files = list(sources(folder))
+    seen = False
+    for path, text in files:
+        for m in re.finditer(r"^( *)((?:" + ITEM + r"|(?<=    )(?:const )?fn )" + name + r")\b", text, re.M):
+            if not m.group(2).startswith("pub") and not in_public_trait(text, m.start()):
+                continue
+            seen = True
+            inside = bool(m.group(1))
+            line = text.count("\n", 0, m.start()) + 1
+            place = f"{crate}/{path.relative_to(folder)}:{line}"
+            of = ""
+            if inside:
+                owners = re.findall(OWNER, text[: m.start()], re.M)
+                of = f"  (on {owners[-1]})" if owners else ""
+            print(f"\n{place}{of}")
+            for doc in comment_above(text, m.start())[:14]:
+                print(f"    /// {doc}")
+            print(f"    {signature(text, m.start(2))}")
+            kind = m.group(2).split()[-2]
+            if kind in ("enum", "struct", "trait"):
+                # `stroke_icons!` writes `enum Name("folder/") { Icon = "file" => ..`
+                named = re.compile(r'\s*\("[^"]*"\) \{').match(text, m.end())
+                if named:
+                    body = text[named.end() : matching(text, named.end() - 1)]
+                    names = re.findall(r"^\s*(\w+) = \"", body, re.M)
+                    print("    variants: " + ", ".join(names))
+                body_at = re.compile(r"[{;(]").search(text, m.end())
+                if body_at and text[body_at.start()] == "{":
+                    body = text[body_at.start() + 1 : matching(text, body_at.start()) - 1]
+                    if kind == "enum":
+                        names = re.findall(r"^    ([A-Z]\w*(?:\([^)]*\)| \{[^}]*\})?)", body, re.M)
+                        print("    variants: " + ", ".join(names))
+                    elif kind == "struct":
+                        fields = re.findall(r"^    pub (\w+: [^\n]*?),?$", body, re.M)
+                        if fields:
+                            print("    fields: " + ", ".join(fields))
+                    else:
+                        for f in re.finditer(r"^    ((?:const|fn) \w+)", body, re.M):
+                            print(f"      {signature(body, f.start(1))}")
+                if kind != "trait":
+                    listed = methods(files, name)
+                    for sign, doc in listed[:limit]:
+                        print(f"      .{sign}" if "self" in sign else f"      {name}::{sign}")
+                        if doc:
+                            print(f"          {doc}")
+    # a field, a variant, or what a macro declares: an icon, a size
+    if not seen and crate == "gpui-glass":
+        after = r"(?: = \"|: |,|\(| \{)" if name[0].isupper() else r"(?: = \"|: )"
+        for path, text in files:
+            for m in re.finditer(r"^ {4,8}(?:pub )?" + name + after + r"[^\n]*", text, re.M):
+                above = re.findall(r"^(?:pub )?(?:struct|enum|const|static|\w+!)[^\n]*", text[: m.start()], re.M)
+                line = text.count("\n", 0, m.start()) + 1
+                print(f"\n{crate}/{path.relative_to(folder)}:{line}\n    {m.group(0).strip()}")
+                if above:
+                    print(f"    in: {above[-1]}")
+                seen = True
+                break
+    return seen
+
+
+def used_by_gpui(name, found):
+    """Show calls of a method that gpui's macros make, such as `size_full`."""
+    for other in OTHERS:
+        if other not in found:
+            continue
+        folder = found[other][0]
+        for path, text in sources(folder):
+            m = re.search(r"^[^/\n]*\." + name + r"\([^\n]*", text, re.M)
+            if m:
+                line = text.count("\n", 0, m.start()) + 1
+                print(f"\nmade by a macro of gpui; used in {other}/{path.relative_to(folder)}:{line}")
+                print(f"    {m.group(0).strip()}")
+                return True
+    return False
+
+
+def find(names):
+    if not names:
+        fail("find what? glass find NAME...")
+    found = crates()
+    folder, version = found["gpui-glass"]
+    missing = 0
+    for asked in names:
+        name = asked.split("::")[-1].split(".")[-1].rstrip("()")
+        if not re.fullmatch(r"\w+", name):
+            fail(f"not a name: {asked}")
+        print(f"== {name} (gpui-glass {version})")
+        if describe(name, "gpui-glass", folder):
+            continue
+        renamed = [m for _, text in sources(folder) for m in re.findall(r"(\w+) as " + name + r"\b", text)]
+        if renamed:
+            print(f"The prelude's name for gpui-glass's own `{renamed[0]}`:")
+            describe(renamed[0], "gpui-glass", folder)
+            continue
+        # a method is most often one of gpui's elements
+        for other in OTHERS if name[0].isupper() else OTHERS[::-1]:
+            if other in found and describe(name, other, found[other][0], limit=0):
+                break
+        else:
+            if used_by_gpui(name, found):
+                continue
+            missing += 1
+            every = set()
+            for _, text in sources(folder):
+                every.update(re.findall(r"(?:" + ITEM + r"|    fn )(\w+)", text))
+            near = difflib.get_close_matches(name, sorted(every), 6, 0.6)
+            print("There is no such name in this version. Do not use it.")
+            if near:
+                print("Close: " + ", ".join(near))
+    sys.exit(1 if missing else 0)
+
+
+def guide(words):
+    folder = crates()["gpui-glass"][0]
+    pages = sorted((folder / "docs/src").rglob("*.md"))
+    if not words:
+        for page in pages:
+            print(page)
+        return
+    word = " ".join(words).lower()
+    found = False
+    for page in pages:
+        for number, line in enumerate(page.read_text(encoding="utf-8").split("\n"), 1):
+            if word in line.lower():
+                found = True
+                print(f"{page}:{number}: {line.strip()[:160]}")
+    if not found:
+        fail(f"the guide does not say {word!r}")
+
+
+# ---- the page of calls ----
+
+# What an app uses most: types, traits, and `module::*` for free functions.
+SHOWN = [
+    ("The app", ["GlassApp", "app::*", "Layout", "Section", "LayoutSizes", "MenuBar", "menu_bar::*"]),
+    ("Handlers and pressing", ["Bind", "Pressable", "Mark", "Marked"]),
+    ("Values", ["SliderRow", "NumberField", "RangeSlider", "SliderSpec", "SliderEdit", "Segmented",
+                "MultiSelect", "Unit"]),
+    ("Rows, buttons and words", ["widgets::*", "TextRow", "TextAreaRow", "controls::*", "ProgressRow",
+                                 "Collapsing", "color_picker::*", "SplitButton",
+                                 "ButtonLook", "MetricTile", "HelpExt", "Help", "Emphasis", "RichText"]),
+    ("Tables and trees", ["Table", "Column", "Cell", "CellEdit", "Tree"]),
+    ("Plots", ["Plot", "Series", "PlotState", "PlotZoom", "Annotation", "Band", "plot.Span", "MarkerShape",
+               "TraceStyle", "MeasurementCursors", "PolarPlot", "Heatmap", "ColorScale", "Signal",
+               "Waveform"]),
+    ("Clips and gradients", ["Player", "PlayClock", "Peaks", "Gradient", "GradientPreset"]),
+    ("Editors", ["NodeEditor", "NodeGraph", "Node", "CurveEditor", "Curve", "Knot", "Interpolation", "TimelineEditor",
+                 "Timeline", "editors.Track"]),
+    ("Floating panels", ["Panels", "PaneContent", "Pane", "Titled", "Anchor", "PanelLayout", "Insets",
+                         "GlassPanel", "glass::*"]),
+    ("A scene, and a simulation's clock", ["Viewport", "Camera", "Up", "Gesture", "Draw", "run::*", "RunLoop"]),
+    ("Toolbar", ["Toolbar", "ToolbarEdge", "ToolButton", "toolbar::*"]),
+    ("Command runner and undo", ["CommandRunner", "Command", "command_runner::*", "History"]),
+    ("Waiting, messages, states", ["feedback::*", "Tone", "Loader", "EmptyState", "ToastStack", "Toast",
+                                   "LogConsole", "LogLevel"]),
+    ("The look", ["theme::*", "Palette", "Density", "ThemePreset", "Glyph"]),
+    ("Settings and motion", ["settings::*", "InterfaceSettings", "InterfaceSettingsPanel", "motion::*",
+                             "Variables", "VariablesPanel"]),
+]
+# parts of the crate's own drawing, or of drawing its parts by hand
+HIDDEN = """
+animation apply_component_theme bar_level breath child_id clamp_blur_radius clamp_glass_opacity
+clamp_text_scale commit_text commit_text_beside dialog_backing dot_level drawn glass_fill grid_colors
+install luminance open_on_start phase_at press_tab begin_drag begin_resize begin_divider drag_to
+drag_free_to end_drag merge_target set_drawn set_natural_height set_bounds shown_below visible_below
+shown_pane visible_in rail reset_divider reset_size split_text selector switched on_layout rects
+segment_for_key shortcut_text snap_lines write with_state fraction_of value_at typed_value edit_text
+clip_matrix orbit pan zoom_about Camera.zoom unproject depth outer_width content_width arrange
+PanelLayout.position item_selector shortcut_selector
+toolbar_divider parse_si_meters open_editor close_editor editor
+""".split()
+
+
+TAKES = [
+    ("Styled", "gpui's style methods, such as `.absolute()` and `.w(..)`"),
+    ("ParentElement", "`.child(element)`"),
+]
+
+
+def module_of(path, folder):
+    parts = path.relative_to(folder / "src").with_suffix("").parts
+    return parts[0]
+
+
+def plain(sign):
+    """A signature with what every caller knows left out."""
+    known = [
+        (r"^(?:pub )?(?:const )?(?:fn )?", ""),
+        (r"(\w+)<(\w+): (?:Into<[^>]*>|[^>]*)>\(", r"\1("),
+        (r"\bmut (\w+:)", r"\1"),
+        (r"\(&?(?:mut )?self(?:, )?", "("),
+        (r"id: impl Into<ElementId>", "id"),
+        (r"impl Into<(?:SharedString|RichText|String)>", "text"),
+        (r"impl Into<Icon>", "Icon"),
+        (r"impl Into<Option<(\w+)>>", r"\1 or None"),
+        (r"impl Into<(\w+)>", r"\1"),
+        (r"(?:mut )?\w+: impl IntoElement", "element"),
+        (r"impl IntoIterator<Item = (.*?)>(?=[,)])", r"items of \1"),
+        (r"impl Fn(?:Once)?\((.*?),? ?&mut Window, &mut App\)(?: \+ 'static)?", r"handler(\1)"),
+        (r" \+ 'static", ""),
+        (r"window: &mut Window", "window"),
+        (r"cx: &(?:mut )?(?:App|Context<Self>|Context<V>)", "cx"),
+        (r" -> (?:Self|Div|Stateful<Div>)$", ""),
+        (r" where .*$", ""),
+        (r"&'static str", "&str"),
+    ]
+    for pattern, short in known:
+        sign = re.sub(pattern, short, sign)
+    sign = sign.replace("items of S)", "items of text)").replace("items of S,", "items of text,")
+    return sign
+
+
+def api_page(folder):
+    files = list(sources(folder))
+    prelude = (folder / "src/prelude.rs").read_text(encoding="utf-8")
+    prelude = prelude[prelude.index("pub use") :]
+    out = [
+        "# The calls of gpui-glass",
+        "",
+        "Made from the source with `scripts/glass api`. It has the methods, fields and variants of the parts that",
+        "apps use most, without those that only draw a part by hand. **Do not call a method that is not listed**",
+        "until `scripts/glass find NAME` has shown it to you: there is no `.tooltip` on a `ToolButton`, no",
+        "`.disabled` on a `RangeSlider`, no `Tone::Bad`.",
+        "",
+        "How to read it: `text` is a string (`&str`, `String` or `SharedString`), `id` a string or a pair like",
+        '`("row", 3)`, `element` anything that can be a child. `handler(bool)` is what `cx.bind(|view, on| ..)`',
+        "makes, and `handler()` what `cx.press(|view| ..)` makes. A method that takes `cx` is on something kept in",
+        "an `Entity`: call it as `thing.update(cx, |thing, cx| thing.method(.., cx))`. Builders return themselves.",
+        "A name marked with a path is not in the prelude: import it with that path.",
+    ]
+
+    def where(name, path):
+        if re.search(r"\b" + name + r"\b(?! as)", prelude):
+            return ""
+        return f" `use gpui_glass::{module_of(path, folder)}::{name};`"
+
+    for title, names in SHOWN:
+        out += ["", f"## {title}"]
+        for name in names:
+            if name.endswith("::*"):
+                module = name[:-3]
+                calls = []
+                for path, text in files:
+                    if module_of(path, folder) != module:
+                        continue
+                    tests = text.find("#[cfg(test)]")
+                    for m in re.finditer(r"^pub (?:const )?fn (\w+)", text[: tests if tests >= 0 else None], re.M):
+                        if m.group(1) not in HIDDEN:
+                            calls.append(f"`{module}::{plain(signature(text, m.start()))}`")
+                note = "" if re.search(r"crate::\{[^}]*\b" + module + r"\b", prelude) else (
+                    f" `use gpui_glass::{module};`")
+                out += ["", f"**{module}**{note}", ""] + [f"- {c}" for c in calls]
+                continue
+            of, _, name = name.rpartition(".")
+            for path, text in files:
+                if of and module_of(path, folder) != of:
+                    continue
+                m = re.search(r"^(?:    )?pub (struct|enum|trait) " + name + r"\b", text, re.M)
+                if not m:
+                    continue
+                kind = m.group(1)
+                near = [f for f in files if module_of(f[0], folder) == module_of(path, folder)]
+                shown = "PanelAnchor" if name == "Anchor" else name
+                note = " (`Anchor` in gpui is another type)" if name == "Anchor" else where(name, path)
+                out += ["", f"**{shown}**{note}", ""]
+                named = re.compile(r'\s*\("[^"]*"\) \{').match(text, m.end())
+                body_at = text.find("{", m.end())
+                stop = re.compile(r"[;(]").search(text, m.end())
+                body = text[body_at + 1 : matching(text, body_at) - 1]
+                if not named and stop and stop.start() < body_at:
+                    body = ""
+                if named:
+                    out.append(", ".join(f"`{n}`" for n in re.findall(r'^\s*(\w+) = "', body, re.M)))
+                elif kind == "enum":
+                    variants = re.findall(r"^    ([A-Z]\w*(?:\([^)]*\)| \{[^}]*\})?)", body, re.M)
+                    out.append(", ".join(f"`{v}`" for v in variants))
+                    out.append("")
+                elif kind == "trait":
+                    for f in re.finditer(r"^    ((?:const|fn) \w+)", body, re.M):
+                        text_of = plain(signature(body, f.start(1)))
+                        if not text_of.startswith("bind_target"):
+                            out.append(f"- `{text_of}`")
+                if kind == "struct":
+                    fields = re.findall(r"^    pub (\w+): ([^\n]*?),?$", body, re.M)
+                    if fields:
+                        same = {t for _, t in fields}
+                        if len(same) == 1 and len(fields) > 3:
+                            out.append(f"Fields, each `{fields[0][1]}`: " + ", ".join(f"`{n}`" for n, _ in fields))
+                        else:
+                            out.append("Fields: " + ", ".join(f"`{n}: {t}`" for n, t in fields))
+                        out.append("")
+                if kind != "trait" and not named:
+                    calls = [s for s, _ in methods(near, name)
+                             if not {(called := re.match(r"\w+", s).group(0)), f"{name}.{called}"} & set(HIDDEN)]
+                    made = [f"`{name}::{plain(s)}`" for s in calls if "self" not in s]
+                    used = [f"`.{plain(s)}`" for s in calls if "self" in s]
+                    out += [f"- {' '.join(part)}" for part in (made, used) if part]
+                    takes = [words for of_gpui, words in TAKES
+                             if any(re.search(r"\nimpl(?:<[^{]*?>)? " + of_gpui + r" for " + name + r"\b", t)
+                                    for _, t in near)]
+                    if takes:
+                        out.append(f"- and {' and '.join(takes)}")
+                break
+            else:
+                fail(f"{name} is not in this version: change SHOWN in scripts/glass")
+        if title == "Tables and trees":
+            out += ["", "**TreeItem**, gpui-component's own", "",
+                    "- `TreeItem::new(id: text, label: text)` `.child(TreeItem)` `.children(items of TreeItem)`"
+                    " `.expanded(bool)` `.disabled(bool)`"]
+        if title == "The look":
+            theme = (folder / "src/theme.rs").read_text(encoding="utf-8")
+            table = theme[theme.index("\nmetrics! {") :]
+            table = table[: table.index("\n}\n")]
+            names = re.findall(r"^    (\w+): [\d.]+, [\d.]+;", table, re.M)
+            out += ["", "**The sizes** that `theme::sizes(cx)` has, each `Pixels`", "",
+                    ", ".join(f"`{n}`" for n in names)]
+            texts = re.findall(r"^pub const (TEXT_[A-Z]+|FONT\w*|R_\w+): (?:f32|&str)", theme, re.M)
+            out += ["", "**Constants**, for `pt(theme::TEXT_BODY, cx)` and `.font_family(theme::FONT_MONO)`", "",
+                    ", ".join(f"`theme::{n}`" for n in texts)]
+    text = "\n".join(out)
+    return re.sub(r"\n{3,}", "\n\n", text) + "\n"
+
+
+def api(arguments):
+    if arguments:
+        folder = Path(arguments[0])
+        print(api_page(folder), end="")
+    else:
+        print(api_page(crates()["gpui-glass"][0]), end="")
+
+
+# ---- starting an app ----
+
+
+def new(arguments):
+    if not 1 <= len(arguments) <= 2:
+        fail("glass new DIR [tiled|floating|document]")
+    folder = Path(arguments[0])
+    template = HERE / "templates" / f"{arguments[1] if len(arguments) > 1 else 'tiled'}.rs"
+    if not template.is_file():
+        fail("no such template: tiled, floating or document")
+    if folder.exists() and any(folder.iterdir()):
+        fail(f"{folder} is not empty: left alone")
+    name = re.sub(r"[^a-z0-9_-]+", "-", folder.resolve().name.lower()).strip("-") or "app"
+    (folder / "src").mkdir(parents=True, exist_ok=True)
+    shutil.copy(template, folder / "src/main.rs")
+    manifest = (HERE / "templates/Cargo.toml.txt").read_text(encoding="utf-8")
+    (folder / "Cargo.toml").write_text(manifest.replace("APP_NAME", name), encoding="utf-8")
+    (folder / "rust-toolchain.toml").write_text(
+        '[toolchain]\nchannel = "1.100.0"\ncomponents = ["rustfmt", "clippy"]\n', encoding="utf-8"
+    )
+    (folder / ".gitignore").write_text("/target\n", encoding="utf-8")
+    print(f"made {folder}: now run cargo test --features test-support in it")
+
+
+# ---- checking an app ----
+
+VALUE_CONTROLS = ["SliderRow", "NumberField", "Segmented", "RangeSlider"]
+WITH_ID = (
+    r"(?:SliderRow|NumberField|Segmented|RangeSlider|MultiSelect|SplitButton|Collapsing|Table|Tree|Plot"
+    r"|PolarPlot|Waveform|Player|Viewport)::(?:new|with_unit)"
+    r"|(?:switch_row|checkbox_row|choice_row|choice_block|dropdown|text_row|text_area_row|color_swatch"
+    r"|primary_button|chip_button|icon_button|tool_button|progress_row)"
+)
+
+
+def blanked(text):
+    """`text` with comments and the insides of strings blanked, same length."""
+    out = list(text)
+    i = 0
+    while i < len(text):
+        if text.startswith("//", i):
+            end = text.find("\n", i)
+            end = len(text) if end < 0 else end
+        elif text.startswith("/*", i):
+            end = text.find("*/", i)
+            end = len(text) if end < 0 else end + 2
+        elif text[i] == '"':
+            end = string_end(text, i)
+            for k in range(i + 1, min(end - 1, len(text))):
+                if out[k] != "\n":
+                    out[k] = "_"
+            i = end
+            continue
+        else:
+            i += 1
+            continue
+        for k in range(i, end):
+            if out[k] != "\n":
+                out[k] = " "
+        i = end
+    return "".join(out)
+
+
+def bodies(code, name):
+    """Where the bodies of the functions called `name` start and end."""
+    for m in re.finditer(r"\bfn " + name + r"\b", code):
+        open_at = code.find("(", m.end())
+        body_at = code.find("{", matching(code, open_at)) if open_at >= 0 else -1
+        if body_at >= 0:
+            yield body_at, matching(code, body_at)
+
+
+def chain_end(code, at):
+    """The end of the method chain whose first call opens at `at`."""
+    end = matching(code, at)
+    while True:
+        m = re.compile(r"\s*(?:\?|\.\w+(?:::<[^>]*>)?\s*(?=\())").match(code, end)
+        if not m:
+            return end
+        end = m.end()
+        if end < len(code) and code[end] == "(":
+            end = matching(code, end)
+
+
+def problems(text):
+    code = blanked(text)
+    # tests may do as they like
+    tests = code.find("#[cfg(all(test")
+    tests = tests if tests >= 0 else code.find("#[cfg(test")
+    if tests >= 0:
+        code = code[:tests]
+    found = []
+
+    def say(at, what):
+        found.append((code.count("\n", 0, at) + 1, what))
+
+    for m in re.finditer(r"\bpx\(\s*(-?[\d.]+)\s*\)", code):
+        if float(m.group(1).rstrip(".") or 0) != 0:
+            say(m.start(), f"px({m.group(1)}) ignores the scale and the density: "
+                "theme::sizes(cx).space_s for a gap, theme::scaled(110.0, cx) for a length, "
+                "pt(theme::TEXT_BODY, cx) for text")
+    for m in re.finditer(r"(?<![\w.])(?:rgb|rgba|hsla|hsl)\(\s*[\d.]", code):
+        say(m.start(), "a color written as a number ignores the theme: use pal(cx) or accent(cx) "
+            "(a color of the data itself may stay)")
+    for m in re.finditer(r"\buse gpui(?:_kit)?::\*", code):
+        say(m.start(), "import gpui_glass::prelude::* instead: it holds gpui, and keeps #[test] working")
+    for start, end in bodies(code, "render"):
+        for m in re.finditer(r"\bcx\.new\(", code[start:end]):
+            say(start + m.start(), "an entity made in render is new on every draw: make it in the constructor")
+        for m in re.finditer(r"\bstd::fs::|\bfs::read|thread::sleep|File::open", code[start:end]):
+            say(start + m.start(), "render must not wait for a file or a sleep: use the background executor")
+    for name in VALUE_CONTROLS:
+        for m in re.finditer(r"\b" + name + r"::(?:new|with_unit)\s*\(", code):
+            chain = code[m.start() : chain_end(code, m.end() - 1)]
+            if ".on_change" not in chain and ".disabled(true)" not in chain:
+                say(m.start(), f"{name} without .on_change(..): it will not move")
+    fills = [m.start() for m in re.finditer(r"\.fill\(\)", code)]
+    if fills and "Section::new" in code and ".no_scroll()" not in code and ".plain()" not in code:
+        say(fills[0], ".fill() inside a Section needs .no_scroll() on that Section")
+    for m in re.finditer(r"\b(?:todo|unimplemented)!\(", code):
+        say(m.start(), "unfinished code")
+    ids = {}
+    for m in re.finditer(r"\b(?:" + WITH_ID + r")\s*\(\s*\"", code):
+        at = m.end() - 1
+        ids.setdefault(text[at : string_end(text, at)], []).append(at)
+    for name, places in ids.items():
+        for at in places[1:]:
+            say(at, f"the id {name} is used twice: controls that share an id share their state")
+    return sorted(found)
+
+
+def check(paths):
+    files = []
+    for path in map(Path, paths or ["src"]):
+        if not path.exists():
+            fail(f"{path} does not exist: run this in the app's folder")
+        files += sorted(path.rglob("*.rs")) if path.is_dir() else [path]
+    count = 0
+    for path in files:
+        for line, what in problems(path.read_text(encoding="utf-8")):
+            print(f"{path}:{line}: {what}")
+            count += 1
+    print(f"{count} to fix" if count else f"{len(files)} file(s) read, nothing to fix")
+    sys.exit(1 if count else 0)
+
+
+def main():
+    commands = {"api": api, "find": find, "guide": guide, "new": new, "check": check}
+    if len(sys.argv) < 2 or sys.argv[1] not in commands:
+        print(__doc__)
+        sys.exit(0 if len(sys.argv) > 1 and sys.argv[1] in ("-h", "--help", "help") else 2)
+    commands[sys.argv[1]](sys.argv[2:])
+
+
+if __name__ == "__main__":
+    main()

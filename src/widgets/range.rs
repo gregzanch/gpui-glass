@@ -3,6 +3,7 @@ use super::{ChangeHandler, SliderSpec};
 use crate::debug::{Mark, Marked};
 use crate::drag::{self, Rect};
 use crate::theme::{accent, fade, pal, pt};
+use crate::transition::{probe, Kind, Look};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use std::rc::Rc;
@@ -176,6 +177,25 @@ impl RenderOnce for RangeSlider {
                 Some(action)
             },
         );
+        // what a view transition moves of it
+        let looks = move |b: Rect| {
+            let (left, width) = rail(b);
+            let [lo, hi] = t.map(|t| left + width * t);
+            let y = b.center().y;
+            let bar = |x: Pixels, w: Pixels| Bounds::new(point(x, y - px(1.)), size(w, px(2.)));
+            let dot = |x| Bounds::centered_at(point(x, y), size(px(10.), px(10.)));
+            vec![
+                (bar(left, width), Look::own(Kind::Track, 1., p.track)),
+                (bar(lo, hi - lo), Look::own(Kind::Fill, 1., a)),
+                (dot(lo), Look::own(Kind::Handle, 5., p.pure_white)),
+                (dot(hi), Look::own(Kind::Handle, 5., p.pure_white)),
+            ]
+        };
+        let canvas = if nav {
+            canvas.into_any_element()
+        } else {
+            probe(canvas, looks)
+        };
         let header = (!nav).then(|| {
             div()
                 .flex()

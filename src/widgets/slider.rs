@@ -15,6 +15,7 @@ use crate::help::Help;
 use crate::motion::Tween;
 use crate::rich_text::RichText;
 use crate::theme::{self, accent, fade, pal, pt};
+use crate::transition::{note, Kind, Look};
 
 /// A labeled slider with a typed-value readout.
 #[derive(IntoElement)]
@@ -25,6 +26,7 @@ pub struct SliderRow {
     spec: SliderSpec,
     expressions: Expressions,
     on_change: Option<EditHandler>,
+    on_change_end: Option<EditHandler>,
     help: Option<Help>,
     disabled: bool,
 }
@@ -43,6 +45,7 @@ impl SliderRow {
             spec,
             expressions: Expressions::default(),
             on_change: None,
+            on_change_end: None,
             help: None,
             disabled: false,
         }
@@ -94,9 +97,31 @@ impl SliderRow {
         self
     }
 
-    /// Called with each change: a drag, a click on the rail, or a typed value.
+    /// Called with each change: every movement of a drag, a click on the
+    /// rail, an arrow key, or a typed value. For what should happen once a
+    /// change, see [`on_change_end`](Self::on_change_end).
     pub fn on_change(mut self, f: impl Fn(SliderEdit, &mut Window, &mut App) + 'static) -> Self {
         self.on_change = Some(Rc::new(f));
+        self
+    }
+
+    /// Called once when the user has finished a change, with the last value
+    /// given to [`on_change`](Self::on_change) and after it: when the button
+    /// comes up at the end of a drag, wherever the pointer is by then, and
+    /// at once for a typed value, an arrow key or a double click. A press
+    /// that changes nothing is not reported.
+    ///
+    /// This is the place to add to an undo history, write a file or start
+    /// slow work. `on_change` still has to store the value: the row shows
+    /// what it is given.
+    ///
+    /// A kept expression that follows its variables only calls `on_change`,
+    /// since nobody is at the slider then.
+    pub fn on_change_end(
+        mut self,
+        f: impl Fn(SliderEdit, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_change_end = Some(Rc::new(f));
         self
     }
 }
@@ -153,6 +178,7 @@ impl RenderOnce for SliderRow {
                         self.value,
                         self.spec,
                         None,
+                        None,
                         false,
                         window,
                         cx,
@@ -167,16 +193,16 @@ impl RenderOnce for SliderRow {
             let spec = self.spec.clone();
             let shown = self.value;
             let formula = formula.clone();
-            let f = self.on_change.clone();
+            let (f, end) = (self.on_change.clone(), self.on_change_end.clone());
             Rc::new(move |text: &str, window: &mut Window, cx: &mut App| {
                 let edit = formula.commit(text, &spec, shown)?;
-                if let Some(f) = &f {
-                    f(edit, window, cx);
+                for f in [&f, &end].into_iter().flatten() {
+                    f(edit.clone(), window, cx);
                 }
                 Ok(())
             })
         };
-        let on_drag = self.on_change.clone().filter(|_| !locked).map(|f| {
+        let of_number = |f: EditHandler| {
             Rc::new(move |v: f64, window: &mut Window, cx: &mut App| {
                 f(
                     SliderEdit {
@@ -187,7 +213,9 @@ impl RenderOnce for SliderRow {
                     cx,
                 )
             }) as ChangeHandler<f64>
-        });
+        };
+        let on_drag = self.on_change.filter(|_| !locked).map(of_number);
+        let on_drag_end = self.on_change_end.filter(|_| !locked).map(of_number);
         let mark = Mark::new(Role::Slider, self.label.plain_text())
             .id(self.id.clone())
             .value(shown.clone())
@@ -204,6 +232,7 @@ impl RenderOnce for SliderRow {
                 value: self.value,
                 scrub: Scrub::for_slider(&self.spec),
                 on_scrub: on_drag.clone(),
+                on_scrub_end: on_drag_end.clone(),
                 on_click: None,
                 text: Some({
                     let spec = self.spec.clone();
@@ -249,6 +278,7 @@ impl RenderOnce for SliderRow {
                         self.value,
                         self.spec,
                         on_drag,
+                        on_drag_end,
                         !locked,
                         window,
                         cx,
@@ -268,6 +298,8 @@ fn marked_rail(mark: Mark, rail: impl IntoElement) -> Div {
 /// grown toward the hovered size; kept per rail across frames.
 struct RailState {
     dragging: bool,
+    /// The last value this drag has reported, if it has changed any.
+    changed: Option<f64>,
     halo: Tween,
 }
 
@@ -283,28 +315,60 @@ pub fn rail(
     window: &mut Window,
     cx: &mut App,
 ) -> impl IntoElement {
-    rail_canvas(id, value, spec, on_change, true, window, cx)
+    rail_canvas(id, value, spec, on_change, None, true, window, cx)
+}
+
+/// What a rail in `bounds` is made of, with its handle `t` of the way
+/// along and not hovered: the shapes a view transition moves.
+fn rail_looks(bounds: Bounds<Pixels>, t: f32, cx: &App) -> [(Bounds<Pixels>, Look); 4] {
+    let p = pal(cx);
+    let r = theme::sizes(cx).handle_r;
+    let thick = theme::scaled(2.0, cx).max(px(1.0));
+    let width = (bounds.size.width - r * 2.0).max(px(1.0));
+    let (left, cy) = (bounds.origin.x + r, bounds.center().y);
+    let bar = |w: Pixels| Bounds::new(point(left, cy - thick * 0.5), size(w, thick));
+    let circle =
+        |r: Pixels| Bounds::centered_at(point(left + width * t, cy), size(r * 2.0, r * 2.0));
+    let halo = r + theme::scaled(4.0, cx);
+    let look = |kind, radius: Pixels, fill| Look::new(kind, radius.into(), fill);
+    [
+        (bar(width), look(Kind::Track, thick * 0.5, p.track)),
+        (bar(width * t), look(Kind::Fill, thick * 0.5, accent(cx))),
+        (circle(halo), look(Kind::Halo, halo, fade(accent(cx), 0.18))),
+        (circle(r), look(Kind::Handle, r, p.ink)),
+    ]
 }
 
 /// [`rail`], or with `enabled` off a rail that only shows the value: no
-/// pointer cursor and no halo growing under the pointer.
+/// pointer cursor and no halo growing under the pointer. `on_end` hears the
+/// last value of each drag once it is over.
+#[allow(clippy::too_many_arguments)]
 fn rail_canvas(
     id: ElementId,
     value: f64,
     spec: SliderSpec,
     on_change: Option<ChangeHandler<f64>>,
+    on_end: Option<ChangeHandler<f64>>,
     enabled: bool,
     window: &mut Window,
     cx: &mut App,
 ) -> impl IntoElement {
     let state = window.use_keyed_state(id, cx, |_, _| RailState {
         dragging: false,
+        changed: None,
         halo: Tween::at(0.0),
     });
     let rail_h = theme::sizes(cx).rail_h;
+    let shapes_of = spec.clone();
     canvas(
-        |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
-        move |bounds, hitbox, window, cx| {
+        move |bounds, window, cx| {
+            // a view transition may be drawing the shapes in the rail's place
+            let taken = rail_looks(bounds, shapes_of.fraction_of(value), cx)
+                .into_iter()
+                .fold(false, |taken, (at, look)| note(at, look) || taken);
+            (window.insert_hitbox(bounds, HitboxBehavior::Normal), taken)
+        },
+        move |bounds, (hitbox, taken), window, cx| {
             let p = pal(cx);
             let handle_r = theme::sizes(cx).handle_r;
             // the rail is 2 pt thick, the halo 4 pt wider than the handle
@@ -315,11 +379,13 @@ fn rail_canvas(
             let t = spec.fraction_of(value);
             let hx = left + width * t;
             let rail = Bounds::new(point(left, cy - thick * 0.5), size(width, thick));
-            window.paint_quad(fill(rail, p.track).corner_radii(thick * 0.5));
-            window.paint_quad(
-                fill(Bounds::new(rail.origin, size(hx - left, thick)), accent(cx))
-                    .corner_radii(thick * 0.5),
-            );
+            if !taken {
+                window.paint_quad(fill(rail, p.track).corner_radii(thick * 0.5));
+                window.paint_quad(
+                    fill(Bounds::new(rail.origin, size(hx - left, thick)), accent(cx))
+                        .corner_radii(thick * 0.5),
+                );
+            }
             let dragging = state.read(cx).dragging;
             let hot = enabled && (dragging || hitbox.is_hovered(window));
             // the halo eases out to its hovered size and back
@@ -338,8 +404,10 @@ fn rail_canvas(
                 )
                 .corner_radii(r)
             };
-            window.paint_quad(circle(halo, fade(accent(cx), 0.18 + 0.10 * hot_t)));
-            window.paint_quad(circle(handle_r, p.ink));
+            if !taken {
+                window.paint_quad(circle(halo, fade(accent(cx), 0.18 + 0.10 * hot_t)));
+                window.paint_quad(circle(handle_r, p.ink));
+            }
             if !enabled {
                 return;
             }
@@ -347,6 +415,19 @@ fn rail_canvas(
 
             let Some(on_change) = on_change else {
                 return;
+            };
+            // the drag is over: say so if it changed anything
+            let finish = {
+                let (state, on_end) = (state.clone(), on_end.clone());
+                move |window: &mut Window, cx: &mut App| {
+                    let last = state.update(cx, |s, _| {
+                        s.dragging = false;
+                        s.changed.take()
+                    });
+                    if let (Some(v), Some(f)) = (last, &on_end) {
+                        f(v, window, cx);
+                    }
+                }
             };
             let default = spec.default;
             let value_at = {
@@ -371,11 +452,17 @@ fn rail_canvas(
                             state.update(cx, |s, _| s.dragging = false);
                             if d != value {
                                 on_change(d, window, cx);
+                                if let Some(f) = &on_end {
+                                    f(d, window, cx);
+                                }
                             }
                             return;
                         }
-                        state.update(cx, |s, _| s.dragging = true);
                         let v = value_at(e.position.x);
+                        state.update(cx, |s, _| {
+                            s.dragging = true;
+                            s.changed = (v != value).then_some(v);
+                        });
                         if v != value {
                             on_change(v, window, cx);
                         }
@@ -384,20 +471,23 @@ fn rail_canvas(
                 });
             }
             {
-                let (state, on_change) = (state.clone(), on_change.clone());
+                let (state, finish) = (state.clone(), finish.clone());
                 window.on_mouse_event(move |e: &MouseMoveEvent, phase, window, cx| {
                     if phase == DispatchPhase::Bubble && state.read(cx).dragging {
                         if e.dragging() {
-                            on_change(value_at(e.position.x), window, cx);
+                            let v = value_at(e.position.x);
+                            state.update(cx, |s, _| s.changed = Some(v));
+                            on_change(v, window, cx);
                         } else {
-                            state.update(cx, |s, _| s.dragging = false);
+                            // the button came up where we did not see it
+                            finish(window, cx);
                         }
                     }
                 });
             }
             window.on_mouse_event(move |_: &MouseUpEvent, phase, window, cx| {
                 if phase == DispatchPhase::Bubble && state.read(cx).dragging {
-                    state.update(cx, |s, _| s.dragging = false);
+                    finish(window, cx);
                     window.refresh();
                 }
             });

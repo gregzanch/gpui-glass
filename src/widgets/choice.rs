@@ -9,6 +9,7 @@ use crate::debug::{Mark, Marked};
 use crate::help::Help;
 use crate::rich_text::RichText;
 use crate::theme::{self, pal};
+use crate::transition::{probe, Kind, Look};
 
 /// A filled dropdown box showing the current choice and a caret; a click
 /// opens the options, the current one checked. It is the metrics'
@@ -27,7 +28,8 @@ pub fn dropdown(
     let current = options.get(value).cloned().unwrap_or_default();
     let options: Vec<String> = options.to_vec();
     let on_change = Rc::new(on_change);
-    Button::new(id)
+    let fill = p.chip;
+    let button = Button::new(id)
         .label(current)
         .ghost()
         .dropdown_caret(true)
@@ -48,7 +50,10 @@ pub fn dropdown(
                 );
             }
             menu
-        })
+        });
+    probe(button, move |bounds| {
+        vec![(bounds, Look::own(Kind::Body, f32::MAX, fill))]
+    })
 }
 
 /// Width of the dropdown box beside a label, in design points.

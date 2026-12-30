@@ -91,4 +91,22 @@ Run with `cargo test --features test-support` (the app forwards `test-support = 
 
 Check layout at more than one size (`send 'resize 800 500'`) when the change touches it.
 
+The driver has no command for the interface scale and density. A gpui-glass app takes them at its start, if it reads them. The crate's examples and the templates of `gpui-glass-code` do, from `GLASS_SETTINGS`, and `glassctl` hands its variables on:
+
+```sh
+GLASS_SETTINGS="1|scale=1.25 density=compact" $G start -- cargo run --features driver
+$G dump                          # the first line says text_scale 1.25
+```
+
+The dump has no line for the density. An app can add one in `render`: `gpui_glass::debug::record(cx, "density", settings::get(cx).density.key())`. The crate itself does not read `GLASS_SETTINGS`. In an app that does not either, change its `setup` to `settings::init(cx, look())`:
+
+```rust
+fn look() -> InterfaceSettings {
+    std::env::var("GLASS_SETTINGS")
+        .ok()
+        .and_then(|line| InterfaceSettings::from_pref(&line))
+        .unwrap_or_default() // or the app's saved line
+}
+```
+
 See [REFERENCE.md](REFERENCE.md) for every driver command, the dump's format, what each gpui-glass control reports, apps on plain gpui, and troubleshooting.

@@ -43,6 +43,7 @@ It started as the `ui` module of beluga's app (`crates/fdtd-ui`), which now uses
 | `help` | `Help` and `.help(..)`: a tooltip that explains a property and, once `set_docs_base` is called, ends in a `?` button that opens the property's page of your user guide. |
 | `focus` | `Pressable`: `.key_stop(cx)` makes any pressable element a Tab stop that Enter and Space press, with a focus ring; `.disabled(true)` switches it off. Every button of the crate is a key stop already. |
 | `motion` | `eased(id, target, ..)`: a number that eases to its target over `theme::EASE_S` (0.15 s), for state changes that fade or slide instead of jumping; `mix` blends two colors by it. `eased_over` takes its own time, `switched` restarts when a key changes (content that is swapped), `Reveal` opens and closes content by height, and `phase` runs round and round (what turns a spinner). |
+| `transition` | `ViewTransition`: one view turning into the next when a tab or page changes. Parts named with `.morph_part("name")` run together, split or move, as `.morph(["copy", "paste"], ["send"])` says, and what they hold crossfades. `Panels::morphs` does it for the tabs of floating panels. |
 | `debug` | Debug mode, for checking an app without looking at the screen. Every control says what it is (role, label, value) to gpui-kit's tests and driver; a key writes what the windows hold and the app's recorded state (`debug::record`) to a file; another outlines and numbers the controls. `Mark` and `.mark(..)` do the same for your own controls. |
 | `icons` | `Glyph` (39 stroke icons), `stroke_icons!` to declare your own set, and `Assets`, the asset source that serves them. |
 | `hide`, `rest`, `pointer` | Hold-to-hide for the interface, resting a window that shows a still picture, and hiding the pointer while a number is scrubbed (macOS). |
@@ -695,6 +696,7 @@ Without `code` a `CodeBlock` shows its text in one color, and without `math` a `
 | `workbench` | [Measure a trace](docs/src/workbench.md), navigate a signal, set a band, connect nodes, edit a timeline and curve, select channels, edit a grid, search a log and try notifications. |
 | `data` | A sortable `Table` of a few hundred rows, a `Tree`, and an inspector of `Collapsing` groups with checkbox and progress rows. |
 | `feedback` | Two clips in `Player`s (one plays at a time, on a `PlayClock`), every loader, skeletons, badges and an empty state around a make-believe run, gradient presets with their bar, and a `History` to step through. Its panels show the motion: minimize one, switch tabs, fold a group. |
+| `transition` | A panel whose controls turn into each other when its tab changes: three buttons run together into one and a slider splits into two, with sliders for the time it takes and how sticky the shapes are. |
 | `frost` | Frosted glass following a moving picture, and hold-to-hide (`\` and Shift+`\`). |
 | `workspace` | The pieces together: movable panels, a toolbar docked at the bottom (`set_dock`), panes shown and hidden from the bar, and the interface settings. |
 
@@ -714,6 +716,18 @@ With the `test-support` feature, `GLASS_SCREENSHOT=<file.png>` makes any example
 
 ```bash
 GLASS_SCREENSHOT=shot.png cargo run --features test-support --example toolbar
+```
+
+## The coding skill
+
+`skills/gpui-glass-code` is an agent skill for writing apps with the crate: steps to follow in order, three whole apps to start from, twelve rules as wrong and right pairs (who keeps the state, no literal colors or sizes, what never belongs in `render`), which part to use for what, a page with the calls of those parts, and what the common errors mean. It is written so that a model that has never seen the crate, or a less capable one, can copy or look up every call instead of guessing it.
+
+Its script needs Python 3. `glass new` starts an app that builds, `glass find` shows a name as it is in the version the app uses or says that there is none, and `glass check` reads the app's code for broken rules.
+
+`tests/skill.rs` compiles and runs the samples and the three apps, and compares the page of calls with the source. After changing a public call, write that page again: `python3 skills/gpui-glass-code/scripts/glass api . > skills/gpui-glass-code/API.md`.
+
+```bash
+scripts/install-skill.sh gpui-glass-code
 ```
 
 ## Debug mode and the verify skill
@@ -753,7 +767,7 @@ figcraft-cli run edit.jsonl --in assets/gpui-glass.figcraft --out assets/gpui-gl
 figcraft-cli render assets/gpui-glass.figcraft --page Widgets -o widgets.png
 ```
 
-`scripts/install-skill.sh` installs both skills; give it a name (`scripts/install-skill.sh gpui-glass-figcraft`) for one. `figcraft-cli` is inside `FigCraft.app` (`Contents/MacOS/figcraft-cli`), or build it from the `offline` branch with `cargo build --release -p figcraft-cli`.
+`scripts/install-skill.sh` installs all three skills; give it a name (`scripts/install-skill.sh gpui-glass-figcraft`) for one. `figcraft-cli` is inside `FigCraft.app` (`Contents/MacOS/figcraft-cli`), or build it from the `offline` branch with `cargo build --release -p figcraft-cli`.
 
 ## Keyboard, disabled controls and motion
 
@@ -788,7 +802,7 @@ State changes ease instead of jumping:
 | The chosen segment of a `Segmented`, the toolbar's tool in use, the chosen tab of a panel | The fill fades across over `theme::EASE_S`. |
 | A slider's halo | Grows under the pointer. |
 | A panel minimized or restored | Folds to its header and back over `motion::FOLD_S` (0.22 s); its corners and padding go with it and the body fades. Panels laid out under it follow. |
-| A panel's tab | The new body fades in and settles into place over `motion::SWITCH_S` (0.2 s). |
+| A panel's tab | The new body fades in and settles into place over `motion::SWITCH_S` (0.2 s). With a `ViewTransition` its controls turn into the new ones instead. |
 | A `Collapsing` group | Its rows slide open and shut, and what is under them moves with them. |
 | A `progress_row` | The bar glides to its new value; the percentage shows the real one at once. |
 

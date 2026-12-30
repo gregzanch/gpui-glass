@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Installs this repository's agent skills for every project of this user:
 #
+#   gpui-glass-code     write apps with gpui-glass
 #   gpui-glass-verify   test, drive and inspect gpui apps
 #   gpui-glass-figcraft build and maintain FigCraft (.figcraft) design files
 #                       for them

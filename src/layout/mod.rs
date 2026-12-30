@@ -31,6 +31,8 @@
 
 use std::collections::HashMap;
 use std::fmt::Debug;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 
 use super::theme;
 
@@ -367,6 +369,18 @@ pub struct PanelLayout<P: Pane> {
     next_id: u32,
     /// Bumped on every change worth saving.
     revision: u64,
+    /// The pane each section showed last and, while it turns into another,
+    /// the one it turns from. By group, and whether it is the lower one.
+    turns: HashMap<(GroupId, bool), Turn<P>>,
+}
+
+/// See [`PanelLayout::turn`].
+struct Turn<P> {
+    shown: P,
+    from: Option<P>,
+    // Keep PanelLayout Send + Sync for thread-safe panes. This flag
+    // communicates only its own value, so relaxed ordering suffices.
+    busy: Arc<AtomicBool>,
 }
 
 impl<P: Pane> Default for PanelLayout<P> {
@@ -401,7 +415,47 @@ impl<P: Pane> PanelLayout<P> {
             snapped: SnapLines::default(),
             dock: None,
             revision: 0,
+            turns: HashMap::new(),
         }
+    }
+
+    /// Note that a section of group `g` (its `lower` one, or the only one)
+    /// shows `shown` this frame.
+    ///
+    /// # Returns
+    ///
+    /// The pane it is turning from, if a view transition is under way, and
+    /// the flag that says whether it still is, which the transition keeps.
+    /// A pane that left the group is not turned from: it is drawn wherever
+    /// it went.
+    pub(crate) fn turn(
+        &mut self,
+        g: GroupId,
+        lower: bool,
+        shown: P,
+    ) -> (Option<P>, Arc<AtomicBool>) {
+        let section: Vec<P> = match self.group(g) {
+            Some(group) if !lower => group.panes.clone(),
+            Some(group) => group
+                .split
+                .as_ref()
+                .map(|s| s.panes.clone())
+                .unwrap_or_default(),
+            None => Vec::new(),
+        };
+        let turn = self.turns.entry((g, lower)).or_insert_with(|| Turn {
+            shown,
+            from: None,
+            busy: Arc::default(),
+        });
+        if turn.shown != shown {
+            turn.from = Some(std::mem::replace(&mut turn.shown, shown));
+            turn.busy.store(true, Ordering::Relaxed);
+        } else if !turn.busy.load(Ordering::Relaxed) {
+            turn.from = None;
+        }
+        turn.from = turn.from.filter(|pane| section.contains(pane));
+        (turn.from, turn.busy.clone())
     }
 
     /// Bumped on every change worth saving.

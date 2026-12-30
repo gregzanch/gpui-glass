@@ -27,6 +27,7 @@ cargo run --example gallery
 | `data` | A sortable table, a tree and an inspector | [Tables and trees](tables-and-trees.md) |
 | `feedback` | Players, loaders, badges, gradients and an undo history | [Loaders](feedback.md) |
 | `settings` | The interface settings and the line they save | [Interface settings](settings.md) |
+| `transition` | A panel whose controls run together and split when its tab changes | [View transitions](view-transitions.md) |
 | `icons` | Every icon, and a set declared by the example | [Icons](icons.md) |
 | `frost` | Glass over a moving picture, and hold-to-hide | [Glass](glass.md) |
 
