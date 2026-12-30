@@ -118,6 +118,10 @@ struct Main {
     chosen: usize, // in `beds`
     row: Option<usize>,
     history: History<Vec<Bed>>,
+    /// A mouse button is down, so more changes may follow.
+    pressed: bool,
+    /// The name of a change that is not in the history yet.
+    unrecorded: Option<&'static str>,
     catalog: Catalog,
     toasts: Entity<ToastStack>,
     runner: Entity<CommandRunner>,
@@ -143,6 +147,8 @@ impl Main {
             chosen: 0,
             row: None,
             history,
+            pressed: false,
+            unrecorded: None,
             catalog: Catalog::Never,
             toasts: cx.new(|_| ToastStack::default()),
             runner: cx.new(|cx| CommandRunner::new(window, cx).commands(commands)),
@@ -150,14 +156,29 @@ impl Main {
     }
 
     /// Every change to the document goes through here, so it can be undone.
-    /// Changes with one name less than a second apart are one step.
-    fn edit(&mut self, name: &str, change: impl FnOnce(&mut Bed)) {
+    /// A slider reports each move of a drag, and the drag is one step: it is
+    /// recorded when the button goes up. All else is recorded at once, where
+    /// changes with one name less than a second apart (typing) are one step.
+    fn edit(&mut self, name: &'static str, change: impl FnOnce(&mut Bed)) {
+        if self.unrecorded.is_some_and(|other| other != name) {
+            self.record();
+        }
         change(&mut self.beds[self.chosen]);
-        self.history
-            .record(self.beds.clone(), |_| name.to_string(), Instant::now());
+        self.unrecorded = Some(name);
+        if !self.pressed {
+            self.record();
+        }
+    }
+
+    fn record(&mut self) {
+        if let Some(name) = self.unrecorded.take() {
+            self.history
+                .record(self.beds.clone(), |_| name.to_string(), Instant::now());
+        }
     }
 
     fn undo(&mut self) {
+        self.record();
         if let Some(beds) = self.history.undo() {
             self.beds = beds.clone();
         }
@@ -242,10 +263,15 @@ impl Main {
             )
             .child(
                 // a unit that is not in the list of `Unit` is made like this
-                NumberField::with_unit("water", "Water", bed.water, Unit::new("L").up_to(1))
-                    .on_change(cx.bind_value(|main, v| {
-                        main.edit("Water", |bed| bed.water = v.max(0.0));
-                    })),
+                SliderRow::new(
+                    "water",
+                    "Water",
+                    bed.water,
+                    SliderSpec::with_unit(0.0, 20.0, Unit::new("L").up_to(1)),
+                )
+                .on_change(cx.bind_value(|main, v| {
+                    main.edit("Water", |bed| bed.water = v);
+                })),
             )
     }
 
@@ -312,6 +338,34 @@ fn press_with<V: 'static>(
     Box::new(move |window, cx| run((), window, cx))
 }
 
+/// Draws nothing. Tells the view when a mouse button goes down or up,
+/// wherever the pointer is. Make it a child of the root.
+fn watch_presses(cx: &Context<Main>) -> impl IntoElement + use<> {
+    let main = cx.entity();
+    canvas(
+        |_, _, _| (),
+        move |_, (), window, _| {
+            let down = main.clone();
+            window.on_mouse_event(move |_: &MouseDownEvent, phase, _, cx| {
+                if phase == DispatchPhase::Capture {
+                    down.update(cx, |main, _| main.pressed = true);
+                }
+            });
+            window.on_mouse_event(move |_: &MouseUpEvent, phase, _, cx| {
+                if phase == DispatchPhase::Capture {
+                    main.update(cx, |main, cx| {
+                        main.pressed = false;
+                        main.record();
+                        cx.notify();
+                    });
+                }
+            });
+        },
+    )
+    .absolute()
+    .size_0()
+}
+
 /// `rows` at their own height, and `rest` in all that is left.
 fn above(rows: Div, rest: impl IntoElement, cx: &App) -> Div {
     div()
@@ -327,6 +381,8 @@ fn above(rows: Div, rest: impl IntoElement, cx: &App) -> Div {
 
 impl Render for Main {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // for the debug dump, which does not name the density itself
+        gpui_glass::debug::record(cx, "density", settings::get(cx).density.key());
         let bed = &self.beds[self.chosen];
         app::root(cx)
             .track_focus(&self.focus)
@@ -345,6 +401,7 @@ impl Render for Main {
                 main.row = None;
                 cx.notify();
             }))
+            .child(watch_presses(cx))
             .child(MenuBar::new("menus"))
             .child(
                 Layout::row("app")
@@ -374,11 +431,21 @@ impl Render for Main {
     }
 }
 
+/// The look at the start. Set the variable to check the app at another scale
+/// and density: `GLASS_SETTINGS="1|scale=1.25 density=compact" cargo run`.
+/// An app that saves the look falls back on its saved line instead.
+fn look() -> InterfaceSettings {
+    std::env::var("GLASS_SETTINGS")
+        .ok()
+        .and_then(|line| InterfaceSettings::from_pref(&line))
+        .unwrap_or_default()
+}
+
 fn main() {
     GlassApp::new("Garden")
         .size(1100.0, 700.0)
         .setup(|cx| {
-            settings::init(cx, InterfaceSettings::default());
+            settings::init(cx, look());
             bind_keys(cx);
         })
         .menus(menus())
@@ -423,6 +490,27 @@ mod tests {
         assert_eq!(plants(cx), 3);
         press("Redo", cx);
         assert_eq!(plants(cx), 1000);
+    }
+
+    #[gpui_kit::test]
+    fn a_drag_is_one_step_to_undo(cx: &mut TestAppContext) {
+        let (view, cx) = open(cx);
+        let water = |cx: &mut VisualTestContext| view.read_with(cx, |main, _| main.beds[0].water);
+        let can_undo =
+            |cx: &mut VisualTestContext| view.read_with(cx, |main, _| main.history.can_undo());
+        let at = cx.update(|window, _| window.find_by_label("Water").bounds().center());
+        cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+        for step in 1..=5 {
+            let to = at + point(px(10.0 * step as f32), px(0.0));
+            cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::none());
+        }
+        assert!(water(cx) > 10.0);
+        assert!(!can_undo(cx), "nothing is recorded while it moves");
+        cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+        assert!(can_undo(cx));
+        press("Undo", cx);
+        assert_eq!(water(cx), 5.0);
+        assert!(!can_undo(cx), "the drag was one step");
     }
 
     #[gpui_kit::test]

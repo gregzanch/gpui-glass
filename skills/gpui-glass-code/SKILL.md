@@ -333,6 +333,7 @@ Show `feedback::loading_row` while `running.is_some()`. Keep the last result on 
 
 - **A control does not move**: No `on_change`, or it stores somewhere other than what the control is given.
 - **A `Table`, `Tree` or `Plot` is 200 points tall, or has no height**: `.fill()` in a parent with a height. In a `Section` add `.no_scroll()`. A `LogConsole` fills its parent by itself and needs the same.
+- **One drag of a slider fills the undo history, or saves or solves far too often**: `on_change` of a `SliderRow` is called for every movement of a drag, not once at its end. `NumberField`, `RangeSlider` and `color_swatch` do the same. Change the view's value each time, but add to the history only when the drag has finished: there is no call for that, so watch for the mouse button going up, as `edit`, `record` and `watch_presses` in `templates/document.rs` do. `History` merges changes less than a second apart, which hides this until someone pauses in a drag. The same goes for writing a file or starting slow work. See [REFERENCE.md](REFERENCE.md#one-undo-step-for-a-drag).
 - **The view does not redraw after another entity changed**: `cx.observe(&entity, |_, _, cx| cx.notify()).detach()` in the constructor.
 - **Icons are missing, or the font is not Geist**: the app was not started with `GlassApp`.
 - **A letter typed in a text box runs a command**: bind keys in the root's `key_context`, and act on bare keys only while the root has the focus: `templates/floating.rs`.
@@ -349,7 +350,16 @@ Do all of these, and say which you could not do:
 3. `cargo test --features test-support`, with a test for each control whose effect matters: press it by its label, then check the view. The templates have tests to copy, and `Cargo.toml` needs `test-support = ["gpui-glass/test-support"]` under `[features]`. Without the feature the tests are left out without a word.
 4. `$S/scripts/glass check`
 5. Read the request again, line by line, and point to the code that does each line.
-6. Look at the window with the `gpui-glass-verify` skill, if you have it: at two sizes, and once at 125% with the compact density (`InterfaceSettings::from_pref("1|scale=1.25 density=compact")`). A size written as a number shows up there.
+6. Look at the window with the `gpui-glass-verify` skill, if you have it: at two sizes, and once at 125% with the compact density. A size written as a number shows up there. The driver has no command for scale and density. The app reads them from a variable when it starts, as `look()` in each template does, and `glassctl` hands its variables on to the app:
+
+   ```sh
+   GLASS_SETTINGS="1|scale=1.25 density=compact" $G start -- cargo run --features driver
+   $G dump                    # says text_scale 1.25 and, under state, density = compact
+   $G shot                    # then read the picture (macOS only)
+   $G stop
+   ```
+
+   `$G` is `glassctl` of that skill. The crate itself does not read `GLASS_SETTINGS`: in an app without `look()`, copy it and call `settings::init(cx, look())` in `setup`. The `density` line comes from the `debug::record` in the template's `render`. Without a window to look at, do the same in a test: [REFERENCE.md](REFERENCE.md#at-another-scale-and-density).
 
 ## From a mockup or a design file
 

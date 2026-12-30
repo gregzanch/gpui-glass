@@ -350,6 +350,8 @@ fn row(ball: &Ball, on: bool, choose: PressHandler, cx: &App) -> impl IntoElemen
 
 impl Render for Main {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // for the debug dump, which does not name the density itself
+        gpui_glass::debug::record(cx, "density", settings::get(cx).density.key());
         let scene = self.scene(cx);
         let toolbar = self.toolbar(cx);
         let panels = Panels::new(&self.layout).show(window, cx, |panel, cx| match panel {
@@ -381,11 +383,21 @@ impl Render for Main {
     }
 }
 
+/// The look at the start. Set the variable to check the app at another scale
+/// and density: `GLASS_SETTINGS="1|scale=1.25 density=compact" cargo run`.
+/// An app that saves the look falls back on its saved line instead.
+fn look() -> InterfaceSettings {
+    std::env::var("GLASS_SETTINGS")
+        .ok()
+        .and_then(|line| InterfaceSettings::from_pref(&line))
+        .unwrap_or_default()
+}
+
 fn main() {
     GlassApp::new("Balls")
         .size(1200.0, 780.0)
         .setup(|cx| {
-            settings::init(cx, InterfaceSettings::default());
+            settings::init(cx, look());
             bind_keys(cx);
         })
         .run(Main::new);

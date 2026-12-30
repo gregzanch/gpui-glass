@@ -267,6 +267,8 @@ fn readout(label: &'static str, value: String, cx: &App) -> Div {
 
 impl Render for Main {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // for the debug dump, which does not name the density itself
+        gpui_glass::debug::record(cx, "density", settings::get(cx).density.key());
         app::root(cx).child(
             Layout::row("app")
                 .sizes(&self.sizes) // on the outermost layout only
@@ -295,11 +297,21 @@ impl Render for Main {
     }
 }
 
+/// The look at the start. Set the variable to check the app at another scale
+/// and density: `GLASS_SETTINGS="1|scale=1.25 density=compact" cargo run`.
+/// An app that saves the look falls back on its saved line instead.
+fn look() -> InterfaceSettings {
+    std::env::var("GLASS_SETTINGS")
+        .ok()
+        .and_then(|line| InterfaceSettings::from_pref(&line))
+        .unwrap_or_default()
+}
+
 fn main() {
     let file = std::env::home_dir().map(|home| home.join(".my-app-layout"));
     GlassApp::new("Spring")
         .size(1100.0, 700.0)
-        .setup(|cx| settings::init(cx, InterfaceSettings::default()))
+        .setup(|cx| settings::init(cx, look()))
         .run(move |_, cx| Main::new(file, cx));
 }
 

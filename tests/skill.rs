@@ -65,6 +65,8 @@ mod app {
     mod tests {
         use super::*;
         include!("skill/test.rs");
+        use gpui_kit::test::TestWindowExt;
+        include!("skill/look.rs");
 
         #[gpui_kit::test]
         fn the_button_and_the_segments_reach_the_view(cx: &mut TestAppContext) {
@@ -385,6 +387,75 @@ mod recipes {
         );
         play(10, cx);
         assert!(!run.read_with(cx, |run, _| run.playing()));
+    }
+}
+
+/// A drag that is one step to undo.
+mod drag {
+    use std::time::{Duration, Instant};
+
+    use gpui_glass::prelude::*;
+    use gpui_kit::test::TestQueryExt;
+
+    include!("skill/drag.rs");
+
+    impl Render for Main {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let spec = SliderSpec::new(0.0, 100.0, |v| format!("{v:.0}"));
+            app::root(cx).child(watch_presses(cx)).child(
+                SliderRow::new("gain", "Gain", self.gain, spec).on_change(
+                    cx.bind_value(|main: &mut Main, v| main.edit("Gain", |main| main.gain = v)),
+                ),
+            )
+        }
+    }
+
+    #[gpui_kit::test]
+    fn a_drag_is_recorded_once_when_it_ends(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            gpui_glass::init(cx);
+        });
+        // with no merging, each record is an entry: a drag with pauses in it
+        let mut history = History::new("Opened").merge_window(Duration::ZERO);
+        history.record(0.0, |_| "Opened".into(), Instant::now());
+        let (view, cx) = cx.add_window_view(|_, _| Main {
+            gain: 0.0,
+            history,
+            pressed: false,
+            unrecorded: None,
+        });
+        cx.run_until_parked();
+        let entries =
+            |cx: &mut VisualTestContext| view.read_with(cx, |main, _| main.history.entries().len());
+        let gain = |cx: &mut VisualTestContext| view.read_with(cx, |main, _| main.gain);
+        let rail = cx.update(|window, _| window.find_by_label("Gain").bounds());
+        let y = rail.center().y;
+        let at = |part: f32| point(rail.left() + rail.size.width * part, y);
+
+        for (from, to) in [(0.2, 0.6), (0.6, 0.9)] {
+            let before = entries(cx);
+            cx.simulate_mouse_down(at(from), MouseButton::Left, Modifiers::none());
+            for step in 1..=8 {
+                let part = from + (to - from) * step as f32 / 8.0;
+                cx.simulate_mouse_move(at(part), MouseButton::Left, Modifiers::none());
+            }
+            assert_eq!(entries(cx), before, "nothing while it moves");
+            // let go outside the window
+            let out = point(px(-50.0), px(-50.0));
+            cx.simulate_mouse_up(out, MouseButton::Left, Modifiers::none());
+            assert_eq!(entries(cx), before + 1, "one when it ends");
+        }
+        assert!(gain(cx) > 80.0);
+        view.update(cx, |main, _| main.undo());
+        assert!(
+            (50.0..70.0).contains(&gain(cx)),
+            "the end of the first drag"
+        );
+
+        // without a press there is nothing to wait for
+        view.update(cx, |main, _| main.edit("Gain", |main| main.gain = 5.0));
+        view.read_with(cx, |main, _| assert!(main.unrecorded.is_none()));
     }
 }
 
