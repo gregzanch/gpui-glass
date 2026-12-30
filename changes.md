@@ -9,7 +9,7 @@ The notes behind each piece of work, newest first. What each release changed for
   - Kept true by `tests/skill.rs`: it runs the apps' own tests, compares `API.md` with the source, and tries the script. A change to a listed public call fails that test until the page is written again with `glass api`.
   - Corrected: the skill said that a `LogConsole` takes `.fill()`. It fills its parent by itself.
   - Verified on Linux: all the commands CI runs (695 tests passed, 3 ignored). Not run on macOS or Windows, no template was looked at in a window, and `mdbook build` was not run.
-  - Commit pending, unreleased on 1.7.0.
+  - Commit 95c325e, unreleased on 1.7.0.
 
 - [x] An agent skill for writing apps with the crate, `skills/gpui-glass-code`.
   - `SKILL.md` has a whole small app, ten rules, which part to use for what, and what the common errors mean. `REFERENCE.md` has the guide page and example for each part, the order of every call's arguments, and recipes. It sends an agent to the guide inside the downloaded crate, so what it reads is for the version the app builds with.
