@@ -2,6 +2,13 @@
 
 The notes behind each piece of work, newest first. What each release changed for an app is in `CHANGELOG.md`.
 
+- [x] An agent skill for writing apps with the crate, `skills/gpui-glass-code`.
+  - `SKILL.md` has a whole small app, ten rules, which part to use for what, and what the common errors mean. `REFERENCE.md` has the guide page and example for each part, the order of every call's arguments, and recipes. It sends an agent to the guide inside the downloaded crate, so what it reads is for the version the app builds with.
+  - Kept true by `tests/skill.rs`: every sample is a file in `tests/skill`, compiled and driven in a headless window, and the calls, pages and examples in the tables are looked up in the source. Neither file is in the package, like the skill.
+  - Found on the way: the guide's sample of a headless test imported `TestWindowExt` where `find_by_label` needs `TestQueryExt` (fixed). A button in a floating panel's header drags the panel unless it stops the press, which the guide's `PaneContent` sample does not say. `Bind::press` has no form that hands over the window and the context, so the skill has a helper. 15 of the 19 examples import module by module where the guide says to use the prelude, and six of them set gaps with `px(..)`.
+  - Tried: another agent wrote an app of three panels, a plot, a table and a background task from the skill alone. Its first build had one error, a name outside the prelude. The skill now lists the names most often needed from there, and says how to press each control in a test.
+  - Verified on Linux: all the commands CI runs (681 tests passed, 3 ignored). The samples also build in an app of edition 2024. Not run on macOS or Windows, no sample was looked at in a window, and `mdbook build` was not run.
+
 - [x] Add ten workbench controls and follow system motion preferences for 1.7.0.
   - Commit 413aa53: measurements, navigator and range slider, node, curve and timeline editors, grid editing, searchable multi-select, live console and animated notifications. Direct manipulation tracks the pointer. Reduced motion finishes transitions immediately.
   - macOS: 671 tests passed, 3 ignored. Checked formatting, Clippy with and without default features, rustdoc, mdBook and the workbench driver at two sizes, including notification entry and exit. Verified the design library with zero differences. Other platform preference changes have not been exercised locally.

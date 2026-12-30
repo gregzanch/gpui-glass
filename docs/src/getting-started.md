@@ -141,6 +141,16 @@ gpui_kit::application()
 
 Open windows with `gpui_kit::open_window`. It wraps your view in the root that handles Tab, tooltips and menus.
 
+## With a coding agent
+
+The repository has an agent skill, `gpui-glass-code`, for writing apps with the library. It sends the agent to the guide of the version you build with, and holds the rules, the calls and the common mistakes. Install it for every project of yours from a checkout of the repository:
+
+```bash
+scripts/install-skill.sh gpui-glass-code
+```
+
+To have the agent check the running app as well, add [`gpui-glass-verify`](testing.md#for-coding-agents).
+
 ## Next
 
 [How it fits together](concepts.md) explains the few ideas the rest of the library relies on.

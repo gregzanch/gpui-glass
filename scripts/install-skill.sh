@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Installs this repository's agent skills for every project of this user:
 #
+#   gpui-glass-code     write apps with gpui-glass
 #   gpui-glass-verify   test, drive and inspect gpui apps
 #   gpui-glass-lunacy   build and maintain Lunacy (.free) design files for them
 #
@@ -40,7 +41,7 @@ while [ $# -gt 0 ]; do
       shift
       ;;
     -h | --help)
-      sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'
+      sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
       ;;
     -*)
