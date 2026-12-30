@@ -322,7 +322,8 @@ impl Kept {
     }
 }
 
-/// A snippet of code. See the [module](self) for an example.
+/// A snippet in the colors of its language, with line numbers and a button
+/// that copies it. See the [module](self) for an example.
 #[derive(IntoElement)]
 pub struct CodeBlock {
     id: ElementId,

@@ -57,6 +57,7 @@
 - [Saving and restoring](saving.md)
 - [Testing and debug mode](testing.md)
 - [Design library](design-library.md)
+- [Widget catalog](catalog.md)
 - [Troubleshooting](troubleshooting.md)
 
 # Reference

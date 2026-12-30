@@ -14,6 +14,8 @@ On **Feedback and Data**, scroll below the main board to [Scientific plots](scie
 
 The file is kept in step with the code: a change to how a control looks is made in both.
 
+The [widget catalog](catalog.md) lists the same controls for a program to read, with their properties and the code that makes them.
+
 ## For coding agents
 
 `gpui-glass-lunacy` is an agent skill for working on such files, this one or your app's. It covers what Lunacy's MCP server does not document, and brings `lunacyctl`, which saves an open document and checks the result. Lunacy's sandbox keeps the server from saving by itself.

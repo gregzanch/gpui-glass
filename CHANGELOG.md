@@ -6,6 +6,10 @@ A change that an app can notice gets a line under Unreleased in the pull request
 
 ## [Unreleased]
 
+### Added
+
+- `catalog::JSON`, also `assets/widgets.json` in the repository: every widget with an id that stays, its properties, its variants, the Rust that makes it and an example, for design tools and coding agents to read.
+
 ## [1.7.0] - 2026-12-29
 
 ### Added

@@ -182,7 +182,8 @@ enum Source {
     State(Entity<TreeState>),
 }
 
-/// A tree. See the [module docs](self).
+/// Named items in branches that open and close, kept by id. See the
+/// [module docs](self).
 #[derive(IntoElement)]
 pub struct Tree {
     id: ElementId,
