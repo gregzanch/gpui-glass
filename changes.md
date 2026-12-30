@@ -10,6 +10,7 @@ The notes behind each piece of work, newest first. What each release changed for
   - Not done: plots, tables, trees, players and editors move and crossfade but have no outline of their own. Corners are circular arcs. A disabled control's shape flows at full strength.
   - Design library: no control looks different at rest, so nothing to redraw there.
   - Verified on Linux (Ubuntu 24.04, x86-64, Rust 1.100.0): CI's commands, the doctests, and the example run under Xvfb with software Vulkan at twice the scale, both ways, with its frames looked at, and twelve kinds of control turning into each other. Not run on macOS or Windows; `mdbook build docs` not run.
+  - Commit efd6f6e, unreleased on 1.7.0.
 
 - [x] Add ten workbench controls and follow system motion preferences for 1.7.0.
   - Commit 413aa53: measurements, navigator and range slider, node, curve and timeline editors, grid editing, searchable multi-select, live console and animated notifications. Direct manipulation tracks the pointer. Reduced motion finishes transitions immediately.
