@@ -2,6 +2,13 @@
 
 The notes behind each piece of work, newest first. What each release changed for an app is in `CHANGELOG.md`.
 
+- [x] Add `SliderRow::on_change_end`, asked for by Greg after a slow drag filled an undo history.
+  - It covers the rail and the readout, a release outside the window, and one that the window never saw (the next movement without a button ends the drag). It comes after the last `on_change`, and not at all when nothing changed. An expression that follows its variables does not call it.
+  - `NumberField` and `RangeSlider` do not have it. `scrub_layer`, which `NumberField` shares, already takes the handler.
+  - Tried in a running window on Linux, under the driver: a drag with two pauses of 1.4 seconds was undone in one step.
+  - Verified on Linux with all the commands CI runs (674 tests passed, 3 ignored). Not run on macOS or Windows.
+  - Commit 18cd227, unreleased on 1.7.0.
+
 - [x] Two gaps Greg found in the coding skill: checking the compact density in a running app, and undo for a dragged slider.
   - The driver has no command for the scale and density, and the crate reads no variable for them. The three starting apps now read `GLASS_SETTINGS` at their start, as the crate's examples do, and record their density for the dump. Both skills give the commands, and what to add to an app that does not read it. `REFERENCE.md` has the same check as a headless test.
   - `SliderRow::on_change` is called for every movement, and `History` merges only changes less than a second apart, so a slow drag became several steps. `templates/document.rs` and a recipe now record once, when the mouse button goes up anywhere, even outside the window. Typed values and arrow keys are still recorded at once. The controls themselves have no call for the end of a drag.

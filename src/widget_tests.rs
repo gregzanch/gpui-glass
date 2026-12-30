@@ -23,11 +23,13 @@ struct Bench {
     slider: f64,
     chip: f64,
     edits: Vec<SliderEdit>,
+    /// Each finished change of the slider, with how many `edits` there were.
+    ends: Vec<(f64, usize)>,
 }
 
 impl Render for Bench {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let (to_slider, to_chip) = (cx.entity(), cx.entity());
+        let (to_slider, to_end, to_chip) = (cx.entity(), cx.entity(), cx.entity());
         div()
             .size_full()
             .relative()
@@ -46,6 +48,9 @@ impl Render for Bench {
                             b.edits.push(e);
                             cx.notify();
                         })
+                    })
+                    .on_change_end(move |e, _, cx| {
+                        to_end.update(cx, |b, _| b.ends.push((e.value, b.edits.len())))
                     }),
                 ),
             )
@@ -78,6 +83,7 @@ fn bench(cx: &mut TestAppContext) -> (Entity<Bench>, &mut VisualTestContext) {
         slider: 100.0,
         chip: 10.0,
         edits: Vec::new(),
+        ends: Vec::new(),
     });
     vcx.run_until_parked();
     (bench, vcx)
@@ -165,6 +171,84 @@ fn dragging_a_readout_scrubs_with_fine_and_coarse_paces(cx: &mut TestAppContext)
         .edits
         .iter()
         .all(|e| e.expression.is_none())));
+}
+
+/// The finished changes since the last call.
+fn ends(bench: &Entity<Bench>, cx: &mut VisualTestContext) -> Vec<(f64, usize)> {
+    bench.update(cx, |b, _| {
+        b.edits.clear();
+        std::mem::take(&mut b.ends)
+    })
+}
+
+#[gpui_kit::test]
+fn a_drag_ends_once_with_its_last_value(cx: &mut TestAppContext) {
+    let (bench, cx) = bench(cx);
+    for from in [rail(100.0), readout()] {
+        press(cx, from, 1);
+        for step in 1..=5 {
+            let to = point(from.x - px(8.0 * step as f32), from.y);
+            cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::none());
+        }
+        assert_eq!(value(&bench, cx, |b| b.ends.len()), 0, "still held");
+        // let go outside the window
+        release(cx, at(-40.0, -40.0));
+        let (last, moves) = value(&bench, cx, |b| (b.slider, b.edits.len()));
+        assert!(moves >= 5);
+        assert_eq!(ends(&bench, cx), [(last, moves)], "after the last change");
+        // and nothing more comes of moving on
+        cx.simulate_mouse_move(at(20.0, 30.0), None, Modifiers::none());
+        assert_eq!(ends(&bench, cx), []);
+    }
+}
+
+#[gpui_kit::test]
+fn a_release_that_was_not_seen_ends_the_drag_too(cx: &mut TestAppContext) {
+    let (bench, cx) = bench(cx);
+    for from in [rail(200.0), readout()] {
+        press(cx, from, 1);
+        let to = point(from.x - px(30.0), from.y);
+        cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_move(to, None, Modifiers::none());
+        assert_eq!(ends(&bench, cx).len(), 1);
+        release(cx, to);
+        assert_eq!(ends(&bench, cx), []);
+    }
+}
+
+#[gpui_kit::test]
+fn a_change_without_a_drag_ends_at_once(cx: &mut TestAppContext) {
+    let (bench, cx) = bench(cx);
+    // a click on the rail
+    press(cx, rail(250.0), 1);
+    assert_eq!(value(&bench, cx, |b| b.ends.len()), 0);
+    release(cx, rail(250.0));
+    let clicked = value(&bench, cx, |b| b.slider);
+    assert_eq!(ends(&bench, cx), [(clicked, 1)]);
+    // where the handle already is
+    press(cx, rail(250.0), 1);
+    release(cx, rail(250.0));
+    assert_eq!(ends(&bench, cx), [], "nothing changed");
+    // the default put back
+    press(cx, rail(250.0), 2);
+    release(cx, rail(250.0));
+    assert_eq!(ends(&bench, cx), [(SLIDER_DEFAULT, 1)]);
+
+    // a click that opens the box, a typed value, and two arrow presses
+    press(cx, readout(), 1);
+    release(cx, readout());
+    assert_eq!(ends(&bench, cx), []);
+    cx.simulate_input("12");
+    assert_eq!(ends(&bench, cx), []);
+    cx.simulate_keystrokes("enter");
+    assert_eq!(ends(&bench, cx), [(12.0, 1)]);
+    cx.simulate_keystrokes("up up");
+    let up = ends(&bench, cx);
+    assert_eq!(
+        up.iter().map(|(_, edits)| *edits).collect::<Vec<_>>(),
+        [1, 2]
+    );
+    assert_eq!(up[1].0, value(&bench, cx, |b| b.slider));
 }
 
 #[gpui_kit::test]

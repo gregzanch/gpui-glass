@@ -56,7 +56,7 @@ fn store(file: &Path, lines: &BTreeMap<String, String>) -> std::io::Result<()> {
 # std::fs::remove_dir_all(&dir).unwrap();
 ```
 
-A slider dragged in the settings panel reports a change on every frame. Save when things settle, or when the app quits, instead of writing the file each time.
+A slider dragged in the settings panel reports a change on every frame. Save when things settle, or when the app quits, instead of writing the file each time. A slider of your own says when a drag is over: see [When a drag ends](numbers.md#when-a-drag-ends).
 
 ## When your app changes
 

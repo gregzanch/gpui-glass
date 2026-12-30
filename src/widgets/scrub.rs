@@ -285,6 +285,8 @@ struct ScrubState {
     /// The press, and the scrub as it was when it began: one whose speed
     /// follows the value must not change speed under the pointer.
     press: Option<(ScrubPress, Scrub)>,
+    /// The last value this press has reported, if it has changed any.
+    changed: Option<f64>,
 }
 
 pub(super) type ClickHandler = Rc<dyn Fn(&mut Window, &mut App)>;
@@ -294,6 +296,9 @@ pub(super) struct ScrubTarget {
     pub(super) value: f64,
     pub(super) scrub: Scrub,
     pub(super) on_scrub: Option<ChangeHandler<f64>>,
+    /// The last value of a drag, once it is over. In a [`value_readout`]
+    /// each arrow press is one too.
+    pub(super) on_scrub_end: Option<ChangeHandler<f64>>,
     /// A press released without a drag.
     pub(super) on_click: Option<ClickHandler>,
     /// How the field writes a value for typing, for a readout's nudge.
@@ -322,6 +327,7 @@ pub(super) fn scrub_layer(
                 value,
                 scrub,
                 on_scrub,
+                on_scrub_end,
                 on_click,
                 locked,
                 double,
@@ -335,6 +341,16 @@ pub(super) fn scrub_layer(
                 },
                 &hitbox,
             );
+            // the press is over: say so if it changed anything
+            let finish = {
+                let state = state.clone();
+                move |window: &mut Window, cx: &mut App| {
+                    let last = state.update(cx, |s, _| s.changed.take());
+                    if let (Some(v), Some(f)) = (last, &on_scrub_end) {
+                        f(v, window, cx);
+                    }
+                }
+            };
             {
                 let state = state.clone();
                 window.on_mouse_event(move |e: &MouseDownEvent, phase, window, cx| {
@@ -344,6 +360,7 @@ pub(super) fn scrub_layer(
                     {
                         let x = f64::from(f32::from(e.position.x));
                         state.update(cx, |s, _| {
+                            s.changed = None;
                             s.press =
                                 Some((ScrubPress::new(value, x, PointerLock::capture()), scrub))
                         });
@@ -352,7 +369,7 @@ pub(super) fn scrub_layer(
                 });
             }
             {
-                let state = state.clone();
+                let (state, finish) = (state.clone(), finish.clone());
                 window.on_mouse_event(move |e: &MouseMoveEvent, phase, window, cx| {
                     if phase != DispatchPhase::Bubble || state.read(cx).press.is_none() {
                         return;
@@ -360,6 +377,7 @@ pub(super) fn scrub_layer(
                     if !e.dragging() {
                         // the button came up where we did not see it
                         state.update(cx, |s, _| s.press = None);
+                        finish(window, cx);
                         window.refresh();
                         return;
                     }
@@ -374,6 +392,7 @@ pub(super) fn scrub_layer(
                             .and_then(|(press, scrub)| press.advance(x, pace, scrub))
                     });
                     if let (Some(v), Some(f)) = (next, &on_scrub) {
+                        state.update(cx, |s, _| s.changed = Some(v));
                         f(v, window, cx);
                     }
                 });
@@ -386,6 +405,7 @@ pub(super) fn scrub_layer(
                 let Some((press, _)) = state.update(cx, |s, _| s.press.take()) else {
                     return;
                 };
+                finish(window, cx);
                 let opens = !press.moved && (!double || e.click_count >= 2);
                 if let Some(f) = on_click.as_ref().filter(|_| opens) {
                     f(window, cx);
@@ -433,7 +453,14 @@ pub(super) fn value_readout(
         scrub: scrub.scrub,
         points: SCRUB_SPAN_PT / 100.0,
         text: scrub.text.clone().unwrap_or_else(|| Rc::new(trim_number)),
-        on_change: scrub.on_scrub.clone(),
+        on_change: match (scrub.on_scrub.clone(), scrub.on_scrub_end.clone()) {
+            // a press of the key is a change begun and finished
+            (Some(change), Some(end)) => Some(Rc::new(move |v, window, cx| {
+                change(v, window, cx);
+                end(v, window, cx);
+            })),
+            (change, _) => change,
+        },
     };
     set_nudge(&editor, (!scrub.locked).then_some(nudge), window, cx);
     let (editing, error, input) = {
