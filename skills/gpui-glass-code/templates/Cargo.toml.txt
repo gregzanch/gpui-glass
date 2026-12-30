@@ -10,5 +10,5 @@ test-support = ["gpui-glass/test-support"]
 driver = ["gpui-glass/driver"]
 
 [dependencies]
-gpui-glass = "1.7"
+gpui-glass = "2.0"
 gpui-kit = "1.1"

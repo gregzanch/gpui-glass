@@ -99,7 +99,7 @@ Formulas and `RichText` cannot be selected or copied.
 Code colors and math are the Cargo features `code` and `math`, on by default. To build without the crates and fonts behind one, name the other:
 
 ```toml
-gpui-glass = { version = "1.0", default-features = false, features = ["code"] }
+gpui-glass = { version = "2.0", default-features = false, features = ["code"] }
 ```
 
 Without `code`, a `CodeBlock` shows its text in one color. Without `math`, there is no `Math`, and a `$` is a dollar sign.

@@ -23,7 +23,7 @@ This skill is for apps that use the crate. To change the crate itself, follow th
    | [templates/floating.rs](templates/floating.rs) | A 3D scene, panels the user moves, a list with rows of your own, a toolbar, play and step, one-letter keys, Delete |
    | [templates/document.rs](templates/document.rs) | Menus, a tree, a table, work in the background, toasts, undo and redo, a command runner |
 
-2. **A new app: start from it.** `$S/scripts/glass new my-app tiled` makes a folder that builds. Then replace its content bit by bit. In a project that exists, copy the methods you need instead, and check that `Cargo.toml` has `gpui-kit = "1.1"` and `gpui-glass = "1.7"`.
+2. **A new app: start from it.** `$S/scripts/glass new my-app tiled` makes a folder that builds. Then replace its content bit by bit. In a project that exists, copy the methods you need instead, and check that `Cargo.toml` has `gpui-kit = "1.1"` and `gpui-glass = "2.0"`.
 3. **List the parts before writing.** For each thing the user asked for, write down one line of the table [Which part to use](#which-part-to-use). If something has no line there, look in [REFERENCE.md](REFERENCE.md), which has recipes and says which page of the guide to read.
 4. **Look up every other name before you use it.** Open [API.md](API.md): it lists the methods of the parts above, in the newest source, which can be ahead of the version your project has. For an older version, or a name that is not there, run this in the project:
 
@@ -333,11 +333,11 @@ Show `feedback::loading_row` while `running.is_some()`. Keep the last result on 
 
 - **A control does not move**: No `on_change`, or it stores somewhere other than what the control is given.
 - **A `Table`, `Tree` or `Plot` is 200 points tall, or has no height**: `.fill()` in a parent with a height. In a `Section` add `.no_scroll()`. A `LogConsole` fills its parent by itself and needs the same.
-- **One drag of a slider fills the undo history, or saves or solves far too often**: `on_change` of a `SliderRow` is called for every movement of a drag, not once at its end. `NumberField`, `RangeSlider` and `color_swatch` do the same. Change the view's value each time, but add to the history only when the drag has finished. If `$S/scripts/glass find SliderRow` lists `on_change_end`, a slider calls that once at the end. The others have no such call, and nor does a slider before 1.8.0: there, watch for the mouse button going up, as `edit`, `record` and `watch_presses` in `templates/document.rs` do. `History` merges changes less than a second apart, which hides this until someone pauses in a drag. The same goes for writing a file or starting slow work. See [REFERENCE.md](REFERENCE.md#one-undo-step-for-a-drag).
+- **One drag of a slider fills the undo history, or saves or solves far too often**: `on_change` of a `SliderRow` is called for every movement of a drag. `NumberField`, `RangeSlider` and `color_swatch` do the same. Change the view's value each time, but add to the history only when the drag has finished. In 2.0 and later, `SliderRow::on_change_end` runs once at the end. For the other controls and for sliders in 1.x, watch for the mouse button going up, as `edit`, `record` and `watch_presses` in `templates/document.rs` do. `History` merges changes less than a second apart, which hides this until someone pauses in a drag. The same goes for writing a file or starting slow work. See [REFERENCE.md](REFERENCE.md#one-undo-step-for-a-drag).
 - **The view does not redraw after another entity changed**: `cx.observe(&entity, |_, _, cx| cx.notify()).detach()` in the constructor.
 - **Icons are missing, or the font is not Geist**: the app was not started with `GlassApp`.
 - **A letter typed in a text box runs a command**: bind keys in the root's `key_context`, and act on bare keys only while the root has the focus: `templates/floating.rs`.
-- **A button in a floating panel's header drags the panel** (before 1.8.0): `.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())` on it.
+- **A button in a floating panel's header drags the panel** (1.x): `.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())` on it.
 
 `troubleshooting.md` in the guide has more.
 

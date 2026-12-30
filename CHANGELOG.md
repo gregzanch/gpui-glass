@@ -6,12 +6,13 @@ A change that an app can notice gets a line under Unreleased in the pull request
 
 ## [Unreleased]
 
-### Changed
+## [2.0.0] - 2026-12-30
 
+### Upgrading from 1.x
+
+- Set `gpui-glass = "2.0"` in `Cargo.toml`. If you list every field of `theme::Tokens`, add `corners: CornerStyle::ROUND` to keep the previous appearance.
 - The design library is now a FigCraft file, `assets/gpui-glass.figcraft`, in place of the Lunacy file `assets/gpui-glass.free`. It has the same variables, text styles, icons and components, and it is published as a local library, so an app's own design file can use the components and follow their updates.
 - The agent skill `gpui-glass-figcraft` replaces `gpui-glass-lunacy`. It reads, changes and renders design files with `figcraft-cli`, offline and with no plugin or open window. `scripts/install-skill.sh` installs it and removes the old one.
-
-## [1.8.0] - 2026-12-30
 
 ### Added
 
@@ -21,10 +22,6 @@ A change that an app can notice gets a line under Unreleased in the pull request
 - `SliderRow::on_change_end` is called once when the user has finished a change, with its last value: at the end of a drag, and at once for a typed value, an arrow key or a double click. Use it for undo entries, saving and slow work.
 - `ViewTransition` animates tab and page changes. Name controls with `.morph_part("name")` and map them with `.morph([..], [..])` to move, merge or split them while their contents crossfade. Run `cargo run --example transition` to try it.
 - `Panels::morphs` adds transitions to floating panel tabs. Use `GlassPanel::fade_body(false)` to disable the built-in fade when you supply your own transition.
-
-### Changed
-
-- `theme::Tokens` has a new field, `corners`. Code that lists every field of `Tokens` needs it too.
 
 ### Fixed
 
@@ -187,8 +184,8 @@ The crate as it left beluga's app and became a repository of its own. It was not
 - `color_picker`, `help`, `icons` (39 glyphs), `hide`, `rest` and `pointer`.
 - Examples: `gallery`, `minimal`, `widgets`, `icons`, `settings`, `toolbar`, `frost`, `workspace` and `layout`.
 
-[Unreleased]: https://github.com/gregzanch/gpui-glass/compare/v1.8.0...HEAD
-[1.8.0]: https://github.com/gregzanch/gpui-glass/compare/v1.7.0...v1.8.0
+[Unreleased]: https://github.com/gregzanch/gpui-glass/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/gregzanch/gpui-glass/compare/v1.7.0...v2.0.0
 [1.7.0]: https://github.com/gregzanch/gpui-glass/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/gregzanch/gpui-glass/compare/v1.4.0...v1.6.0
 [1.4.0]: https://github.com/gregzanch/gpui-glass/compare/v1.3.0...v1.4.0

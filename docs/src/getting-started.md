@@ -24,7 +24,7 @@
 ```toml
 [dependencies]
 gpui-kit = "1.1"
-gpui-glass = "1.0"
+gpui-glass = "2.0"
 ```
 
 To use what is on `main` and not yet released, take it from the repository:

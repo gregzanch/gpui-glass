@@ -27,4 +27,6 @@ It suits tools that show something and let the user adjust it: simulations, edit
 
 This guide describes the `main` branch, which can be ahead of the version on [crates.io](https://crates.io/crates/gpui-glass). The [changelog](https://github.com/gregzanch/gpui-glass/blob/main/CHANGELOG.md) lists what is not released yet under "Unreleased", and docs.rs has the API of each released version.
 
-gpui-glass follows semantic versioning. A release that can break your app raises the first number, one that adds something raises the middle, and one that only fixes raises the last. So `gpui-glass = "1.0"` takes any later 1.x release without changes to your code.
+gpui-glass follows semantic versioning. A release that can break your app raises the first number, one that adds something raises the middle, and one that only fixes raises the last. So `gpui-glass = "2.0"` accepts later 2.x releases.
+
+When upgrading from 1.x, add `corners: CornerStyle::ROUND` if you list every field of `theme::Tokens`. The [design library](design-library.md) now uses FigCraft.
