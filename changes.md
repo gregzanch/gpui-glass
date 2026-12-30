@@ -2,6 +2,12 @@
 
 The notes behind each piece of work, newest first. What each release changed for an app is in `CHANGELOG.md`.
 
+- [x] Keep the app's own header buttons from dragging their floating panel. Found while writing the coding skill; Greg asked for the fix.
+  - The comments on `actions` asked each app to stop the press itself, and the guide's sample did not. Both headers, a panel's and the lower half of a split one, now stop it around the whole `actions` element, as they already did for minimize and close. Text placed in `actions` no longer drags the panel either.
+  - Two tests cover it, and both fail without the change. They also check that the button still works and that the rest of the header still drags.
+  - Tried in a running window on Linux, under the driver: a click on the button works, a drag from it leaves the panel, a drag from the title moves it. All the commands CI runs pass there (672 tests passed, 3 ignored). Not run on macOS or Windows.
+  - Commit pending, unreleased on 1.7.0.
+
 - [x] Add ten workbench controls and follow system motion preferences for 1.7.0.
   - Commit 413aa53: measurements, navigator and range slider, node, curve and timeline editors, grid editing, searchable multi-select, live console and animated notifications. Direct manipulation tracks the pointer. Reduced motion finishes transitions immediately.
   - macOS: 671 tests passed, 3 ignored. Checked formatting, Clippy with and without default features, rustdoc, mdBook and the workbench driver at two sizes, including notification entry and exit. Verified the design library with zero differences. Other platform preference changes have not been exercised locally.

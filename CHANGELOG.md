@@ -6,6 +6,10 @@ A change that an app can notice gets a line under Unreleased in the pull request
 
 ## [Unreleased]
 
+### Fixed
+
+- A press on a button that an app puts in a floating panel's header (`PaneContent::actions`, `GlassPanel::actions`) no longer drags the panel, or tears the lower pane out of a split one. An app that stopped the press itself can leave that out.
+
 ## [1.7.0] - 2026-12-29
 
 ### Added
