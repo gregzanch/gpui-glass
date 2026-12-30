@@ -241,7 +241,31 @@ Draw `controls::progress_row("done", "Reading", self.done)` while `self.working.
 
 ### One undo step for a drag
 
-`on_change` of a slider or a number field is called for every movement. The value follows each one. The history gets one entry, when the mouse button goes up:
+`on_change` of a slider or a number field is called for every movement. The value follows each one. The history gets one entry, when the drag has ended.
+
+A `SliderRow` newer than 1.8.0 says when that is. Look whether yours has the call: `$S/scripts/glass find SliderRow` lists `on_change_end`. It is called once, with the last value, for a drag and for a typed value or an arrow key:
+
+```rust
+struct Main {
+    gain: f64,
+    history: History<f64>,
+}
+
+impl Main {
+    fn row(&self, cx: &mut Context<Self>) -> SliderRow {
+        let spec = SliderSpec::with_unit(-60.0, 12.0, Unit::DECIBEL);
+        SliderRow::new("gain", "Gain", self.gain, spec)
+            .on_change(cx.bind_value(|main: &mut Self, value| main.gain = value))
+            .on_change_end(cx.bind_value(|main: &mut Self, value| {
+                main.gain = value;
+                main.history
+                    .record(value, |_| "Gain".to_string(), Instant::now());
+            }))
+    }
+}
+```
+
+An older slider, a `NumberField`, a `RangeSlider` and `color_swatch` do not say. There the entry is made when the mouse button goes up:
 
 ```rust
 struct Main {
@@ -429,7 +453,7 @@ Give the same actions to the menus and the `CommandRunner`: they read the shortc
 
 ### A button in a panel's header
 
-The header starts a drag on a press, so a button there keeps its press to itself:
+In 1.8.0 and older, the header starts a drag on any press, so a button there keeps its press to itself. Newer versions do that for you, and the line does no harm there:
 
 ```rust
 use gpui_glass::panels::PaneContent;

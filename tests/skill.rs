@@ -459,6 +459,51 @@ mod drag {
     }
 }
 
+/// The same with the slider's own call for the end of a drag.
+mod drag_end {
+    use std::time::{Duration, Instant};
+
+    use gpui_glass::prelude::*;
+    use gpui_kit::test::TestQueryExt;
+
+    include!("skill/drag_end.rs");
+
+    impl Render for Main {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            app::root(cx).child(self.row(cx))
+        }
+    }
+
+    #[gpui_kit::test]
+    fn the_slider_says_when_a_drag_has_ended(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            gpui_glass::init(cx);
+        });
+        let mut history = History::new("Opened").merge_window(Duration::ZERO);
+        history.record(0.0, |_| "Opened".into(), Instant::now());
+        let (view, cx) = cx.add_window_view(|_, _| Main { gain: 0.0, history });
+        cx.run_until_parked();
+        let entries =
+            |cx: &mut VisualTestContext| view.read_with(cx, |main, _| main.history.entries().len());
+        let rail = cx.update(|window, _| window.find_by_label("Gain").bounds());
+        let at = |part: f32| point(rail.left() + rail.size.width * part, rail.center().y);
+
+        cx.simulate_mouse_down(at(0.2), MouseButton::Left, Modifiers::none());
+        for step in 1..=8 {
+            let part = 0.2 + 0.05 * step as f32;
+            cx.simulate_mouse_move(at(part), MouseButton::Left, Modifiers::none());
+        }
+        assert_eq!(entries(cx), 1, "nothing while it moves");
+        cx.simulate_mouse_up(at(0.6), MouseButton::Left, Modifiers::none());
+        assert_eq!(entries(cx), 2, "one when it ends");
+        view.read_with(cx, |main, _| {
+            assert_ne!(main.gain, 0.0);
+            assert_eq!(main.history.entries()[1].state, main.gain);
+        });
+    }
+}
+
 /// What `REFERENCE.md` says of labels and presses.
 mod labels {
     use gpui_glass::prelude::*;

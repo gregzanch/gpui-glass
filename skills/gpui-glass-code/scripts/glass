@@ -360,12 +360,12 @@ def plain(sign):
     return sign
 
 
-def api_page(folder, version):
+def api_page(folder):
     files = list(sources(folder))
     prelude = (folder / "src/prelude.rs").read_text(encoding="utf-8")
     prelude = prelude[prelude.index("pub use") :]
     out = [
-        f"# The calls of gpui-glass {version}",
+        "# The calls of gpui-glass",
         "",
         "Made from the source with `scripts/glass api`. It has the methods, fields and variants of the parts that",
         "apps use most, without those that only draw a part by hand. **Do not call a method that is not listed**",
@@ -474,10 +474,9 @@ def api_page(folder, version):
 def api(arguments):
     if arguments:
         folder = Path(arguments[0])
-        version = re.search(r'^version = "(.*)"', (folder / "Cargo.toml").read_text(encoding="utf-8"), re.M)
-        print(api_page(folder, version.group(1)), end="")
+        print(api_page(folder), end="")
     else:
-        print(api_page(*crates()["gpui-glass"]), end="")
+        print(api_page(crates()["gpui-glass"][0]), end="")
 
 
 # ---- starting an app ----

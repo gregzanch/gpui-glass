@@ -2,6 +2,10 @@
 
 The notes behind each piece of work, newest first. What each release changed for an app is in `CHANGELOG.md`.
 
+- [x] Merge the coding skill, `SliderRow::on_change_end` and the header button fix into `staging`, after the squircle corners. Asked for by Greg.
+  - The skill now shows `on_change_end`, with a sample that is compiled and dragged in a test, and keeps the way that works in 1.8.0 and older. An app finds out which one it has with `glass find SliderRow`. The starter apps stay on the older way, since they build on the crates.io version.
+  - `API.md` no longer names a version. Its test compares it with the source, so the version line would have failed that test on every release commit.
+
 - [x] Keep the app's own header buttons from dragging their floating panel. Found while writing the coding skill; Greg asked for the fix.
   - The comments on `actions` asked each app to stop the press itself, and the guide's sample did not. Both headers, a panel's and the lower half of a split one, now stop it around the whole `actions` element, as they already did for minimize and close. Text placed in `actions` no longer drags the panel either.
   - Two tests cover it, and both fail without the change. They also check that the button still works and that the rest of the header still drags.

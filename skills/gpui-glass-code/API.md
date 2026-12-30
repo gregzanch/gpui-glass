@@ -1,4 +1,4 @@
-# The calls of gpui-glass 1.7.0
+# The calls of gpui-glass
 
 Made from the source with `scripts/glass api`. It has the methods, fields and variants of the parts that
 apps use most, without those that only draw a part by hand. **Do not call a method that is not listed**
@@ -75,7 +75,7 @@ A name marked with a path is not in the prelude: import it with that path.
 **SliderRow**
 
 - `SliderRow::new(id, label: text, value: f64, spec: SliderSpec)`
-- `.formula(current: Option<String>)` `.expression(current: Option<String>, parse: impl Fn(&str) -> Result<f64, String>)` `.disabled(disabled: bool)` `.help(help: Help)` `.on_change(f: handler(SliderEdit))`
+- `.formula(current: Option<String>)` `.expression(current: Option<String>, parse: impl Fn(&str) -> Result<f64, String>)` `.disabled(disabled: bool)` `.help(help: Help)` `.on_change(f: handler(SliderEdit))` `.on_change_end(f: handler(SliderEdit))`
 
 **NumberField**
 
@@ -603,6 +603,7 @@ Fields: `yaw: f32`, `pitch: f32`, `scale: f32`, `target: [f32; 3]`, `up: Up`
 - `theme::fade(c: Rgba, k: f32) -> Rgba`
 - `theme::pt(v: f32, cx) -> Pixels`
 - `theme::sizes(cx) -> Sizes`
+- `theme::corner_radius(radius: Pixels, cx) -> Pixels`
 - `theme::density(cx) -> Density`
 - `theme::scaled(v: f32, cx) -> Pixels`
 
