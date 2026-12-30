@@ -6,6 +6,14 @@ A change that an app can notice gets a line under Unreleased in the pull request
 
 ## [Unreleased]
 
+### Added
+
+- `skills/gpui-glass-code`: an agent skill for writing apps with the crate, with three apps to start from, the rules, a page of the calls, the common mistakes, and a script that looks up a name in the version an app uses and checks its code. `scripts/install-skill.sh` installs it with the others, or by name.
+
+### Fixed
+
+- The guide's sample of a headless test imports the trait it uses.
+
 ## [1.8.0] - 2026-12-30
 
 ### Added

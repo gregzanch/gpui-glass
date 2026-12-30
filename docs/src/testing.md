@@ -21,7 +21,7 @@ Every control carries a mark with its role, label and value, so a test finds it 
 
 ```rust,ignore
 use gpui_glass::prelude::*;
-use gpui_kit::test::TestWindowExt;
+use gpui_kit::test::TestQueryExt;
 
 #[gpui_kit::test]
 fn muting_stops_the_sound(cx: &mut TestAppContext) {

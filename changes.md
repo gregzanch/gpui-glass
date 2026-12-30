@@ -2,6 +2,29 @@
 
 The notes behind each piece of work, newest first. What each release changed for an app is in `CHANGELOG.md`.
 
+- [x] Two gaps Greg found in the coding skill: checking the compact density in a running app, and undo for a dragged slider.
+  - The driver has no command for the scale and density, and the crate reads no variable for them. The three starting apps now read `GLASS_SETTINGS` at their start, as the crate's examples do, and record their density for the dump. Both skills give the commands, and what to add to an app that does not read it. `REFERENCE.md` has the same check as a headless test.
+  - `SliderRow::on_change` is called for every movement, and `History` merges only changes less than a second apart, so a slow drag became several steps. `templates/document.rs` and a recipe now record once, when the mouse button goes up anywhere, even outside the window. Typed values and arrow keys are still recorded at once. The controls themselves have no call for the end of a drag.
+  - Verified on Linux with all the commands CI runs (698 tests passed, 3 ignored), and for the first time in running windows: the three starting apps under the driver on a virtual screen, at 125% and compact, looked at by eye. In the document app a drag of 2.5 seconds is undone in one step. The driver's `screenshot` works on macOS only, so the pictures came from the virtual screen. Not run on macOS or Windows.
+  - Commit 4dc6075, unreleased on 1.7.0.
+
+- [x] Rework `skills/gpui-glass-code` for models that are less capable or have never seen the crate.
+  - `SKILL.md` is now seven steps with the exact commands, twelve rules as wrong and right pairs, and a table that gives the call for each part. New: three whole apps to start from (`templates/`), the calls of about 110 types and modules made from the source (`API.md`), and `scripts/glass` with `new`, `find`, `guide`, `check` and `api`. `REFERENCE.md` gained cards of an app's own, work that shows its progress, a question over the window, and how to run a `RunLoop` in a test.
+  - Measured with fresh agents that had one try each, only the skill's files, no compiler and no lookups. The same five requests, with the old skill and the new: 82 compiler errors, then 0. The apps are 600 to 1070 lines with their tests. Of their 27 tests 26 passed; the one that failed pressed a floating panel before its second draw, which the skill now explains, and a new try at that app passed all of its tests. All the agents ran on one recent model. No older model could be run here, so the effect on one is expected and not measured.
+  - One more agent followed the steps with the compiler and the script. No `cargo check` failed. Its trouble was in testing a playing run loop and a toast, which `REFERENCE.md` now covers.
+  - Kept true by `tests/skill.rs`: it runs the apps' own tests, compares `API.md` with the source, and tries the script. A change to a listed public call fails that test until the page is written again with `glass api`.
+  - Corrected: the skill said that a `LogConsole` takes `.fill()`. It fills its parent by itself.
+  - Verified on Linux: all the commands CI runs (695 tests passed, 3 ignored). Not run on macOS or Windows, no template was looked at in a window, and `mdbook build` was not run.
+  - Commit 95c325e, unreleased on 1.7.0.
+
+- [x] An agent skill for writing apps with the crate, `skills/gpui-glass-code`.
+  - `SKILL.md` has a whole small app, ten rules, which part to use for what, and what the common errors mean. `REFERENCE.md` has the guide page and example for each part, the order of every call's arguments, and recipes. It sends an agent to the guide inside the downloaded crate, so what it reads is for the version the app builds with.
+  - Kept true by `tests/skill.rs`: every sample is a file in `tests/skill`, compiled and driven in a headless window, and the calls, pages and examples in the tables are looked up in the source. Neither file is in the package, like the skill.
+  - Found on the way: the guide's sample of a headless test imported `TestWindowExt` where `find_by_label` needs `TestQueryExt` (fixed). A button in a floating panel's header drags the panel unless it stops the press, which the guide's `PaneContent` sample does not say. `Bind::press` has no form that hands over the window and the context, so the skill has a helper. 15 of the 19 examples import module by module where the guide says to use the prelude, and six of them set gaps with `px(..)`.
+  - Tried: another agent wrote an app of three panels, a plot, a table and a background task from the skill alone. Its first build had one error, a name outside the prelude. The skill now lists the names most often needed from there, and says how to press each control in a test.
+  - Verified on Linux: all the commands CI runs (681 tests passed, 3 ignored). The samples also build in an app of edition 2024. Not run on macOS or Windows, no sample was looked at in a window, and `mdbook build` was not run.
+  - Commit 57f8c9a, unreleased on 1.7.0.
+
 - [x] Squircle corners as an option beside the round ones.
   - `Tokens::corners`, a `CornerStyle` of a smoothing (0 to 1) and a scale for the radii. `ROUND` is the default and draws as before; `SQUIRCLE` is a smoothing of 1 with radii a third larger. Smoothing alone moves a panel's outline by half a point at most, too little to see, which is why the preset also has larger corners. Whether squircles become the default is open.
   - The shape is the corner smoothing of design tools: an arc of the radius in the middle and a curve into each side. A side too short for it gets less of it, so pills and circles stay as they are. A pair of values, not a kind of corner, so that an app can choose any strength.

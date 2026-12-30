@@ -716,6 +716,18 @@ With the `test-support` feature, `GLASS_SCREENSHOT=<file.png>` makes any example
 GLASS_SCREENSHOT=shot.png cargo run --features test-support --example toolbar
 ```
 
+## The coding skill
+
+`skills/gpui-glass-code` is an agent skill for writing apps with the crate: steps to follow in order, three whole apps to start from, twelve rules as wrong and right pairs (who keeps the state, no literal colors or sizes, what never belongs in `render`), which part to use for what, a page with the calls of those parts, and what the common errors mean. It is written so that a model that has never seen the crate, or a less capable one, can copy or look up every call instead of guessing it.
+
+Its script needs Python 3. `glass new` starts an app that builds, `glass find` shows a name as it is in the version the app uses or says that there is none, and `glass check` reads the app's code for broken rules.
+
+`tests/skill.rs` compiles and runs the samples and the three apps, and compares the page of calls with the source. After changing a public call, write that page again: `python3 skills/gpui-glass-code/scripts/glass api . > skills/gpui-glass-code/API.md`.
+
+```bash
+scripts/install-skill.sh gpui-glass-code
+```
+
 ## Debug mode and the verify skill
 
 Debug mode lets a developer or a coding agent check a running app by reading text, without bringing its window to the front. It is off until the environment asks for it, and an app needs no change beyond a feature of its own:
@@ -752,7 +764,7 @@ scripts/install-skill.sh              # --link keeps it in step with this checko
 skills/gpui-glass-lunacy/scripts/lunacyctl export --out assets/gpui-glass.free --verify
 ```
 
-`scripts/install-skill.sh` installs both skills; give it a name (`scripts/install-skill.sh gpui-glass-lunacy`) for one. The Lunacy skill needs macOS, Lunacy 16 or later running, and Python 3.8 or later; an agent reaches the server with `claude mcp add lunacy -- /Applications/Lunacy.app/Contents/MacOS/Lunacy -mcp`.
+`scripts/install-skill.sh` installs all three skills; give it a name (`scripts/install-skill.sh gpui-glass-lunacy`) for one. The Lunacy skill needs macOS, Lunacy 16 or later running, and Python 3.8 or later; an agent reaches the server with `claude mcp add lunacy -- /Applications/Lunacy.app/Contents/MacOS/Lunacy -mcp`.
 
 ## Keyboard, disabled controls and motion
 
