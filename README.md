@@ -697,7 +697,7 @@ Without `code` a `CodeBlock` shows its text in one color, and without `math` a `
 | `data` | A sortable `Table` of a few hundred rows, a `Tree`, and an inspector of `Collapsing` groups with checkbox and progress rows. |
 | `feedback` | Two clips in `Player`s (one plays at a time, on a `PlayClock`), every loader, skeletons, badges and an empty state around a make-believe run, gradient presets with their bar, and a `History` to step through. Its panels show the motion: minimize one, switch tabs, fold a group. |
 | `transition` | A panel whose controls turn into each other when its tab changes: three buttons run together into one and a slider splits into two, with sliders for the time it takes and how sticky the shapes are. |
-| `morph_lab` | A bench for morphs: eleven scenes, a slider for every number of a `MorphStyle`, presets to start from and save, random styles, a clock to play, loop, slow down or hold, a second window of looping examples, and the result as Rust code. |
+| `morph_lab` | A bench for morphs: a window full of looping examples and one floating panel with a slider for every number of a `MorphStyle`, presets to start from and save, random styles, a clock to play, loop, slow down or hold, and the result as Rust code. Cmd+, or Ctrl+, opens the interface settings. |
 | `frost` | Frosted glass following a moving picture, and hold-to-hide (`\` and Shift+`\`). |
 | `workspace` | The pieces together: movable panels, a toolbar docked at the bottom (`set_dock`), panes shown and hidden from the bar, and the interface settings. |
 

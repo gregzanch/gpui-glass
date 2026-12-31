@@ -167,7 +167,7 @@ fn crate_style(root: usize) -> MorphStyle {
 
 /// The presets that come with the bench: a name, and the style as a saved
 /// line has it.
-const BUILT_IN: [(&str, &str); 13] = [
+const BUILT_IN: [(&str, &str); 26] = [
     ("classic", "classic"),
     ("rain", "rain"),
     ("syrup", "syrup"),
@@ -221,6 +221,85 @@ const BUILT_IN: [(&str, &str); 13] = [
     ),
     // the even blend, slower and stickier
     ("glide", "classic seconds=0.7 neck=60 alone=Slide"),
+    // nothing swings: it arrives and that is that
+    (
+        "damped",
+        "rain seconds=0.7 meet=0.44 settle=0.05 stagger=0.1 neck=40 snap=0.16 \
+         roundness=0.35 bead=0 wobble=0 shine=0.15",
+    ),
+    // the same for a change that is made often
+    (
+        "damped-quick",
+        "rain seconds=0.42 meet=0.42 settle=0 stagger=0 lag=0.1 neck=30 snap=0.18 \
+         roundness=0.25 bead=0 wobble=0 shine=0 alone=Fade",
+    ),
+    // long and even, as if under water
+    (
+        "damped-slow",
+        "syrup seconds=1.6 meet=0.46 pinch=0.52 settle=0 stagger=0.1 lag=0.25 \
+         neck=70 snap=0.35 roundness=0.45 wobble=0 shine=0.2",
+    ),
+    // soft all through, with a wide neck and no light on it
+    (
+        "velvet",
+        "rain seconds=0.9 meet=0.4 pinch=0.55 settle=0.1 stagger=0.2 neck=80 \
+         snap=0.4 roundness=0.6 bead=0 wobble=0 shine=0",
+    ),
+    // a little too far, once, and back
+    (
+        "overshoot",
+        "rain seconds=0.7 settle=0.4 stagger=0.08 roundness=0.4 bead=0 wobble=3 \
+         bounces=1 damping=3.5",
+    ),
+    // the same with a brisk start
+    (
+        "overshoot-quick",
+        "snappy seconds=0.45 meet=0.36 settle=0.45 roundness=0.3 wobble=3.5 \
+         bounces=1 damping=3",
+    ),
+    // leans past its place and sinks back into it
+    (
+        "overshoot-soft",
+        "rain seconds=1.1 meet=0.4 settle=0.5 neck=56 snap=0.25 roundness=0.5 \
+         bead=0 wobble=4 bounces=0.5 damping=2",
+    ),
+    // a thread that breaks early
+    (
+        "neck-hair",
+        "rain seconds=0.9 pinch=0.5 settle=0.3 join=2 release=6 neck=14 snap=0.05 \
+         bead=3 wobble=2 bounces=1",
+    ),
+    // reaches far and holds on for long
+    (
+        "neck-long",
+        "rain seconds=1.2 pinch=0.7 settle=0.25 join=10 release=60 neck=90 \
+         snap=0.2 bead=7 wobble=2 bounces=1",
+    ),
+    // hardly narrows before it lets go
+    (
+        "neck-wide",
+        "syrup seconds=1 pinch=0.55 settle=0.2 join=8 release=18 neck=116 \
+         snap=0.35 roundness=0.35 wobble=1 shine=0.25",
+    ),
+    // one body until just before the end
+    (
+        "neck-late",
+        "rain seconds=1 meet=0.6 pinch=0.78 settle=0.15 release=30 neck=60 \
+         snap=0.12 bead=4 wobble=1.5 bounces=1",
+    ),
+    // joined almost at once, then one smooth growth
+    (
+        "neck-early",
+        "rain seconds=0.8 meet=0.2 pinch=0.24 settle=0.2 stagger=0 join=14 \
+         release=16 neck=64 snap=0.3 bead=0 wobble=0",
+    ),
+    // pulled out thin, then it gives
+    (
+        "taffy",
+        "syrup seconds=1.4 meet=0.4 pinch=0.72 settle=0.3 lag=0.5 join=6 \
+         release=58 neck=120 snap=0.15 roundness=0.25 bead=6 wobble=3 bounces=1 \
+         damping=4",
+    ),
 ];
 
 /// The fields of `style` that differ from `plain`, as they are written in
