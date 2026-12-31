@@ -13,7 +13,7 @@ The first version as an app. It was an example of gpui-glass before, and finds t
 - Undo and redo for both styles.
 - Opening a preset from a file and saving one to a file.
 - Any number of windows, each with styles and a backdrop of its own.
-- A moving backdrop, the Hopf fibration, behind thinner glass. Cmd+B holds it still.
+- A moving backdrop, the Hopf fibration, behind thinner glass. It drifts slowly; a slider sets how fast, and Cmd+B holds it still.
 - A performance panel (Cmd+P) with live graphs of frame times, the work in them, shapes and points.
 - Each number's tooltip says which examples show it best.
 - An icon, and scripts that package the app for macOS and Linux.

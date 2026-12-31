@@ -2,6 +2,10 @@
 
 The notes behind each piece of work, newest first. What each release changed for an app is in `CHANGELOG.md`.
 
+- [x] A slower backdrop in the Morph Lab, with a control for it, asked for by Greg.
+  - What: the backdrop drifts at 0.15x unless told (it was 1x). A new group, Backdrop, has a switch to hold it and a slider from 0.02x to 1x. The speed is kept in `morph-lab/backdrop.txt`. The library's `LivePicture` still starts at 1x.
+  - Verified on macOS: the app's 29 tests, clippy, the guide's checks, and the slider used in the running app.
+
 - [x] A frosted backdrop for every window, live pictures, and the Morph Lab as an app, asked for by Greg.
   - What: `src/frost.rs` keeps its state for each window, so two windows with different pictures no longer share one blurred copy. New `src/live/`: `LivePicture`, `Painter` and `Hopf`, the Hopf fibration in motion. The Lab moved from `examples/` to `apps/morph-lab` (1.0.0) with menus, undo, several windows, presets from and to files, a performance panel, an icon and packaging scripts.
   - Keys asked for: Shift+Right and Shift+Left for the presets, Cmd+T for style A and B, Cmd+E for the controls (Ctrl elsewhere). Cmd+P opens the graphs.
