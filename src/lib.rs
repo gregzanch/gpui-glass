@@ -152,6 +152,7 @@ pub mod hide;
 pub mod history;
 pub mod icons;
 pub mod layout;
+pub mod live;
 #[cfg(feature = "math")]
 pub mod math;
 pub mod menu_bar;
@@ -262,6 +263,7 @@ mod guide {
         icons: "icons.md",
         motion: "motion.md",
         view_transitions: "view-transitions.md",
+        morph_lab: "morph-lab.md",
         saving: "saving.md",
         testing: "testing.md",
         reference_expressions: "reference/expressions.md",

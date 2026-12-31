@@ -80,102 +80,106 @@ macro_rules! knobs {
 
 pub const TIMING: &[Knob] = knobs! {
     seconds "Duration" 0.1 4.0 (0.3 1.6) Seconds
-        "How long the whole change takes. The times below are shares of it."
+        "How long the whole change takes. The times below are shares of it. Every example shows it."
     meet "Drops meet at" 0.05 0.9 (0.25 0.6) Share
-        "When drops that merge touch and snap together. Earlier leaves more time to run into one shape."
+        "When drops that merge touch and snap together. Earlier leaves more time to run into one shape. Best seen in: Three into one, Burst."
     pinch "A drop parts at" 0.05 0.9 (0.25 0.7) Share
-        "When a drop that splits comes apart. Later stretches it for longer first."
+        "When a drop that splits comes apart. Later stretches it for longer first. Best seen in: One into two, Burst."
     settle "Time to settle" 0.0 0.9 (0.15 0.65) Share
-        "How much of the time is left for the wobble, after a drop came apart or a part arrived."
+        "How much of the time is left for the wobble, after a drop came apart or a part arrived. Best seen in: Circles to rows, Slider to two."
     stagger "Stagger" 0.0 0.8 (0.0 0.4) Share
-        "How far apart in time the drops of a group arrive or leave. At 0% they go together."
+        "How far apart in time the drops of a group arrive or leave. At 0% they go together. Best seen in: Burst, One into three."
     lag "Back trails front" 0.0 0.7 (0.0 0.45) Share
-        "How far the back of a part trails its front, which stretches it along its way."
+        "How far the back of a part trails its front, which stretches it along its way. Best seen in: Circles to rows, Two into three."
     arc "Arc" -120.0 120.0 (-50.0 50.0) Points
-        "How far a part swings out of the straight line on its way. Below 0 it swings to the other side."
+        "How far a part swings out of the straight line on its way. Below 0 it swings to the other side. Best seen in: Burst, Circles to rows."
     fade "Content gone at" 0.05 1.0 (0.3 0.7) Share
-        "When what the old parts hold has faded. What the new ones hold comes up as long before the end."
+        "When what the old parts hold has faded. What the new ones hold comes up as long before the end. Best seen in: Mixed controls, Rows with no partner."
 };
 pub const DROP: &[Knob] = knobs! {
     join "Reach to join" 0.0 40.0 (2.0 20.0) Points
-        "The gap across which two drops reach for each other. A neck forms over it once Neck is more than twice as much."
+        "The gap across which two drops reach for each other. A neck forms over it once Neck is more than twice as much. Best seen in: Burst, Drag the drops."
     release "Reach to let go" 0.0 60.0 (6.0 40.0) Points
-        "The gap at which a drop that splits lets go. With water it is more than the reach to join."
+        "The gap at which a drop that splits lets go. With water it is more than the reach to join. Best seen in: Burst, One into three."
     neck "Neck" 0.0 120.0 (16.0 90.0) Points
-        "How thick the bridge between two drops is: the distance over which their outlines blend."
+        "How thick the bridge between two drops is: the distance over which their outlines blend. Best seen in: Burst, Slider to two."
     snap "Neck opens in" 0.005 0.6 (0.02 0.4) Share
-        "How long a neck takes to open, and what is left of one to draw back. Low is a snap, high is a slow ooze."
+        "How long a neck takes to open, and what is left of one to draw back. Low is a snap, high is a slow ooze. Best seen in: Burst, Speed dial."
     roundness "Roundness" 0.0 1.0 (0.0 1.0) Share
-        "How round a part is drawn up on its way. 0% keeps its shape, 100% makes it a ball."
+        "How round a part is drawn up on its way. 0% keeps its shape, 100% makes it a ball. Best seen in: Circles to rows, Three into one."
     volume "Keep the area" 0.0 1.0 (0.6 1.0) Share
-        "How well drops keep their area as they run together. With less, the shape shrinks or swells in between."
+        "How well drops keep their area as they run together. With less, the shape shrinks or swells in between. Best seen in: Burst, Speed dial."
     bead "Bead left behind" 0.0 20.0 (0.0 12.0) Points
-        "The size of the small drop left behind when a neck breaks. 0 leaves none."
+        "The size of the small drop left behind when a neck breaks. 0 leaves none. Best seen in: Burst, Speed dial."
 };
 pub const SETTLE: &[Knob] = knobs! {
     wobble "Wobble" 0.0 20.0 (0.0 11.0) Points
-        "How far the edge of a drop swings after it merged, split or arrived."
+        "How far the edge of a drop swings after it merged, split or arrived. Best seen in: Burst, Speed dial."
     bounces "Bounces" 0.0 6.0 (0.5 4.0) Plain
-        "How many times the edge swings. Shows only with some Wobble."
+        "How many times the edge swings. Shows only with some Wobble. Best seen in: Burst, Speed dial."
     damping "Damping" 0.0 12.0 (1.5 6.0) Plain
-        "How fast the swinging dies down. At 0 it keeps its strength until it has to land."
+        "How fast the swinging dies down. At 0 it keeps its strength until it has to land. Best seen in: Burst, Speed dial."
 };
 pub const LIGHT: &[Knob] = knobs! {
     shine "Rim light" 0.0 1.0 (0.0 0.9) Share
-        "How bright the light on the rim of a moving shape is. It is gone at both ends of the change."
+        "How bright the light on the rim of a moving shape is. It is gone at both ends of the change. Best seen in: Circles to rows, Two into three."
     light "Light from" -180.0 180.0 (-70.0 70.0) Degrees
-        "Where the light comes from, clockwise from straight above. The rim, the glint, the shade and the shadow follow it."
+        "Where the light comes from, clockwise from straight above. The rim, the glint, the shade and the shadow follow it. Best seen in: Drag the drops, Button to card."
     rim "Rim width" 0.25 8.0 (0.75 3.0) Points
-        "How wide the light on the rim is."
+        "How wide the light on the rim is. Best seen in: Drag the drops, Button to card."
     rim_reach "Rim reaches" 0.05 1.0 (0.3 1.0) Share
-        "How far across the shape the light on the rim goes before it is gone."
+        "How far across the shape the light on the rim goes before it is gone. Best seen in: Drag the drops, Button to card."
     glint "Glint" 0.0 1.0 (0.0 0.7) Share
-        "A bright crescent just inside the rim, on the side of the light."
+        "A bright crescent just inside the rim, on the side of the light. Best seen in: Drag the drops, Button to card."
     backlight "Light on the far side" 0.0 1.0 (0.0 0.6) Share
-        "The light that comes out opposite, as it does from a drop of water."
+        "The light that comes out opposite, as it does from a drop of water. Best seen in: Drag the drops, Button to card."
     shade "Shade inside" 0.0 1.0 (0.0 0.5) Share
-        "How dark the inside gets on the side away from the light. It gives the shape a body."
+        "How dark the inside gets on the side away from the light. It gives the shape a body. Best seen in: Drag the drops, Button to card."
     shadow "Shadow" 0.0 1.0 (0.0 0.7) Share
-        "How dark the shadow is that a moving shape casts."
+        "How dark the shadow is that a moving shape casts. Best seen in: Drag the drops, Button to card."
     shadow_far "Shadow falls" 0.0 40.0 (2.0 16.0) Points
-        "How far from the shape the shadow falls, away from the light."
+        "How far from the shape the shadow falls, away from the light. Best seen in: Drag the drops, Button to card."
     shadow_soft "Shadow softness" 0.0 40.0 (8.0 30.0) Points
-        "How wide the soft edge of the shadow is."
+        "How wide the soft edge of the shadow is. Best seen in: Drag the drops, Button to card."
 };
 pub const WORDS: &[Knob] = knobs! {
     squeeze "Keep to the shape" 0.0 1.0 (0.5 1.0) Share
-        "How well a block of text is pressed together and drawn out with the shape it is in."
+        "How well a block of text is pressed together and drawn out with the shape it is in. Best seen in: Paragraph to paragraph, Button to article."
     refraction "Refraction" -20.0 20.0 (-10.0 14.0) Points
-        "How strongly the curved edge bends the text behind it. Above 0 the middle is magnified, below 0 it is made smaller."
+        "How strongly the curved edge bends the text behind it. Above 0 the middle is magnified, below 0 it is made smaller. Best seen in: Paragraph to paragraph, Button to article."
     lens "Curved for" 4.0 120.0 (20.0 90.0) Points
-        "How far in from its edge the drop is curved. Past half the shape all of it is a lens."
+        "How far in from its edge the drop is curved. Past half the shape all of it is a lens. Best seen in: Paragraph to paragraph, Button to article."
     ripple "Ripple" 0.0 16.0 (0.0 7.0) Points
-        "How far the ring of waves that runs across the text moves it."
+        "How far the ring of waves that runs across the text moves it. Best seen in: Paragraph to paragraph, Button to article."
     ripple_length "Wave length" 8.0 200.0 (28.0 110.0) Points
-        "How long the waves of that ring are. Short ones bend single letters, long ones whole lines."
+        "How long the waves of that ring are. Short ones bend single letters, long ones whole lines. Best seen in: Paragraph to paragraph, Button to article."
     dispersion "Colors come apart" 0.0 1.0 (0.0 0.7) Share
-        "How far bent text comes apart into red and blue, as light does in water."
+        "How far bent text comes apart into red and blue, as light does in water. Best seen in: Paragraph to paragraph, Button to article."
 };
 
 pub const EASE_HELP: Help = help(
     "Speed on the way",
     "How parts speed up and slow down. Linear keeps one speed, Gentle starts and stops \
-     softly, Quick starts at once and slows into place.",
+     softly, Quick starts at once and slows into place. Best seen in: Circles to rows, Slider \
+     to two.",
 );
 pub const ALONE_HELP: Help = help(
     "Parts with no partner",
     "What a named part does that turns into nothing: fade where it is, slide, scale from \
-     its middle, or bud off the nearest part that is changing.",
+     its middle, or bud off the nearest part that is changing. Best seen in: Icon to panel, \
+     Pill to notice, Rows with no partner.",
 );
 pub const TEXT_HELP: Help = help(
     "Words",
     "What a block of text does on its way: fade, drift as whole letters, bend like something \
-     seen through the drop, or bend and change where a wave runs across it.",
+     seen through the drop, or bend and change where a wave runs across it. \
+     Best seen in: Paragraph to paragraph, Button to article.",
 );
 pub const DROPS_HELP: Help = help(
     "Move as drops",
     "Shapes move as drops of water do. Off, they blend evenly, and only Duration, Neck, \
-     Content gone at, light, words and what parts with no partner do count.",
+     Content gone at, light, words and what parts with no partner do count. Best seen in: \
+     Burst, Circles to rows.",
 );
 
 fn all_knobs() -> impl Iterator<Item = &'static Knob> {
@@ -518,6 +522,37 @@ impl Tuned {
         )
     }
 
+    /// The style that a preset's file holds, called what the file is.
+    ///
+    /// # Errors
+    ///
+    /// Why it could not be opened, in words to show.
+    pub fn open(file: &Path) -> Result<Tuned, String> {
+        let name = file.file_stem().unwrap_or_default().to_string_lossy();
+        let size = std::fs::metadata(file).map(|m| m.len());
+        let text = size
+            .and_then(|size| match size > MOST_BYTES {
+                true => Ok(String::new()),
+                false => std::fs::read_to_string(file),
+            })
+            .map_err(|e| format!("Could not open {name}: {e}"))?;
+        let tuned = Tuned::from_line(&text).ok_or_else(|| format!("{name} is not a preset."))?;
+        Ok(Tuned {
+            from: tidy_name(&name),
+            ..tuned
+        })
+    }
+
+    /// Write it to a preset's file.
+    ///
+    /// # Errors
+    ///
+    /// Why it could not be written, in words to show.
+    pub fn export(&self, file: &Path) -> Result<(), String> {
+        write_whole(file, &self.file_text())
+            .map_err(|e| format!("Could not save {}: {e}", file.display()))
+    }
+
     /// Throw every number again. `roll` gives a new one from 0 to 1 at
     /// each call. The preset stays the one it was, to go back to.
     pub fn randomize(&mut self, mut roll: impl FnMut() -> f32) {
@@ -551,6 +586,9 @@ pub fn roll() -> f32 {
         .finish();
     (hash >> 40) as f32 / (1u32 << 24) as f32
 }
+
+/// A file larger than this is not a preset.
+const MOST_BYTES: u64 = 64 * 1024;
 
 /// The most characters in a preset's name.
 const NAME_LEN: usize = 40;
@@ -626,6 +664,16 @@ impl Shelf {
         (shelf, bad)
     }
 
+    /// Where presets are saved.
+    pub fn folder(&self) -> Option<&Path> {
+        self.folder.as_deref()
+    }
+
+    /// Read the folder again: another window may have saved there.
+    pub fn reload(&mut self) {
+        *self = Shelf::open(self.folder.take()).0;
+    }
+
     fn put(&mut self, preset: Tuned) {
         self.presets.retain(|p| p.from != preset.from);
         self.presets.push(preset);
@@ -683,8 +731,7 @@ impl Shelf {
             return Err("There is no folder for settings to save it in.".into());
         };
         let file = folder.join(format!("{name}.txt"));
-        write_whole(&file, &tuned.file_text())
-            .map_err(|e| format!("Could not save {name}: {e}"))?;
+        tuned.export(&file)?;
         let preset = Tuned {
             from: name,
             ..tuned.clone()
@@ -761,6 +808,19 @@ mod tests {
         labels.sort();
         labels.dedup();
         assert_eq!(labels.len(), all_knobs().count());
+    }
+
+    #[test]
+    fn the_examples_named_in_the_help_are_there() {
+        let all = all_knobs()
+            .map(|k| k.help)
+            .chain([EASE_HELP, ALONE_HELP, DROPS_HELP, TEXT_HELP]);
+        for help in all.filter(|h| h.label != "Duration") {
+            let (_, names) = help.text.split_once("Best seen in: ").expect(help.label);
+            for name in names.trim_end_matches('.').split(", ") {
+                assert!(crate::scenes::is_tile(name), "{}: {name}", help.label);
+            }
+        }
     }
 
     #[test]

@@ -28,9 +28,8 @@ cargo run --example gallery
 | `feedback` | Players, loaders, badges, gradients and an undo history | [Loaders](feedback.md) |
 | `settings` | The interface settings and the line they save | [Interface settings](settings.md) |
 | `transition` | A panel whose controls run together and split when its tab changes | [View transitions](view-transitions.md) |
-| `morph_lab` | A bench for tuning how parts merge, split and move, with a slider for every number | [The Morph Lab](view-transitions.md#the-morph-lab) |
 | `icons` | Every icon, and a set declared by the example | [Icons](icons.md) |
-| `frost` | Glass over a moving picture, and hold-to-hide | [Glass](glass.md) |
+| `frost` | Glass over a moving picture, a second window with another one, and hold-to-hide | [Glass](glass.md) |
 
 ![The gallery example](images/gallery.webp)
 

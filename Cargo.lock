@@ -4467,6 +4467,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "morph-lab"
+version = "1.0.0"
+dependencies = [
+ "gpui-glass",
+ "gpui-kit",
+]
+
+[[package]]
 name = "moxcms"
 version = "0.8.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"

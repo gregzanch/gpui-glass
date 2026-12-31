@@ -45,5 +45,6 @@ These need the `driver` feature.
 | `GLASS_TOOLBAR=bottom` | `toolbar` | Puts the bar at the bottom |
 | `GLASS_MENU_BAR=1` | `menu_bar` | Draws the bar on a Mac as well |
 | `GLASS_TEXT_LANGUAGE=<name>` | `text` | The language the code block starts with |
+| `GLASS_BACKDROP=hopf` | All but `frost` | Puts a [moving backdrop](../glass.md#a-moving-backdrop) behind the panels |
 | `GLASS_CHROME=scene` or `status` | `frost` | Starts as if a hide key were held |
 | `GLASS_FEEDBACK_POSE=<name>` | `feedback` | The moment a screenshot shows |

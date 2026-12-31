@@ -256,25 +256,11 @@ Times are shares of the whole change, 0 to 1. Lengths are in points. A value out
 
 ## The Morph Lab
 
+The [Morph Lab](morph-lab.md) is an app for finding a style: a window full of examples that loop in it, a slider for each number, and the result as Rust code.
+
 ```sh
-cargo run --release --example morph_lab
+cargo run --release -p morph-lab
 ```
-
-![The Morph Lab: a window full of changes, and one panel with a clock and a slider for each number](images/morph-lab.webp)
-
-The window is full of examples, one for each kind of change, all looping in the style you tune: paragraphs that turn into others, several into one, one into several, a button into a card, an icon into a field, parts that change places, parts with no partner, sliders, tabs to press in the middle of a change and drops to drag together by hand. The controls are in one panel over them. Drag it by its header, or fold it to its header with the button there; the examples stay where they are.
-
-Rest the pointer on a name to read what it does. **Progress** stops the clock and holds every example at one point, and **In step** lets them all set off at once. Style A and B are two sets of numbers to compare, and both are kept for the next run.
-
-| Control | What it does |
-| --- | --- |
-| **Preset** | Starts from one of 31 styles that come with the Lab, or from one you saved. `lens`, `tide`, `dew`, `shiver` and `afloat` are made for text and light. `damped` and its kin do not swing at all, `overshoot` and its kin go a little too far once, and those that start with `neck` differ in how drops hold on to each other |
-| **Randomize** | Draws every number again, from the part of its range that tends to look good. **Reset** goes back to the preset |
-| **Save** | Keeps the style on show under the name you type (Enter does the same). It says **Replace** when a preset of yours has that name |
-| **Copy as Rust** | Puts the style on the clipboard, written as what differs from one of the crate's four |
-| The gear, or Cmd+, (Ctrl+, on Linux and Windows) | Opens and closes the settings of the interface: scale, density, theme, colors and glass. They are kept in `morph-lab/interface.txt` in the folder below |
-
-A saved preset is a text file in `~/.config/gpui-glass/morph-lab/presets`, with a number on each line. Copy one there to add it to the list, and delete one to take it off; the Lab reads the folder when it starts. File names are small letters, digits and dashes, and end in `.txt`. `XDG_CONFIG_HOME` puts the folder somewhere else, and on Windows it is in `%APPDATA%`.
 
 ## Holding it by hand
 

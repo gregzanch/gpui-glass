@@ -1,0 +1,21 @@
+[package]
+name = "morph-lab"
+# the app's own version: it is not the library's. CHANGELOG.md has what
+# changed, and the packaging scripts read it from here
+version = "1.0.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "A bench for tuning the morphs of gpui-glass."
+homepage = "https://gregzanch.github.io/gpui-glass/morph-lab.html"
+repository = "https://github.com/gregzanch/gpui-glass"
+publish = false
+
+[features]
+# headless windows for the tests
+test-support = ["gpui-glass/test-support"]
+# clicks, keys and screenshots in the running app (`gpui_glass::debug`)
+driver = ["test-support", "gpui-glass/driver"]
+
+[dependencies]
+gpui-glass = { path = "../..", default-features = false }
+gpui-kit = "1.1"

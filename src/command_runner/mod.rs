@@ -997,7 +997,7 @@ impl Render for CommandRunner {
         // over what shows through, words read badly: with no picture behind
         // the glass it is solid
         let radius = f32::from(theme::scaled(RADIUS, cx));
-        let solid = crate::frost::backdrop(cx).is_none();
+        let solid = crate::frost::backdrop_in(window, cx).is_none();
         let open = self.open;
         let glass = if solid {
             filled_glass(radius, p.glass_rgb, cx)

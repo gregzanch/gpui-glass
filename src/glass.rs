@@ -11,7 +11,6 @@
 
 use std::cell::Cell;
 use std::rc::Rc;
-use std::sync::Arc;
 
 use gpui_kit::component::scroll::ScrollableElement;
 use gpui_kit::component::{Icon, IconName, Sizable};
@@ -128,18 +127,15 @@ pub(crate) fn filled_glass(radius: f32, fill: Rgba, cx: &App) -> Div {
 /// outside the panel layout (the dock, the status pill). Children draw over
 /// the backdrop.
 pub fn frosted_glass(radius: f32, cx: &mut App) -> Div {
-    let backdrop = super::frost::backdrop(cx);
-    glass(radius, cx)
-        .relative()
-        .when_some(backdrop, |d, b| d.child(frosted(b, radius)))
+    glass(radius, cx).relative().child(frosted(radius))
 }
 
 /// The frosted fill alone, square and with no edge or shadow, for a bar
 /// that runs the window's whole width. A child placed under the bar's
 /// content.
-pub(crate) fn frosted_strip(cx: &mut App) -> AnyElement {
-    match super::frost::backdrop(cx) {
-        Some(backdrop) => frosted(backdrop, 0.0).into_any_element(),
+pub(crate) fn frosted_strip(window: &Window, cx: &mut App) -> AnyElement {
+    match super::frost::backdrop_in(window, cx) {
+        Some(_) => frosted(0.0).into_any_element(),
         None => div()
             .absolute()
             .inset_0()
@@ -150,11 +146,16 @@ pub(crate) fn frosted_strip(cx: &mut App) -> AnyElement {
 
 /// The frosted fill: the blurred picture under the panel (or plain ground
 /// where the picture does not reach) with the glass tint over it. Sits
-/// inside the panel's border, under its content.
-fn frosted((image, at): (Arc<RenderImage>, Bounds<Pixels>), radius: f32) -> impl IntoElement {
+/// inside the panel's border, under its content. With no picture behind
+/// the window's panels it draws nothing. Looked up as it is painted, when
+/// the window is known and has said where its picture is this frame.
+fn frosted(radius: f32) -> impl IntoElement {
     canvas(
         |_, _, _| {},
         move |bounds, _, window, cx| {
+            let Some((image, at)) = super::frost::backdrop_in(window, cx) else {
+                return;
+            };
             corners::paint_frosted(
                 bounds,
                 px(radius),
@@ -997,7 +998,6 @@ fn chrome_button(id: ElementId, icon: IconName, f: Handler, cx: &App) -> Statefu
 
 impl<P: TabId> RenderOnce for GlassPanel<P> {
     fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let backdrop = super::frost::backdrop(cx);
         let minimized = self.minimized;
         let key = self.id.clone();
         // 1 while open, 0 while minimized, and the way between: the panel
@@ -1100,7 +1100,7 @@ impl<P: TabId> RenderOnce for GlassPanel<P> {
             .font_family(theme::FONT)
             .text_size(pt(theme::TEXT_BODY, cx))
             .relative()
-            .when_some(backdrop, |d, b| d.child(frosted(b, radius)))
+            .child(frosted(radius))
             .child(header)
             .when_some(self.max_height.filter(|_| !folded), |d, h| d.max_h(px(h)))
             .when_some(fixed.filter(|_| moving_h.is_none()), |d, h| d.h(px(h)))

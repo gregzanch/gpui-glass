@@ -111,7 +111,7 @@ pub enum MorphText {
 /// Times other than `seconds` are shares of the whole change, 0 to 1.
 /// Lengths are in points. A number out of range is held to the nearest one
 /// that works, and one that is not a number takes its value from `rain`.
-/// `cargo run --example morph_lab` has a slider for each of them.
+/// `cargo run -p morph-lab` has a slider for each of them.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MorphStyle {
     /// How long the change takes, in seconds. At 0 the next view is there

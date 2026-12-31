@@ -52,6 +52,7 @@
 - [Icons](icons.md)
 - [Motion](motion.md)
 - [View transitions](view-transitions.md)
+- [Morph Lab](morph-lab.md)
 
 # Working on an app
 

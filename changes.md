@@ -2,6 +2,18 @@
 
 The notes behind each piece of work, newest first. What each release changed for an app is in `CHANGELOG.md`.
 
+- [x] A frosted backdrop for every window, live pictures, and the Morph Lab as an app, asked for by Greg.
+  - What: `src/frost.rs` keeps its state for each window, so two windows with different pictures no longer share one blurred copy. New `src/live/`: `LivePicture`, `Painter` and `Hopf`, the Hopf fibration in motion. The Lab moved from `examples/` to `apps/morph-lab` (1.0.0) with menus, undo, several windows, presets from and to files, a performance panel, an icon and packaging scripts.
+  - Keys asked for: Shift+Right and Shift+Left for the presets, Cmd+T for style A and B, Cmd+E for the controls (Ctrl elsewhere). Cmd+P opens the graphs.
+  - How: gpui gives an app no shaders, so the backdrop is painted on the processor, on up to 8 threads, at most 60 times a second and 1.4 million pixels. The blurred copy is remade up to 60 times a second instead of 20.
+  - The examples named in each tooltip were measured: every number drawn at both ends of its likely range, at three moments both ways, and the tiles compared. `Drag the drops` was added by judgment, since it does not move by itself.
+  - Decisions: the app is a member of the workspace and not published. Its glass is thinner than the library's (72%), to show the backdrop. A preset opened from a file joins the list only once it is saved. The Lab keeps the keyboard while no control has it, or no key would work at the start.
+  - Measured on an 11 core Mac, optimized: Hopf 6.0 ms a frame at 1500 by 933. With two Lab windows open the visible one drew 118 to 120 frames a second and showed about 55 new pictures; one window with the graphs open 120 and 60. macOS slows a covered window down to about 40.
+  - Also fixed: `skills/gpui-glass-code/API.md` is written again, and its test passes.
+  - Verified on macOS: clippy with and without the default features and for the app, all suites and 168 doctests but the one below, `mdbook build docs`, `scripts/release.sh check`, `scripts/test-release.sh`; the Lab and the `frost` example driven and looked at, with the menu bar in the window; the packaged app started hidden and the disk image verified. `build_linux.sh` was only run on the Mac with `uname` faked, for the layout of its archive. Not run on Linux or Windows; no Windows package.
+  - Known: the Mac app is signed ad hoc and not notarized. `a_panel_follows_the_pointer_in_a_window_the_app_frames` still fails on macOS, as before this work.
+  - Commits 1f3bea6 (library) and 6e06888 (app), on the branch `morph-lab`.
+
 - [x] The Morph Lab as one window of examples, smoother drops and full speed in a second window, asked for by Greg.
   - What: 20 tiles, one for each kind of change, fill the window (`examples/morph_lab/scenes.rs`, in place of `wall.rs` and its second window). The controls are one floating panel over them that folds to its header. Cmd+, (Ctrl+, elsewhere) or the gear opens the interface settings, kept in `morph-lab/interface.txt`. 13 more presets: damped, overshoot and neck variations, and taffy.
   - Slow second window: gpui draws a window that is not the active one at 30 frames a second at most (`WindowOptions::inactive_frame_interval`), and only one can be active. The main thread was idle nearly 90% of the time. `window_frame::open` lifts that limit unless the app set one of its own. Measured on a 120 Hz Mac with the two windows of c418639's Lab, optimized: the second went from 30 to 120 frames a second.

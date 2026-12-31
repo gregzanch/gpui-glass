@@ -651,7 +651,7 @@ impl RenderOnce for MenuBar {
             .flex_none()
             .w_full()
             .h(px(height(cx)))
-            .child(glass::frosted_strip(cx))
+            .child(glass::frosted_strip(window, cx))
             .border_b_1()
             .border_color(p.hairline)
             .font_family(theme::FONT)

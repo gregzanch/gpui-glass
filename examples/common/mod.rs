@@ -32,6 +32,13 @@
 //! ```text
 //! GLASS_CORNERS=0.6,1 cargo run --example workspace
 //! ```
+//!
+//! `GLASS_BACKDROP=hopf` puts the moving picture of the `frost` example
+//! behind the panels of any other:
+//!
+//! ```text
+//! GLASS_BACKDROP=hopf cargo run --release --example workspace
+//! ```
 
 // each example uses its own part of this module
 #![allow(dead_code)]
@@ -44,6 +51,7 @@ use std::time::Duration;
 use gpui_glass::app::GlassApp;
 use gpui_glass::frost::{self, Picture};
 use gpui_glass::icons::Assets;
+use gpui_glass::live::{Hopf, LivePicture};
 use gpui_glass::settings::InterfaceSettings;
 use gpui_glass::theme::{self, CornerStyle};
 use gpui_kit::*;
@@ -67,28 +75,48 @@ fn cover(view: Bounds<Pixels>, size: [u32; 2]) -> Bounds<Pixels> {
 }
 
 /// The scene: `picture` (of `size` pixels) covering the window, and offered
-/// to the frosted glass every frame.
+/// to the frosted glass every frame. With `GLASS_BACKDROP=hopf` it is a
+/// moving one.
 pub fn scene(picture: Arc<RenderImage>, size: [u32; 2]) -> impl IntoElement {
-    canvas(
-        |_, _, _| {},
-        move |view, _, window, cx| {
-            let bounds = cover(view, size);
-            // the window's corners, where the app draws its frame
-            let corners = gpui_glass::window_frame::corners(window, cx);
-            let _ = window.paint_image(view, bounds, corners, picture.clone(), 0, false);
-            frost::offer(
-                window,
-                cx,
-                Some(Picture {
-                    image: &picture,
-                    size,
-                }),
-                bounds,
-            );
-        },
-    )
-    .absolute()
-    .inset_0()
+    Scene { picture, size }
+}
+
+#[derive(IntoElement)]
+struct Scene {
+    picture: Arc<RenderImage>,
+    size: [u32; 2],
+}
+
+impl RenderOnce for Scene {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let Scene { picture, size } = self;
+        if std::env::var("GLASS_BACKDROP").is_ok_and(|name| name == "hopf") {
+            let live =
+                window.use_keyed_state("moving scene", cx, |_, _| LivePicture::new(Hopf::new()));
+            return div().absolute().inset_0().child(live).into_any_element();
+        }
+        canvas(
+            |_, _, _| {},
+            move |view, _, window, cx| {
+                let bounds = cover(view, size);
+                // the window's corners, where the app draws its frame
+                let corners = gpui_glass::window_frame::corners(window, cx);
+                let _ = window.paint_image(view, bounds, corners, picture.clone(), 0, false);
+                frost::offer(
+                    window,
+                    cx,
+                    Some(Picture {
+                        image: &picture,
+                        size,
+                    }),
+                    bounds,
+                );
+            },
+        )
+        .absolute()
+        .inset_0()
+        .into_any_element()
+    }
 }
 
 /// The root of an example's window: `gpui_glass::app::root`.
