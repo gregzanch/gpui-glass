@@ -110,8 +110,9 @@ pub(super) fn pool(many: &[Drop], one: &Drop, merging: bool, t: f32, s: &MorphSt
     let after = ((t - event) / (1.0 - event)).clamp(0.0, 1.0);
     let landing = (1.0 - s.settle).max(0.05);
     let fused = if merging {
-        // pulled together at once, slower as it fills its place
-        1.0 - (1.0 - (after / landing).min(1.0)).powi(3)
+        // the neck opens first; then they are pulled together, slower as the
+        // whole fills its place
+        1.0 - (1.0 - (after / landing).min(1.0).powf(1.5)).powi(3)
     } else {
         1.0 - ease_in_out(t / event)
     };

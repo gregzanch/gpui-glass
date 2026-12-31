@@ -502,8 +502,22 @@ impl Plan {
                 rest.looks.clone_from(looks);
             }
         }
+        let mut groups = plan::groups(&morphs.pairs, &morphs.style, &start, end);
+        for (i, rest) in start.iter().enumerate() {
+            // one that was caught on its way fades where that was, and not
+            // where it rests
+            let caught = carried.is_some_and(|c| c.parts.iter().any(|(id, ..)| *id == rest.id));
+            if caught && !groups.iter().any(|g| g.from.contains(&i)) {
+                groups.push(plan::Group {
+                    from: vec![i],
+                    to: Vec::new(),
+                    same: false,
+                    style: morphs.style,
+                });
+            }
+        }
         Plan {
-            courses: plan::groups(&morphs.pairs, &morphs.style, &start, end)
+            courses: groups
                 .into_iter()
                 .map(|group| Course::new(group, &start, end))
                 .collect(),
@@ -1207,6 +1221,41 @@ pub trait MorphPart: IntoElement + Sized {
 
 impl<E: IntoElement> MorphPart for E {}
 
+/// A box of the app's own that a transition can draw in its place.
+pub trait MorphBox: Styled + ParentElement + Sized {
+    /// Let a [`ViewTransition`] take over this element's fill and border
+    /// while it moves, as it does with the crate's buttons: only what is
+    /// inside fades, and the box flows. Call it after the fill, the border
+    /// and the corners are set and before the first child. At rest it
+    /// changes nothing.
+    ///
+    /// The fill has to be one color and the border as wide on all sides.
+    /// For an element that cannot do without its box, such as one of
+    /// another crate, say what it looks like with
+    /// [`morph_shape`](MorphPart::morph_shape).
+    ///
+    /// ```no_run
+    /// use gpui_glass::prelude::*;
+    ///
+    /// # fn card(cx: &App) -> impl IntoElement {
+    /// div()
+    ///     .p(px(12.0))
+    ///     .rounded(px(12.0))
+    ///     .bg(pal(cx).chip)
+    ///     .morph_box()
+    ///     .child("A card")
+    ///     .morph_part("card")
+    /// # }
+    /// ```
+    fn morph_box(self) -> Self {
+        // the box needs something to sit in
+        let boxed = if flying() { self.relative() } else { self };
+        boxed.shell(Kind::Body, px(0.0))
+    }
+}
+
+impl<E: Styled + ParentElement> MorphBox for E {}
+
 /// `element`, with the shapes it goes on drawing itself reported to a
 /// transition: `looks` gives them, each with where it is in the window,
 /// from the element's bounds. At rest it is just the element.
@@ -1273,7 +1322,11 @@ impl Element for Part {
         };
         let origin = now.view.origin.get();
         let offset = now.pose.map_or([0.0; 2], |pose| pose.offset);
-        let offset = point(px(offset[0]), px(offset[1]));
+        // gpui puts an element on a whole device pixel: move it by as much
+        // here, or it would seem to rest a little beside its place
+        let scale = window.scale_factor().max(0.01);
+        let offset = offset.map(|v| px((v * scale).round() / scale));
+        let offset = point(offset[0], offset[1]);
         now.shift.set(origin + offset);
         {
             let _in = enter(Scope::Part(now.clone()));
@@ -1284,7 +1337,11 @@ impl Element for Part {
         // what is larger than its shape is cut to it, with a little room
         // for a focus ring
         let mask = ContentMask {
-            bounds: placed(pose.clip, origin).extend(Edges::all(px(4.0))),
+            bounds: placed(pose.clip, origin).extend(Edges::all(px(if pose.alpha >= 1.0 {
+                4.0
+            } else {
+                0.0
+            }))),
         };
         let content = self.content.take()?;
         let content = if pose.alpha >= 1.0 {

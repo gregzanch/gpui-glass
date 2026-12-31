@@ -503,23 +503,28 @@ impl Flow<Shape> {
         let (several, one) = (self.many.len() > 1, self.one.1);
         // neighbors must agree on a color before they touch
         let shades = |of: fn(&Look) -> Rgba| -> Vec<Rgba> {
-            let shown = |look: &Look, near: f32| {
+            let shown = |look: &Look, near: f32, leaving: bool| {
                 // a look the control still draws comes up as that fades
                 if !look.own {
                     of(look)
                 } else if same {
                     faded(of(look), 0.0)
+                } else if style.drops {
+                    // the control may be in its place long before it shows
+                    let there = if leaving {
+                        leaving_alpha(t, style.fade)
+                    } else {
+                        arriving_alpha(t, style.fade)
+                    };
+                    faded(of(look), 1.0 - there)
                 } else {
                     faded(of(look), smooth(0.0, 0.3, near))
                 }
             };
-            let many: Vec<Rgba> = self
-                .many
-                .iter()
-                .map(|(_, look, _)| shown(look, u))
-                .collect();
+            let looks = self.many.iter().map(|(_, look, _)| look);
+            let many: Vec<Rgba> = looks.map(|look| shown(look, u, self.merging)).collect();
             let all = mean(many.iter().copied());
-            let end = shown(&one, 1.0 - u);
+            let end = shown(&one, 1.0 - u, !self.merging);
             many.iter()
                 .map(|&c| {
                     let c = blend(c, all, smooth(0.0, 0.25, u));
@@ -730,7 +735,7 @@ impl Course {
             let [x, y] = pose.offset;
             // it shrinks away with its part's content, or grows with it
             let size = match self.group.style.alone {
-                MorphAlone::Slide if !self.lone.is_empty() => 1.0,
+                MorphAlone::Slide | MorphAlone::Fade if !self.lone.is_empty() => 1.0,
                 _ => 0.6 + 0.4 * pose.alpha,
             };
             let [cx, cy] = look.rect.center();
@@ -809,18 +814,39 @@ impl Course {
                 (flow.one.1, Rect::around(nows)?)
             };
             let ([x, y], [rx, ry]) = (now.center(), rest.center());
+            // what no longer fits its shape goes before it sticks out of it,
+            // but not a box of its own, which the shape stands in for
+            let fits = if style.drops && !self.group.same && !self.owns(leaving, part) {
+                let small = (now.w / rest.w.max(1.0)).min(now.h / rest.h.max(1.0));
+                smooth(0.6, 0.97, small)
+            } else {
+                1.0
+            };
             return Some(Pose {
                 offset: [x - rx, y - ry],
                 alpha: match (self.group.same, leaving) {
                     (true, true) => 0.0,
                     (true, false) => 1.0,
-                    (false, true) => leaving_alpha(t, style.fade),
-                    (false, false) => arriving_alpha(t, style.fade),
+                    (false, true) => leaving_alpha(t, style.fade) * fits,
+                    (false, false) => arriving_alpha(t, style.fade) * fits,
                 },
                 clip: now,
             });
         }
         self.pose_alone(leaving, part, t)
+    }
+
+    /// Whether a part goes on drawing a box itself.
+    fn owns(&self, leaving: bool, part: usize) -> bool {
+        self.shapes.iter().any(|flow| {
+            let one = [flow.one];
+            let side = if flow.merging == leaving {
+                &flow.many[..]
+            } else {
+                &one[..]
+            };
+            side.iter().any(|(i, look, _)| *i == part && look.own)
+        })
     }
 
     /// The frames of the many at `t`, as their shapes go.

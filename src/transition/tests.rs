@@ -33,6 +33,9 @@ struct Log {
 struct Bench {
     tab: Tab,
     seconds: f32,
+    style: Option<MorphStyle>,
+    held: Option<(Tab, f32)>,
+    heard: Rc<RefCell<Vec<MorphFrame>>>,
     log: Rc<RefCell<Log>>,
 }
 
@@ -93,8 +96,17 @@ impl Render for Bench {
         self.log.borrow_mut().drawn.clear();
         let log = self.log.clone();
         let after = block("after", 10.0, &log);
-        let transition = ViewTransition::new("bench", self.tab)
+        let heard = self.heard.clone();
+        let mut transition = ViewTransition::new("bench", self.tab)
             .morph(["copy", "paste", "clear"], ["send"])
+            .on_frame(move |frame, _, _| heard.borrow_mut().push(frame));
+        if let Some(style) = self.style {
+            transition = transition.morph_style(style);
+        }
+        if let Some((from, t)) = self.held {
+            transition = transition.progress(from, t);
+        }
+        let transition = transition
             .seconds(self.seconds)
             .view(move |tab, _, cx| view(tab, &log, cx));
         div()
@@ -118,6 +130,9 @@ fn bench(cx: &mut TestAppContext) -> (Entity<Bench>, &mut VisualTestContext) {
     let (bench, cx) = cx.add_window_view(|_, _| Bench {
         tab: Tab::Edit,
         seconds: 1.0,
+        style: None,
+        held: None,
+        heard: Rc::default(),
         log: Rc::default(),
     });
     cx.run_until_parked();
@@ -336,6 +351,210 @@ fn a_slow_first_frame_does_not_skip_the_start(cx: &mut TestAppContext) {
     // the first frame took half the change's time to draw
     wait(0.5, cx);
     assert!(top("title", cx) > 33.0, "{}", top("title", cx));
+}
+
+#[gpui_kit::test]
+fn a_change_can_be_held_and_let_go(cx: &mut TestAppContext) {
+    let (bench, cx) = bench(cx);
+    let hold = |held, tab, cx: &mut VisualTestContext| {
+        bench.update(cx, |bench, cx| {
+            (bench.held, bench.tab) = (held, tab);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        wait(0.0, cx);
+    };
+    hold(Some((Tab::Edit, 0.5)), Tab::Share, cx);
+    let mid = top("title", cx);
+    assert!((mid - 17.0).abs() < 1.0, "{mid}");
+    // time does not move it, and it is not worked out again
+    wait(5.0, cx);
+    assert_eq!(top("title", cx), mid);
+    let last = bench.read_with(cx, |b, _| *b.heard.borrow().last().unwrap());
+    assert_eq!((last.progress, last.took), (0.5, Duration::ZERO));
+    // the ends are the views at rest
+    hold(Some((Tab::Edit, 0.0)), Tab::Share, cx);
+    assert_eq!(drawn(&bench, cx), [Tab::Edit]);
+    hold(Some((Tab::Edit, 1.0)), Tab::Share, cx);
+    assert_eq!(drawn(&bench, cx), [Tab::Share]);
+    // let go, it runs on from there
+    hold(Some((Tab::Edit, 0.6)), Tab::Share, cx);
+    hold(None, Tab::Share, cx);
+    assert_eq!(drawn(&bench, cx).len(), 2);
+    wait(0.45, cx);
+    assert_eq!(drawn(&bench, cx), [Tab::Share]);
+    // or back, if the key says so
+    hold(Some((Tab::Share, 0.3)), Tab::Edit, cx);
+    hold(None, Tab::Share, cx);
+    assert_eq!(drawn(&bench, cx).len(), 2);
+    wait(0.35, cx);
+    assert_eq!(drawn(&bench, cx), [Tab::Share]);
+}
+
+#[gpui_kit::test]
+fn a_third_view_sets_off_from_what_is_on_screen(cx: &mut TestAppContext) {
+    for style in [MorphStyle::classic(), MorphStyle::rain()] {
+        let (bench, cx) = bench(cx);
+        bench.update(cx, |bench, _| bench.style = Some(style));
+        choose(&bench, Tab::Share, cx);
+        wait(0.3, cx);
+        // the title of the view that arrives is on its way up
+        let before = top("title", cx);
+        assert!(before > 2.0, "{before}");
+        bench.update(cx, |bench, cx| {
+            bench.tab = Tab::Third;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert_eq!(drawn(&bench, cx), [Tab::Share, Tab::Third]);
+        assert!((top("title", cx) - before).abs() < 1.0, "no jump");
+        wait(0.001, cx);
+        wait(1.1, cx);
+        assert_eq!(drawn(&bench, cx), [Tab::Third]);
+    }
+}
+
+#[gpui_kit::test]
+fn raindrops_turn_round_without_a_jump(cx: &mut TestAppContext) {
+    let (bench, cx) = bench(cx);
+    bench.update(cx, |bench, _| bench.style = Some(MorphStyle::rain()));
+    for at in [0.2, 0.43, 0.5, 0.7] {
+        choose(&bench, Tab::Share, cx);
+        wait(at, cx);
+        let before = (top("send", cx), top("title", cx), top("copy", cx));
+        bench.update(cx, |bench, cx| {
+            bench.tab = Tab::Edit;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let after = (top("send", cx), top("title", cx), top("copy", cx));
+        assert!(
+            (before.0 - after.0).abs() < 1.0
+                && (before.1 - after.1).abs() < 1.0
+                && (before.2 - after.2).abs() < 1.0,
+            "{before:?} {after:?} at {at}"
+        );
+        wait(1.1, cx);
+        assert_eq!(drawn(&bench, cx), [Tab::Edit]);
+    }
+}
+
+#[gpui_kit::test]
+fn a_box_of_the_apps_own_is_taken_over(cx: &mut TestAppContext) {
+    struct Card {
+        second: bool,
+    }
+    const FILL: Rgba = Rgba {
+        r: 1.0,
+        g: 0.0,
+        b: 0.0,
+        a: 1.0,
+    };
+    impl Render for Card {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let view = ViewTransition::new("card", self.second)
+                .seconds(1.0)
+                .morph_style(MorphStyle {
+                    seconds: 1.0,
+                    shine: 0.0,
+                    ..MorphStyle::rain()
+                })
+                .morph([("card", 0usize)], [("card", 1usize)])
+                .view(|second, _, _| {
+                    let h = if second { 90.0 } else { 30.0 };
+                    div()
+                        .h(px(h))
+                        .bg(FILL)
+                        .rounded(px(6.0))
+                        .morph_box()
+                        .child("Card")
+                        .morph_part(("card", usize::from(second)))
+                });
+            div().w(px(W)).child(view)
+        }
+    }
+    start(cx);
+    let (card, cx) = cx.add_window_view(|_, _| Card { second: false });
+    cx.run_until_parked();
+    // gpui paints a round box in pieces, all of them with its bounds
+    let count = |cx: &mut VisualTestContext| {
+        cx.update(|window, _| {
+            let quads = window.painted_quads().into_iter();
+            let mut found: Vec<_> = quads
+                .filter(|q| q.background.as_solid().map(Rgba::from) == Some(FILL))
+                .map(|q| q.bounds)
+                .collect();
+            found.dedup();
+            found.len()
+        })
+    };
+    assert_eq!(count(cx), 1);
+    card.update(cx, |card, cx| {
+        card.second = true;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    wait(0.001, cx);
+    // at every moment there is one box, and it is all there
+    for _ in 0..12 {
+        assert_eq!(count(cx), 1);
+        wait(0.1, cx);
+    }
+    assert_eq!(count(cx), 1);
+}
+
+#[gpui_kit::test]
+fn droplets_join_near_and_let_go_far(cx: &mut TestAppContext) {
+    struct Two {
+        gap: f32,
+        style: MorphStyle,
+    }
+    impl Render for Two {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let drop = |x: f32| Droplet {
+                bounds: Bounds::new(point(px(x), px(20.0)), size(px(40.0), px(40.0))),
+                radius: 20.0,
+                fill: Rgba {
+                    r: 1.0,
+                    g: 0.0,
+                    b: 0.0,
+                    a: 1.0,
+                },
+            };
+            let drops = [drop(20.0), drop(60.0 + self.gap)];
+            div()
+                .relative()
+                .size_full()
+                .child(Droplets::new("two", drops).style(self.style))
+        }
+    }
+    start(cx);
+    let style = MorphStyle {
+        shine: 0.0,
+        wobble: 0.0,
+        ..MorphStyle::rain()
+    };
+    let gap = style.release + 10.0;
+    let (two, cx) = cx.add_window_view(|_, _| Two { gap, style });
+    cx.run_until_parked();
+    // each on its own is a box; run together they are one path
+    let mut apart = |gap: f32| {
+        two.update(cx, |two, cx| {
+            two.gap = gap;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        wait(1.0, cx);
+        wait(1.0, cx);
+        cx.update(|window, _| !window.painted_quads().is_empty())
+    };
+    let between = (style.join + style.release) * 0.5;
+    assert!(apart(style.release + 10.0));
+    assert!(apart(between), "not near enough to join");
+    assert!(!apart(style.join - 1.0));
+    assert!(!apart(between), "it holds on");
+    assert!(apart(style.release + 5.0));
+    assert!(apart(between), "and has let go");
 }
 
 /// The boxes painted in the last frame with `color`, by left edge.

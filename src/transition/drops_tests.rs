@@ -174,7 +174,9 @@ fn nothing_jumps_from_one_frame_to_the_next() {
     each(|from, to, style| {
         let course = course(from, to, style);
         let steps = 1000;
-        let whole = extent(&course.paint(0.0)).0.max(extent(&course.paint(1.0)).0);
+        let whole = extent(&course.paint(0.0))
+            .0
+            .max(extent(&course.paint(1.0)).0);
         let mut last: Option<(f32, [f32; 4])> = None;
         for i in 0..=steps {
             let (area, hull) = extent(&course.paint(i as f32 / steps as f32));
