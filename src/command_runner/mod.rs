@@ -430,8 +430,9 @@ pub enum CommandRunnerEvent {
     Ran(SharedString),
 }
 
-/// The command runner of a window: its commands, and what is typed and
-/// chosen while it is open. See the [module docs](self).
+/// A bar that opens over the window, suggests the app's commands as the
+/// user types and runs the chosen one. It holds the commands, and what is
+/// typed and chosen while it is open. See the [module docs](self).
 pub struct CommandRunner {
     commands: Vec<Command>,
     input: Entity<InputState>,

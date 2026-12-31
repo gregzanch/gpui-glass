@@ -111,6 +111,7 @@ impl Column {
         self
     }
 
+    /// Cells and header in the middle of the column.
     pub fn center(mut self) -> Self {
         self.align = Align::Center;
         self
@@ -621,7 +622,8 @@ impl Keeper {
     }
 }
 
-/// A table. See the [module docs](self).
+/// Rows and columns that sort and select, drawing only the rows in view.
+/// See the [module docs](self).
 #[derive(IntoElement)]
 pub struct Table {
     edit: Option<crate::widgets::ChangeHandler<Vec<CellEdit>>>,

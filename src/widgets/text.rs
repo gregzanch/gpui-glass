@@ -83,6 +83,8 @@ impl TextRow {
     }
 }
 
+/// A label over a one-line text box holding `value`, which reports every
+/// change.
 pub fn text_row(
     id: impl Into<ElementId>,
     label: impl Into<RichText>,
@@ -175,6 +177,8 @@ pub struct TextAreaRow {
     on_change: ChangeHandler<String>,
 }
 
+/// A label over a text box of several lines, `rows` of them showing, which
+/// reports every change.
 pub fn text_area_row(
     id: impl Into<ElementId>,
     label: impl Into<RichText>,

@@ -231,7 +231,7 @@ enum Piece {
     },
 }
 
-/// Text in several styles, with math in it: see the [module](self).
+/// Text in several styles, with math in it. See the [module](self).
 ///
 /// Any string is one (`RichText::from("plain")`), and so is a [`Span`],
 /// which is how the crate's labels take all three.

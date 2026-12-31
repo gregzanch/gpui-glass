@@ -327,6 +327,7 @@ impl<P: TabId> GlassPanel<P> {
         self
     }
 
+    /// Show the header alone, with the [`summary`](Self::summary) in it.
     pub fn minimized(mut self, minimized: bool) -> Self {
         self.minimized = minimized;
         self
@@ -338,6 +339,7 @@ impl<P: TabId> GlassPanel<P> {
         self
     }
 
+    /// What the panel holds. It scrolls when it is taller than the panel.
     pub fn body(mut self, body: impl IntoElement) -> Self {
         self.body = Some(body.into_any_element());
         self
@@ -358,11 +360,14 @@ impl<P: TabId> GlassPanel<P> {
         self
     }
 
+    /// Called when the close button is pressed. Without it there is none.
     pub fn on_close(mut self, f: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_close = Some(Rc::new(f));
         self
     }
 
+    /// Called when the button that minimizes and restores is pressed.
+    /// Without it there is none.
     pub fn on_minimize(mut self, f: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_minimize = Some(Rc::new(f));
         self

@@ -86,6 +86,8 @@ impl SliderSpec {
         self
     }
 
+    /// Snap to multiples of `step` along the rail. A typed value is snapped
+    /// too only when the slider is [`strict`](Self::strict).
     pub fn step(mut self, step: f64) -> Self {
         self.step = Some(step);
         self

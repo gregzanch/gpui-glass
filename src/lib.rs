@@ -100,6 +100,8 @@
 //!   the app's user guide.
 //! - [`icons`]: stroke icons, a macro to add an app's own, and the asset
 //!   source that serves them.
+//! - [`catalog`]: every widget with its properties and variants, as JSON
+//!   that a design tool or a coding agent can read.
 //! - [`debug`]: debug mode. Every control says what it is (role, label,
 //!   value) to gpui-kit's tests and driver, a key writes what the windows
 //!   hold and the app's recorded state to a file, and another outlines
@@ -134,6 +136,7 @@
 pub mod app;
 pub mod app_layout;
 pub mod bind;
+pub mod catalog;
 pub mod code;
 pub mod color_picker;
 pub mod command_runner;
@@ -266,6 +269,7 @@ mod guide {
         morph_lab: "morph-lab.md",
         saving: "saving.md",
         testing: "testing.md",
+        catalog: "catalog.md",
         reference_expressions: "reference/expressions.md",
     }
 }

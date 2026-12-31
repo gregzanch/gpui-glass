@@ -14,6 +14,8 @@ On **Feedback and Data**, scroll below the main board to [Scientific plots](scie
 
 The file is kept in step with the code: a change to how a control looks is made in both.
 
+The [widget catalog](catalog.md) lists the same controls for a program to read, with their properties and the code that makes them.
+
 ## Use it in your own design file
 
 The file is published as a local library. In your app's design file, add it as a library and place its components from the Assets panel. Set the **Theme** mode on a frame to see everything inside it in another color preset. When the library changes, FigCraft offers the update.

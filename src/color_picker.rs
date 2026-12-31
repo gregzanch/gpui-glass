@@ -242,6 +242,8 @@ pub struct ColorSwatch {
     on_change: ColorHandler,
 }
 
+/// A swatch of `value` that opens a picker with a hex field, sliders and
+/// ready colors, and reports each color as it is chosen.
 pub fn color_swatch(
     id: impl Into<ElementId>,
     value: [u8; 3],

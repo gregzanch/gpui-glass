@@ -152,7 +152,8 @@ const LOCK_INSET: f32 = 3.;
 /// first is `plot-legend-0`.
 pub const PLOT_LEGEND: &str = "plot-legend";
 
-/// A plot. See the [module](self) for what it does.
+/// A plot of engineering data that the user pans, zooms, restyles and
+/// annotates. See the [module](self) for what it does.
 #[derive(IntoElement)]
 pub struct Plot {
     id: ElementId,

@@ -761,6 +761,8 @@ scripts/install-skill.sh              # --link keeps it in step with this checko
 
 ## Design library and the FigCraft skill
 
+`assets/widgets.json`, which is also `gpui_glass::catalog::JSON`, lists every widget for a program to read: an id that stays, the properties, the variants, the Rust that makes it and an example. The guide's [Widget catalog](https://gregzanch.github.io/gpui-glass/catalog.html) page explains it.
+
 `assets/gpui-glass.figcraft` is the crate as a [FigCraft](https://github.com/gregzanch/figcraft/tree/offline) design file, for mockups that look like the coded result: the palette as color variables with a mode per `ThemePreset`, the density tokens, the text styles, all the icons, and every control as a component with its states (pages Foundations, Icons, Widgets, Panels and Toolbar, Feedback and Data, Mockups). It is published as a local library, so your app's own design file can place its components and take their updates. It needs the Geist fonts of `assets/fonts` installed.
 
 `skills/gpui-glass-figcraft` is an agent skill for working on such files, this one or an app's own: how to read, change and render them with `figcraft-cli`, and how to keep a design file in step with the code. The tool works on the file itself, offline, with no plugin, server or open window:

@@ -174,6 +174,7 @@ impl<T: Copy + PartialEq + 'static> Segmented<T> {
         self
     }
 
+    /// Called with the value the user chose.
     pub fn on_change(mut self, f: impl Fn(T, &mut Window, &mut App) + 'static) -> Self {
         self.on_change = Some(Rc::new(f));
         self

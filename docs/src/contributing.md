@@ -33,6 +33,7 @@ RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
 - Work lands on `staging`. It goes into `main` once CI has passed there.
 - A change an app can notice gets a line under "Unreleased" in `CHANGELOG.md`.
 - A change to how something looks is also made in the [design library](design-library.md).
+- A new widget, or a setter or doc comment that changes, is also in the [widget catalog](catalog.md#keeping-it-up-to-date): write the file again.
 - A change to what something does, or a new part, is described in this guide.
 
 `AGENTS.md` has the full conventions, for people and for coding agents. `RELEASING.md` has how a release is cut.

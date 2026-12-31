@@ -7,6 +7,7 @@ Each module's page on docs.rs has every type and method. `prelude` brings in the
 | [`app`](https://docs.rs/gpui-glass/latest/gpui_glass/app/) | `GlassApp`, `root` | [Getting started](../getting-started.md) |
 | [`app_layout`](https://docs.rs/gpui-glass/latest/gpui_glass/app_layout/) | `Layout`, `Section`, `LayoutSizes` | [Tiled layouts](../tiled-layouts.md) |
 | [`bind`](https://docs.rs/gpui-glass/latest/gpui_glass/bind/) | `Bind` | [Binding values](../binding.md) |
+| [`catalog`](https://docs.rs/gpui-glass/latest/gpui_glass/catalog/) | `JSON`: every widget, for a program to read | [Widget catalog](../catalog.md) |
 | [`code`](https://docs.rs/gpui-glass/latest/gpui_glass/code/) | `CodeBlock`, `highlight` | [Styled text, code and math](../styled-text.md) |
 | [`color_picker`](https://docs.rs/gpui-glass/latest/gpui_glass/color_picker/) | `color_swatch` | [Switches, choices, text and buttons](../controls.md) |
 | [`command_runner`](https://docs.rs/gpui-glass/latest/gpui_glass/command_runner/) | `CommandRunner`, `Command`, `bind_key` | [Command runner](../command-runner.md) |
