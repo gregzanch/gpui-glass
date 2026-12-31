@@ -2,6 +2,17 @@
 
 The notes behind each piece of work, newest first. What each release changed for an app is in `CHANGELOG.md`.
 
+- [x] Raindrop morphs, more complex view transitions and the Morph Lab, asked for by Greg.
+  - What: `MorphStyle` with `classic`, `rain`, `syrup` and `snappy`; `morph_style`, `morph_with`, `progress`, `show_outlines`, `on_frame`, `morph_box` and `Droplets`; `examples/morph_lab.rs`. New files: `src/transition/style.rs`, `drops.rs`, `droplets.rs`, `drops_tests.rs`.
+  - How: still a function of one number and no simulation, so a change can be held, scrubbed and turned round. A merge gathers the drops in a row, opens a neck and pulls them into the whole; a split does it with its own times and a longer reach. Outlines are held to the area of the drops they are made of.
+  - Decisions: `classic` stays the default until Greg has picked numbers in the Lab. Turning round goes back over the same way, so a merge that is turned round does not play as a split. A third view sets off from the shapes on screen.
+  - Speed: the plan is kept between frames, buffers are reused, and a coarser grid has its points moved onto the curve. Old and new run in turn 25 times on the same loaded 24-thread Linux machine, medians: 0.179 ms a frame before, 0.141 for `classic`, 0.159 for `rain`, 0.220 for `syrup`; worst frame 0.365 before, 0.326, 0.443 and 0.441. In the Lab's mixed scene, live, 0.79 ms at worst.
+  - Found on the way: gpui puts elements on whole device pixels, which the measurement did not allow for, so shapes shifted by up to half a pixel each frame.
+  - Known: groups move by themselves, so in two to three the shapes can overlap. Rails and handles keep the even blend, with the timing of the style. Corners are still circular arcs while moving.
+  - Design library: no control looks different at rest, so nothing to redraw there.
+  - Verified on Linux: CI's commands (790 tests passed, 5 ignored), `mdbook build docs`, `scripts/test-release.sh`, and the Lab on a virtual screen with software Vulkan: frames of ten of the eleven scenes looked at, drops dragged together and apart, tabs changed in the middle of a change, a slider changed and kept. Not run on macOS or Windows.
+  - Commits b9e4fa9, dd6462a and 94ed2a3, on the branch `morph-lab`.
+
 - [x] Prepare 2.0.0 from staging, including FigCraft (PR 25) and view transitions (PR 24).
   - The 1.8.0 candidate never shipped. The 2.0.0 notes cover all changes since 1.7.0. Updated the guide, dependency examples and starter manifest for the new major version.
   - FigCraft CLI 0.21.0 on macOS read six pages, 29 styles and 123 variables. Inspected the Widgets mockup with Helvetica Neue substituted for the missing Geist fonts.
