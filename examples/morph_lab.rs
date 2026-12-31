@@ -46,7 +46,8 @@ use gpui_glass::transition::MorphFrame;
 use gpui_kit::component::input::Enter;
 
 use presets::{
-    Knob, Shelf, Tuned, ALONES, ALONE_HELP, DROP, DROPS_HELP, EASES, EASE_HELP, SETTLE, TIMING,
+    Knob, Shelf, Tuned, ALONES, ALONE_HELP, DROP, DROPS_HELP, EASES, EASE_HELP, LIGHT, SETTLE,
+    TEXTS, TEXT_HELP, TIMING, WORDS,
 };
 use scenes::{Board, HEARD, SCENES, TAB_COUNT};
 
@@ -774,6 +775,20 @@ impl Lab {
                         this.keep();
                     })),
             );
+        let light = self.knobs(LIGHT, cx);
+        let words = div()
+            .flex()
+            .flex_col()
+            .gap(sizes(cx).space_m)
+            .child(
+                Segmented::new("text", style.text, &TEXTS)
+                    .help(TEXT_HELP)
+                    .on_change(cx.bind(|this: &mut Self, text| {
+                        this.tuned().style.text = text;
+                        this.keep();
+                    })),
+            )
+            .child(self.knobs(WORDS, cx));
         let group = controls::Collapsing::new;
         let body = div()
             .flex()
@@ -783,7 +798,9 @@ impl Lab {
             .child(group("clock", "Clock").child(self.clock(cx)))
             .child(group("timing", "Timing and way").child(timing))
             .child(group("shape", "Drops").child(drops))
-            .child(group("landing", "Landing").child(landing));
+            .child(group("landing", "Landing").child(landing))
+            .child(group("light", "Light and shadow").child(light))
+            .child(group("words", "Words").child(words));
         let gear = widgets::icon_button(
             "interface-settings",
             Glyph::Gear,
@@ -969,9 +986,13 @@ mod tests {
     #[gpui_kit::test]
     fn the_panel_takes_no_room_from_the_examples(cx: &mut TestAppContext) {
         let (bench, cx) = lab(None, cx);
+        // tall enough for all the rows; in less they are scrolled
+        const TALL: f32 = 1200.0;
+        cx.simulate_resize(size(px(1400.0), px(TALL)));
+        cx.run_until_parked();
         let tiles = |cx: &mut VisualTestContext| {
             [
-                "tile:Two into one",
+                "tile:Paragraph to paragraph",
                 "tile:Drag the drops",
                 "tile:Mixed controls",
             ]
@@ -982,7 +1003,7 @@ mod tests {
         assert_eq!(before[0].origin, point(px(theme::EDGE), px(theme::EDGE)));
         let corner = before[2].bottom_right();
         assert!((f32::from(corner.x) - (1400.0 - theme::EDGE)).abs() < 1.0);
-        assert!((f32::from(corner.y) - (900.0 - theme::EDGE)).abs() < 1.0);
+        assert!((f32::from(corner.y) - (TALL - theme::EDGE)).abs() < 1.0);
         bench.update(cx, |lab, cx| {
             lab.layout.update(cx, |layout, _| {
                 let group = layout.group_of(LabPane::Controls).expect("it has a panel");

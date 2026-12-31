@@ -185,23 +185,24 @@ fn shapes(
     bridges: Vec<(usize, usize, Bridge)>,
     s: &MorphStyle,
 ) -> Vec<Painted> {
+    let lights = s.lights(1.0);
     let plain = |outline, fill, drops| Painted {
         outline,
         fill,
         edge: Rgba::default(),
         edge_w: 0.0,
-        shine: s.shine,
+        lights,
         drops,
     };
     let fluid = Fluid::pooled(drops.clone(), bridges);
-    if s.shine <= 0.0 && !fluid.joined() {
+    if !lights.any() && !fluid.joined() {
         let each = drops.into_iter().zip(fills);
         return each
             .map(|(drop, &fill)| plain(Outline::Box(drop), fill, 1))
             .collect();
     }
     let rects: Vec<Rect> = drops.iter().map(|d| d.rect).collect();
-    let (outer, inner) = fluid.outline(if s.shine > 0.0 { super::plan::RIM } else { 0.0 });
+    let (outer, inner) = fluid.outline(0.0);
     blobs(outer, inner, &rects)
         .into_iter()
         .map(|mut blob| {

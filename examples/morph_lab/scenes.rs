@@ -21,7 +21,70 @@ pub struct Scene {
 }
 
 /// The changes that the clock runs, in the order of their tiles.
-pub const SCENES: [Scene; 18] = [
+pub const SCENES: [Scene; 23] = [
+    Scene {
+        // the words of one tab turn into those of the next
+        name: "Paragraph to paragraph",
+        morphs: &[(&["rain"], &["sea"])],
+        side: |lab, second, cx| match second {
+            false => page(lab, cx).child(note("rain", RAIN, 1.0, cx)),
+            true => page(lab, cx).child(note("sea", SEA, 1.0, cx)),
+        },
+    },
+    Scene {
+        // one part in both views, with other words in it
+        name: "The same box, new words",
+        morphs: &[],
+        side: |lab, second, cx| {
+            page(lab, cx).child(note("quote", if second { SEA } else { RAIN }, 1.0, cx))
+        },
+    },
+    Scene {
+        name: "Two notes into one",
+        morphs: &[(&["left note", "right note"], &["note"])],
+        side: |lab, second, cx| match second {
+            false => page(lab, cx).child(
+                row(cx)
+                    .child(note("left note", "Two drops, side by side.", 0.5, cx))
+                    .child(note("right note", "Each says half of it.", 0.5, cx)),
+            ),
+            true => page(lab, cx).child(note("note", RAIN, 1.0, cx)),
+        },
+    },
+    Scene {
+        name: "Button to article",
+        morphs: &[(&["Read on"], &["article"])],
+        side: |lab, second, cx| match second {
+            false => page(lab, cx).child(chips(&["Read on"], cx)),
+            true => page(lab, cx).child(note("article", SEA, 1.0, cx)),
+        },
+    },
+    Scene {
+        name: "Headline moves",
+        morphs: &[(&["headline"], &["small headline"])],
+        side: |lab, second, cx| {
+            let line = |name, size: f32, cx: &App| {
+                div()
+                    .px(sizes(cx).space_l)
+                    .py(sizes(cx).space_m)
+                    .rounded(theme::scaled(14.0, cx))
+                    .bg(pal(cx).chip)
+                    .morph_box()
+                    .text_size(theme::scaled(size, cx))
+                    .text_color(pal(cx).ink)
+                    .child(LiquidText::new("Liquid"))
+                    .morph_part(name)
+            };
+            match second {
+                false => page(lab, cx).child(row(cx).child(line("headline", 46.0, cx))),
+                true => page(lab, cx).justify_start().child(div().flex().child(line(
+                    "small headline",
+                    20.0,
+                    cx,
+                ))),
+            }
+        },
+    },
     Scene {
         name: "Two into one",
         morphs: &[(&["Copy", "Paste"], &["Send"])],
@@ -386,6 +449,25 @@ fn line(name: &'static str, cx: &App) -> impl IntoElement {
         .text_size(pt(theme::TEXT_SMALL, cx))
         .text_color(pal(cx).ink_2)
         .child(name)
+        .morph_part(name)
+}
+
+const RAIN: &str = "Rain on a window gathers slowly. Two drops lean toward each other, touch, \
+                    and are one before you can say which was which.";
+const SEA: &str = "Seen through water, a straight line is never quite straight. The page has \
+                   not moved. Only the light has taken another way.";
+
+/// A block of text in a box, `share` of its row wide.
+fn note(name: &'static str, words: &'static str, share: f32, cx: &App) -> impl IntoElement {
+    div()
+        .w(relative(share))
+        .p(sizes(cx).space_l)
+        .rounded(theme::scaled(12.0, cx))
+        .bg(pal(cx).chip)
+        .morph_box()
+        .text_size(pt(theme::TEXT_BODY, cx))
+        .text_color(pal(cx).ink)
+        .child(LiquidText::new(words))
         .morph_part(name)
 }
 

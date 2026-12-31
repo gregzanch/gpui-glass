@@ -4,6 +4,38 @@
 use super::{MORPH_S, STRETCH};
 use crate::motion::{ease_in_out, lerp};
 
+/// How wide the light on a rim is unless told, in points.
+const RIM: f32 = 1.5;
+
+/// The lights and shadows on a shape at one point of the way.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(super) struct Lights {
+    pub shine: f32,
+    pub glint: f32,
+    pub backlight: f32,
+    pub shade: f32,
+    pub shadow: f32,
+    /// Where the light is, in degrees clockwise from above.
+    pub from: f32,
+    pub rim: f32,
+    pub reach: f32,
+    pub far: f32,
+    pub soft: f32,
+}
+
+impl Lights {
+    /// Whether there is any: a shape with none can be a plain box.
+    pub fn any(&self) -> bool {
+        self.shine + self.glint + self.backlight + self.shade + self.shadow > 0.0
+    }
+
+    /// The way to the light, one point long.
+    pub fn way(&self) -> [f32; 2] {
+        let (sin, cos) = self.from.to_radians().sin_cos();
+        [sin, -cos]
+    }
+}
+
 /// How the parts of a view speed up and slow down on their way.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum MorphEase {
@@ -42,6 +74,26 @@ pub enum MorphAlone {
     Bud,
 }
 
+/// What the words of a [`LiquidText`](super::LiquidText) do while the part
+/// they are in turns into another.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum MorphText {
+    /// They keep their shape and fade, as any other content does.
+    #[default]
+    Fade,
+    /// Whole letters are carried along by the water. It works with every
+    /// font and costs no more than the text at rest.
+    Drift,
+    /// The letters themselves bend, as if they were seen through the drop.
+    /// It needs the outlines of the font: see
+    /// [`add_text_outlines`](super::add_text_outlines). Letters it has none
+    /// for drift.
+    Lens,
+    /// As `Lens`, and the old words turn into the new ones where a ring of
+    /// water runs out across them, instead of all at once.
+    Wave,
+}
+
 /// How the parts of one view turn into those of the next.
 ///
 /// Start from [`classic`](Self::classic), [`rain`](Self::rain),
@@ -67,8 +119,8 @@ pub struct MorphStyle {
     pub seconds: f32,
     /// Whether shapes move as drops of water do. Without it they blend
     /// evenly from the one view to the other, a split is a merge run
-    /// backwards, and only `seconds`, `neck`, `fade`, `alone` and `shine`
-    /// have a say.
+    /// backwards, and only `seconds`, `neck`, `fade`, `alone`, the lights
+    /// and shadows, and what is about text have a say.
     pub drops: bool,
     /// How parts speed up and slow down on the way.
     pub ease: MorphEase,
@@ -116,8 +168,48 @@ pub struct MorphStyle {
     /// ones hold comes up as long before the end.
     pub fade: f32,
     /// How bright the light on the rim of a moving shape is, 0 to 1. It is
-    /// gone at both ends of the change.
+    /// gone at both ends of the change, and so are the other lights and the
+    /// shadows below.
     pub shine: f32,
+    /// Where the light comes from, in degrees clockwise from straight
+    /// above. The rim, the glint, the shade and the shadow all follow it.
+    pub light: f32,
+    /// How wide the light on the rim is, in points.
+    pub rim: f32,
+    /// How far across the shape the light on the rim reaches, 0 to 1.
+    pub rim_reach: f32,
+    /// How bright the glint is, 0 to 1: a crescent just inside the rim on
+    /// the side of the light.
+    pub glint: f32,
+    /// How bright the light is that comes out on the far side, 0 to 1, as
+    /// it does from a drop of water.
+    pub backlight: f32,
+    /// How dark the inside is on the side away from the light, 0 to 1.
+    pub shade: f32,
+    /// How dark the shadow is that a moving shape casts, 0 to 1.
+    pub shadow: f32,
+    /// How far the shadow falls, in points.
+    pub shadow_far: f32,
+    /// How soft the edge of the shadow is, in points.
+    pub shadow_soft: f32,
+    /// What the words of a [`LiquidText`](super::LiquidText) do. The six
+    /// numbers after this are for them alone.
+    pub text: MorphText,
+    /// How well a block of text keeps to the shape it is in, 0 to 1: at 1
+    /// it is pressed together and drawn out with it.
+    pub squeeze: f32,
+    /// How strongly the curved edge of a drop bends the text behind it, in
+    /// points. Above 0 the middle is magnified, below 0 it is made smaller.
+    /// It is held to what does not fold the text over itself.
+    pub refraction: f32,
+    /// How far in from the edge the drop is curved, in points.
+    pub lens: f32,
+    /// How far the ring that runs across the text moves it, in points.
+    pub ripple: f32,
+    /// The length of the waves of that ring, in points.
+    pub ripple_length: f32,
+    /// How far the bent text comes apart into colors, 0 to 1.
+    pub dispersion: f32,
     /// What a named part with no partner does.
     pub alone: MorphAlone,
 }
@@ -138,6 +230,7 @@ impl MorphStyle {
             neck: STRETCH,
             fade: 0.55,
             shine: 0.0,
+            text: MorphText::Fade,
             alone: MorphAlone::Fade,
             ..Self::rain()
         }
@@ -168,6 +261,22 @@ impl MorphStyle {
             damping: 3.0,
             fade: 0.5,
             shine: 0.35,
+            light: 0.0,
+            rim: RIM,
+            rim_reach: 0.6,
+            glint: 0.0,
+            backlight: 0.0,
+            shade: 0.0,
+            shadow: 0.0,
+            shadow_far: 6.0,
+            shadow_soft: 16.0,
+            text: MorphText::Lens,
+            squeeze: 0.8,
+            refraction: 5.0,
+            lens: 40.0,
+            ripple: 2.5,
+            ripple_length: 48.0,
+            dispersion: 0.25,
             alone: MorphAlone::Scale,
         }
     }
@@ -186,6 +295,10 @@ impl MorphStyle {
             bead: 0.0,
             wobble: 1.5,
             bounces: 1.0,
+            refraction: 9.0,
+            lens: 70.0,
+            ripple: 1.5,
+            ripple_length: 90.0,
             ..Self::rain()
         }
     }
@@ -208,6 +321,8 @@ impl MorphStyle {
             wobble: 2.5,
             bounces: 1.5,
             shine: 0.0,
+            ripple: 1.5,
+            dispersion: 0.0,
             ..Self::rain()
         }
     }
@@ -246,6 +361,48 @@ impl MorphStyle {
             damping 0.0 20.0
             fade 0.05 1.0
             shine 0.0 1.0
+            light -360.0 360.0
+            rim 0.25 12.0
+            rim_reach 0.05 1.0
+            glint 0.0 1.0
+            backlight 0.0 1.0
+            shade 0.0 1.0
+            shadow 0.0 1.0
+            shadow_far 0.0 60.0
+            shadow_soft 0.0 60.0
+            squeeze 0.0 1.0
+            refraction -40.0 40.0
+            lens 4.0 200.0
+            ripple 0.0 40.0
+            ripple_length 8.0 400.0
+            dispersion 0.0 1.0
+        }
+    }
+
+    /// The lights and shadows, `by` as strong as they get.
+    pub(super) fn lights(&self, by: f32) -> Lights {
+        // what is too faint to see is not worth a path
+        let strong = |v: f32| if v * by > 0.004 { v * by } else { 0.0 };
+        Lights {
+            shine: strong(self.shine),
+            glint: strong(self.glint),
+            backlight: strong(self.backlight),
+            shade: strong(self.shade),
+            shadow: strong(self.shadow),
+            from: self.light,
+            rim: self.rim,
+            reach: self.rim_reach,
+            far: self.shadow_far,
+            soft: self.shadow_soft,
+        }
+    }
+
+    /// How far past a shape its shadow can be seen, in points.
+    pub(super) fn cast(&self) -> f32 {
+        if self.shadow > 0.0 {
+            self.shadow_far + self.shadow_soft
+        } else {
+            0.0
         }
     }
 

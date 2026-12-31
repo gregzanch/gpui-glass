@@ -714,7 +714,7 @@ pub(super) fn blobs(outer: Vec<Loop>, inner: Vec<Loop>, rects: &[Rect]) -> Vec<B
 }
 
 /// Twice the area inside a loop, with a sign for the way it runs.
-fn area(line: &Loop) -> f32 {
+pub(super) fn area(line: &Loop) -> f32 {
     (0..line.len())
         .map(|i| {
             let (a, b) = (line[i], line[(i + 1) % line.len()]);

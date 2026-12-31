@@ -776,6 +776,9 @@ fn measured(cx: &mut TestAppContext, corners: crate::corners::CornerStyle) -> Ve
                 shapes: Rc::default(),
                 outlines: false,
                 bleed: BLEED,
+                alphas: [1.0; 2],
+                turned: false,
+                words: [1.0; 2],
                 measured: None,
             }
         }

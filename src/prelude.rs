@@ -172,7 +172,9 @@ pub use crate::menu_bar::MenuBar;
 pub use crate::toolbar::{tool_for_key, ToolButton, Toolbar, ToolbarEdge};
 
 // one view turning into the next
-pub use crate::transition::{MorphBox, MorphPart, MorphShape, MorphStyle, ViewTransition};
+pub use crate::transition::{
+    LiquidText, MorphBox, MorphPart, MorphShape, MorphStyle, MorphText, ViewTransition,
+};
 
 // every command of the app by name
 pub use crate::command_runner::{Command, CommandRunner};

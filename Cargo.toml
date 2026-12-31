@@ -37,7 +37,6 @@ math = [
     "dep:ratex-layout",
     "dep:ratex-parser",
     "dep:ratex-types",
-    "dep:ttf-parser",
 ]
 # gpui's headless test windows, for this crate's widget tests and for apps
 # that test their own views
@@ -64,8 +63,9 @@ ratex-katex-fonts = { version = "0.1.16", optional = true }
 ratex-layout = { version = "0.1.16", default-features = false, optional = true }
 ratex-parser = { version = "0.1.16", default-features = false, optional = true }
 ratex-types = { version = "0.1.16", optional = true }
-# reads the outlines of those fonts; gpui's own SVG drawing brings it too
-ttf-parser = { version = "0.25", optional = true }
+# reads the outlines of those fonts, and of the text a view transition bends;
+# gpui's own SVG drawing brings it too
+ttf-parser = "0.25"
 # Real-input transforms for the player's spectrum and spectrogram.
 realfft = "3.5"
 futures-lite = "2"

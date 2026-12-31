@@ -59,6 +59,9 @@
 //! outline is worked out on the processor and painted as a path, and what a
 //! part holds fades without a blur. Nothing is worked out between changes.
 //!
+//! Words fade too, unless they are a [`LiquidText`]: that bends with the
+//! drop it is in, as [`MorphStyle::text`] says.
+//!
 //! # While it runs
 //!
 //! The view that leaves is drawn from the app's state as it is now, takes
@@ -84,9 +87,14 @@ mod drops;
 #[cfg(test)]
 mod drops_tests;
 mod fluid;
+mod light;
 mod plan;
 mod shell;
 mod style;
+mod text;
+#[cfg(test)]
+mod text_tests;
+mod water;
 // gpui test windows need its test-support
 #[cfg(all(test, feature = "test-support"))]
 mod tests;
@@ -97,7 +105,8 @@ use plan::{Course, Outline, Painted, Pose, Rest};
 pub(crate) use plan::{Kind, Look};
 use shell::{enter, scope, Held, PartNow, Probe, Scope, View};
 pub(crate) use shell::{flying, note, Shelled};
-pub use style::{MorphAlone, MorphEase, MorphStyle};
+pub use style::{MorphAlone, MorphEase, MorphStyle, MorphText};
+pub use text::{add_text_outlines, LiquidText};
 
 /// How long one view takes to become the next, in seconds.
 pub const MORPH_S: f32 = 0.5;
@@ -548,6 +557,16 @@ impl Plan {
     }
 }
 
+impl Plan {
+    /// The water that the part called `name` of one of the two views is
+    /// seen through at `p` of the way: the first one's if `first`.
+    fn water(&self, first: bool, parts: &[Rest], name: &ElementId, p: f32) -> Option<water::Water> {
+        let i = parts.iter().position(|rest| rest.id == *name)?;
+        let mut courses = self.courses.iter();
+        courses.find_map(|course| course.water(first, i, parts[i].frame, p))
+    }
+}
+
 /// Whether two measurements are the same but for rounding.
 fn alike(a: &[Rest], b: &[Rest]) -> bool {
     let near = |a: Rect, b: Rect| {
@@ -738,6 +757,11 @@ struct Moment<K> {
     shapes: Rc<Vec<Painted>>,
     /// Whether the shapes were worked out for this frame.
     fresh: bool,
+    /// The way both views are on, how far along it they are and whether
+    /// they go back over it. `None` until they are measured.
+    way: Option<(Rc<Plan>, f32, bool)>,
+    /// How much of the bending text in each view there is.
+    words: [f32; 2],
 }
 
 impl<K: Clone> Flight<K> {
@@ -749,7 +773,18 @@ impl<K: Clone> Flight<K> {
             plan::leaving_alpha(self.t, fade),
             plan::arriving_alpha(self.t, fade),
         ];
-        alphas[usize::from(self.turned)] *= self.first_alpha();
+        // there has to be text to see the bend on, so words stay longer and
+        // are clearer than what else the parts hold; but two paragraphs over
+        // each other are neither, so not by much
+        let longer = (fade + 0.06).min(1.0);
+        let mut words = [
+            plan::leaving_alpha(self.t, longer).sqrt(),
+            plan::arriving_alpha(self.t, longer).sqrt(),
+        ];
+        for alphas in [&mut alphas, &mut words] {
+            alphas[usize::from(self.turned)] *= self.first_alpha();
+        }
+        let mut way = None;
         let (poses, shapes, fresh) = match (&self.carried, self.measured) {
             // nothing is known of the next view yet: the first stays as it
             // was caught
@@ -774,6 +809,7 @@ impl<K: Clone> Flight<K> {
                     }
                 };
                 self.drawn = Some((p, shapes.clone()));
+                way = Some((plan, p, self.turned));
                 (poses, shapes, fresh)
             }
         };
@@ -787,6 +823,8 @@ impl<K: Clone> Flight<K> {
             alphas,
             shapes,
             fresh,
+            way,
+            words,
         }
     }
 }
@@ -869,6 +907,8 @@ impl<K: Clone + PartialEq + Debug + 'static> RenderOnce for ViewTransition<K> {
             shapes,
             alphas,
             fresh,
+            way,
+            words,
         }) = now
         else {
             return frame;
@@ -890,7 +930,19 @@ impl<K: Clone + PartialEq + Debug + 'static> RenderOnce for ViewTransition<K> {
             };
             heard(report, window, cx);
         }
-        let views = poses.map(|poses| Rc::new(View::new(poses)));
+        // the view that leaves is the first of the way, unless it turned
+        let turned = way.as_ref().is_some_and(|(.., turned)| *turned);
+        let mut seen = [(!turned, &leaving), (turned, &arriving)].into_iter();
+        let views = poses.map(|poses| {
+            let view = View::new(poses);
+            Rc::new(match (&way, seen.next()) {
+                (Some((plan, p, _)), Some((first, measured))) => {
+                    let (plan, p, parts) = (plan.clone(), *p, measured.parts.clone());
+                    view.through(move |name| plan.water(first, &parts, name, p))
+                }
+                _ => view,
+            })
+        });
         let drawn = [
             (&from, true, &leaving, alphas[0]),
             (&shown, false, &arriving, alphas[1]),
@@ -926,7 +978,11 @@ impl<K: Clone + PartialEq + Debug + 'static> RenderOnce for ViewTransition<K> {
                     style.wobble + style.arc.abs()
                 } else {
                     0.0
-                },
+                }
+                + style.cast(),
+            alphas,
+            turned,
+            words,
             measured: Some(Box::new(move |leaving, arriving, cx| {
                 kept.update(cx, |kept, _| {
                     if let Some(flight) = &mut kept.flight {
@@ -951,6 +1007,12 @@ struct Stage {
     outlines: bool,
     /// How far past its bounds it draws, in points.
     bleed: f32,
+    /// How much of each view there is, and whether the one that leaves is
+    /// the second of the way.
+    alphas: [f32; 2],
+    turned: bool,
+    /// How much of the bending text in each there is.
+    words: [f32; 2],
     measured: Option<OnMeasured>,
 }
 
@@ -958,6 +1020,35 @@ impl Stage {
     fn mask(&self, bounds: Bounds<Pixels>) -> ContentMask<Pixels> {
         ContentMask {
             bounds: bounds.extend(Edges::all(px(self.bleed))),
+        }
+    }
+
+    /// Draw the text that bends, the old under the new.
+    fn paint_texts(&self, origin: Point<Pixels>, window: &mut Window) {
+        let [leaving, arriving] = [0, 1].map(|i| self.views[i].texts.take());
+        // words that are in the same part of both views have nothing to
+        // turn into: they are drawn once, and only move
+        let kept = |text: &text::Seen, others: &[text::Seen]| {
+            let same = |other: &text::Seen| other.part == text.part && other.text == text.text;
+            text.water.same && others.iter().any(same)
+        };
+        for text in leaving.iter().filter(|text| !kept(text, &arriving)) {
+            let show = text::Showing {
+                alpha: self.alphas[0],
+                words: self.words[0],
+                second: self.turned,
+                stays: false,
+            };
+            text::paint(text, show, origin, window);
+        }
+        for text in &arriving {
+            let show = text::Showing {
+                alpha: self.alphas[1],
+                words: self.words[1],
+                second: !self.turned,
+                stays: kept(text, &leaving),
+            };
+            text::paint(text, show, origin, window);
         }
     }
 }
@@ -1053,6 +1144,7 @@ impl Element for Stage {
                     });
                 }
             }
+            self.paint_texts(bounds.origin, window);
             if self.outlines {
                 for shape in self.shapes.iter() {
                     mark_points(shape, bounds.origin, window, cx);
@@ -1120,7 +1212,7 @@ fn paint_shape(shape: &Painted, origin: Point<Pixels>, window: &mut Window) {
         fill,
         edge,
         edge_w,
-        shine,
+        lights,
         ..
     } = shape;
     let (fill, edge, edge_w) = (*fill, *edge, *edge_w);
@@ -1146,6 +1238,10 @@ fn paint_shape(shape: &Painted, origin: Point<Pixels>, window: &mut Window) {
                 }
                 path.build().ok()
             };
+            let rim = lights.any().then(|| light::Rim::new(outer));
+            if let Some(rim) = &rim {
+                light::paint_shadow(rim, lights, origin, window);
+            }
             if let Some(path) = path(&[outer]).filter(|_| fill.a > 0.0) {
                 window.paint_path(path, fill);
             }
@@ -1154,24 +1250,8 @@ fn paint_shape(shape: &Painted, origin: Point<Pixels>, window: &mut Window) {
                     window.paint_path(path, edge);
                 }
             }
-            if *shine > 0.0 {
-                if let Some(path) = path(&[outer, inner]) {
-                    // light from above, gone half way down
-                    let light = |a: f32| {
-                        Hsla::from(Rgba {
-                            r: 1.0,
-                            g: 1.0,
-                            b: 1.0,
-                            a,
-                        })
-                    };
-                    let gradient = linear_gradient(
-                        180.0,
-                        linear_color_stop(light(*shine), 0.0),
-                        linear_color_stop(light(0.0), 0.6),
-                    );
-                    window.paint_path(path, gradient);
-                }
+            if let Some(rim) = &rim {
+                light::paint_lights(rim, lights, origin, window);
             }
         }
     }

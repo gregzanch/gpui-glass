@@ -954,6 +954,11 @@ const FACES: [(&str, &[u8]); 11] = [
     ),
 ];
 
+/// The bundled faces as font files, for what reads their outlines.
+pub(crate) fn face_files() -> impl Iterator<Item = &'static [u8]> {
+    FACES.iter().map(|(_, bytes)| *bytes)
+}
+
 /// Load the bundled fonts, start the tokens at the design's look (tokens
 /// set before this call are kept) and make gpui-component's theme follow
 /// them. Call once at startup, after `gpui_kit::init`.
@@ -1290,7 +1295,6 @@ mod tests {
     }
 
     /// Reads the faces with the parser the math fonts are read with.
-    #[cfg(feature = "math")]
     #[test]
     fn every_bundled_face_is_the_one_it_is_named() {
         for (name, bytes) in FACES {

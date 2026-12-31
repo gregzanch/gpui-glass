@@ -171,6 +171,52 @@ ViewTransition::new("body", tab)
 
 `.morph_with([..], [..], style)` gives one pair a style of its own. All of a change shares one duration. [`Panels::morphs`](floating-panels.md) takes the same through `Morphs::style`.
 
+## Text that bends
+
+Words fade with their part, as everything a part holds does. Use `LiquidText` for a paragraph and the drop bends it instead: the block is pressed into the moving shape, seen through its curved edge, and crossed by a ring of waves.
+
+![A paragraph seen through a drop, and one that turns into another where a wave runs across it](images/liquid-text.webp)
+
+```rust,no_run
+use gpui_glass::prelude::*;
+
+fn note(part: &'static str, words: &'static str, cx: &App) -> impl IntoElement {
+    div()
+        .p(px(14.0))
+        .rounded(px(12.0))
+        .bg(pal(cx).chip)
+        .morph_box()
+        .child(LiquidText::new(words))
+        .morph_part(part)
+}
+
+# fn body(tab: usize) -> impl IntoElement {
+ViewTransition::new("body", tab)
+    .morph(["first"], ["second"])
+    .morph_style(MorphStyle {
+        text: MorphText::Wave,
+        ..MorphStyle::rain()
+    })
+    .view(|tab, _, cx| match tab {
+        0 => note("first", "What the first tab says.", cx),
+        _ => note("second", "And what the other one does.", cx),
+    })
+# }
+```
+
+| `text` | What the words do |
+| --- | --- |
+| `MorphText::Fade` | Keep their shape and fade. What `classic()` does |
+| `MorphText::Drift` | Whole letters are carried along. Works with every font |
+| `MorphText::Lens` | The letters themselves bend. What `rain()`, `syrup()` and `snappy()` do |
+| `MorphText::Wave` | They bend, and the old words turn into the new ones where a wave has passed |
+
+- A part with the same name in both views can hold other words in each: they turn into each other. The same words are drawn once, and only bend.
+- When several parts become one, their words go before the drops have run together.
+- `Lens` and `Wave` need the outlines of the font. Geist and Geist Mono are there. Give the file of a font of your own to `transition::add_text_outlines` as well as to gpui, one file for each weight. Letters it has no outline for drift.
+- `.highlights(..)` gives ranges of the text a style. Underlines and backgrounds are left out while the text moves.
+- At rest, and with [less motion](motion.md#less-motion) asked for, it is gpui's own text.
+
 ### The numbers
 
 Times are shares of the whole change, 0 to 1. Lengths are in points. A value out of range is held to the nearest one that works.
@@ -192,9 +238,19 @@ Times are shares of the whole change, 0 to 1. Lengths are in points. A value out
 | `bead` | The size of the small drop left when a neck breaks |
 | `wobble`, `bounces`, `damping` | How far the edge swings, how often, and how fast that dies down |
 | `fade` | When the old contents have gone |
-| `shine` | Light on the rim while a shape moves |
+| `shine`, `rim`, `rim_reach` | Light on the rim while a shape moves: how bright, how wide, and how far across the shape it goes |
+| `light` | Where the light comes from, in degrees clockwise from above. All lights and shadows follow it |
+| `glint` | A bright crescent just inside the rim, on the side of the light |
+| `backlight` | The light that comes out on the far side, as from a drop of water |
+| `shade` | How dark the inside gets away from the light |
+| `shadow`, `shadow_far`, `shadow_soft` | The shadow a moving shape casts: how dark, how far it falls and how soft its edge is |
+| `text` | What the words of a `LiquidText` do. The rest of these are for them |
+| `squeeze` | How well a block of text keeps to the shape it is in |
+| `refraction`, `lens` | How strongly the curved edge bends text, and how far in from the edge it is curved. Below 0 it makes the middle smaller |
+| `ripple`, `ripple_length` | How far the ring of waves moves the text, and how long its waves are |
+| `dispersion` | How far bent text comes apart into colors |
 | `alone` | What a named part with no partner does |
-| `drops` | Off, the shapes blend evenly and only `seconds`, `neck`, `fade`, `shine` and `alone` count |
+| `drops` | Off, the shapes blend evenly and only `seconds`, `neck`, `fade`, `alone`, the lights and shadows, and what is about text count |
 
 `alone` is one of `MorphAlone::Fade`, `Slide`, `Scale` and `Bud`. With `Bud` the part splits off the nearest part that is changing, or runs into it.
 
@@ -206,13 +262,13 @@ cargo run --release --example morph_lab
 
 ![The Morph Lab: a window full of changes, and one panel with a clock and a slider for each number](images/morph-lab.webp)
 
-The window is full of examples, one for each kind of change, all looping in the style you tune: several into one, one into several, a button into a card, an icon into a field, parts that change places, parts with no partner, sliders, tabs to press in the middle of a change and drops to drag together by hand. The controls are in one panel over them. Drag it by its header, or fold it to its header with the button there; the examples stay where they are.
+The window is full of examples, one for each kind of change, all looping in the style you tune: paragraphs that turn into others, several into one, one into several, a button into a card, an icon into a field, parts that change places, parts with no partner, sliders, tabs to press in the middle of a change and drops to drag together by hand. The controls are in one panel over them. Drag it by its header, or fold it to its header with the button there; the examples stay where they are.
 
 Rest the pointer on a name to read what it does. **Progress** stops the clock and holds every example at one point, and **In step** lets them all set off at once. Style A and B are two sets of numbers to compare, and both are kept for the next run.
 
 | Control | What it does |
 | --- | --- |
-| **Preset** | Starts from one of 26 styles that come with the Lab, or from one you saved. `damped` and its kin do not swing at all, `overshoot` and its kin go a little too far once, and those that start with `neck` differ in how drops hold on to each other |
+| **Preset** | Starts from one of 31 styles that come with the Lab, or from one you saved. `lens`, `tide`, `dew`, `shiver` and `afloat` are made for text and light. `damped` and its kin do not swing at all, `overshoot` and its kin go a little too far once, and those that start with `neck` differ in how drops hold on to each other |
 | **Randomize** | Draws every number again, from the part of its range that tends to look good. **Reset** goes back to the preset |
 | **Save** | Keeps the style on show under the name you type (Enter does the same). It says **Replace** when a preset of yours has that name |
 | **Copy as Rust** | Puts the style on the clipboard, written as what differs from one of the crate's four |
@@ -254,5 +310,7 @@ fn markers(places: &[Point<Pixels>], cx: &App) -> impl IntoElement {
 - If you use [squircle corners](theme.md), the moving outlines use circular arcs at the theme's scaled radius. The controls return to their squircle shape when the transition ends.
 - When one view has more parts than the other but not one alone, such as two to three, each group moves by itself. Shapes of two groups can pass over each other.
 - Each view is drawn under its key's name, so two views can use the same ids for different things. Scroll positions and open groups are kept for the view on show, not for one that has left.
+
+A bent paragraph is moved by one field that is worked out on a coarse grid, and its letters are filled as one path, so a long text costs little more than a short one.
 
 gpui gives an app no shaders and no blur, so the outline is worked out on the processor and painted as a path, and what the controls hold fades without a blur. Between changes it costs nothing.

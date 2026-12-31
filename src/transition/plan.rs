@@ -10,7 +10,8 @@ use gpui_kit::{ElementId, Rgba};
 
 use super::drops::{glide, lie_across, pool, roundness};
 use super::fluid::{blobs, Drop, Fluid, Loop, Rect};
-use super::style::{MorphAlone, MorphStyle};
+use super::style::{Lights, MorphAlone, MorphStyle, MorphText};
+use super::water::Water;
 use super::Pair;
 use crate::motion::{ease_in_out, lerp};
 
@@ -360,8 +361,7 @@ pub(super) struct Painted {
     pub fill: Rgba,
     pub edge: Rgba,
     pub edge_w: f32,
-    /// How much light there is on the rim, which the inner line bounds.
-    pub shine: f32,
+    pub lights: Lights,
     /// How many drops it is made of.
     pub drops: usize,
 }
@@ -377,9 +377,6 @@ pub(super) enum Outline {
 
 /// A look, the part it is of and that part's frame.
 type Shape = (usize, Look, Rect);
-
-/// How wide the light on a rim is, in points.
-pub(super) const RIM: f32 = 1.5;
 
 /// The drop a look is, where it rests.
 fn at_rest(look: &Look) -> Drop {
@@ -547,16 +544,19 @@ impl Flow<Shape> {
         }
         let edge_w = widths.iter().copied().fold(0.0, f32::max);
         let lit = one.kind == Kind::Body && !same;
-        let shine = if lit { style.shine * swell(t) } else { 0.0 };
-        let shine = if shine > 0.004 { shine } else { 0.0 };
-        if shine == 0.0 && (!several || !fluid.joined()) && drops.len() == self.many.len() {
+        let lights = if lit {
+            style.lights(swell(t))
+        } else {
+            Lights::default()
+        };
+        if !lights.any() && (!several || !fluid.joined()) && drops.len() == self.many.len() {
             for (i, drop) in drops.into_iter().enumerate() {
                 out.push(Painted {
                     outline: Outline::Box(drop),
                     fill: fills[i],
                     edge: edges[i],
                     edge_w: widths[i],
-                    shine,
+                    lights,
                     drops: 1,
                 });
             }
@@ -567,12 +567,7 @@ impl Flow<Shape> {
         fills.resize(drops.len(), fill);
         edges.resize(drops.len(), edge);
         let rects: Vec<Rect> = drops.iter().map(|d| d.rect).collect();
-        let inset = if shine > 0.0 && edge.a <= 0.001 {
-            RIM
-        } else {
-            edge_w
-        };
-        let (outer, inner) = fluid.outline(inset);
+        let (outer, inner) = fluid.outline(if edge.a > 0.001 { edge_w } else { 0.0 });
         for mut blob in blobs(outer, inner, &rects) {
             if !areas.is_empty() {
                 let want = blob.drops.iter().map(|&i| areas[i]).sum();
@@ -585,7 +580,7 @@ impl Flow<Shape> {
                 edge_w,
                 drops: blob.drops.len(),
                 outline: Outline::Lines(blob.outer, blob.inner),
-                shine,
+                lights,
             });
         }
     }
@@ -751,7 +746,7 @@ impl Course {
                 fill: faded(look.fill, pose.alpha),
                 edge: faded(look.edge, pose.alpha),
                 edge_w: look.edge_w,
-                shine: 0.0,
+                lights: Lights::default(),
                 drops: 1,
             });
         }
@@ -906,6 +901,66 @@ impl Course {
 
     pub fn group(&self) -> &Group {
         &self.group
+    }
+
+    /// The water that part `part` of one of the views is seen through at
+    /// `t`, for the text in it, which rests in `rest`. `None` when text
+    /// keeps its shape.
+    pub fn water(&self, leaving: bool, part: usize, rest: Rect, t: f32) -> Option<Water> {
+        let style = self.group.style;
+        if style.text == MorphText::Fade {
+            return None;
+        }
+        let now = self.pose(leaving, part, t)?.clip;
+        let holds = |flow: &&Flow<Shape>| {
+            let many = flow.merging == leaving;
+            flow.one.1.kind == Kind::Body
+                && if many {
+                    flow.many.iter().any(|(i, ..)| *i == part)
+                } else {
+                    flow.one.0 == part
+                }
+        };
+        let (drops, fluid, from, shared) = match self.shapes.iter().find(holds) {
+            Some(flow) => {
+                let moving = flow.moving(t, self.group.same, &style);
+                let many = flow.many.iter().map(|(_, look, _)| look.rect);
+                let from = if flow.merging && flow.many.len() == 1 {
+                    flow.many[0].1.rect.center()
+                } else if flow.merging {
+                    // where they run into each other
+                    Rect::around(moving.drops.iter().map(|d| d.rect))?.center()
+                } else {
+                    flow.one.1.rect.center()
+                };
+                let several = many.len() > 1;
+                let shared = [several, several && flow.merging];
+                (moving.drops, moving.fluid, from, shared)
+            }
+            // nothing said what shape it has: the text's own place will do
+            None => {
+                let drop = Drop {
+                    rect: now,
+                    radius: now.short() * 0.2,
+                };
+                (
+                    vec![drop],
+                    Fluid::new(vec![drop], 0.0),
+                    now.center(),
+                    [false; 2],
+                )
+            }
+        };
+        Some(Water::new(
+            drops,
+            fluid,
+            style,
+            t,
+            [rest, now],
+            from,
+            shared,
+            self.group.same,
+        ))
     }
 }
 

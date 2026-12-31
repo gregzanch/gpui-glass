@@ -14,6 +14,8 @@ use gpui_kit::*;
 
 use super::fluid::Rect;
 use super::plan::{Kind, Look, Pose, Rest};
+use super::text::Seen;
+use super::water::Water;
 
 /// One of the two views of a change, while a frame of it is drawn.
 pub(super) struct View {
@@ -25,7 +27,13 @@ pub(super) struct View {
     pub found: RefCell<Vec<Rest>>,
     /// What the parts on their way hold, to be painted over the shapes.
     pub held: RefCell<Vec<Held>>,
+    /// The text that bends, to be painted over that.
+    pub texts: RefCell<Vec<Seen>>,
+    /// The water a part is seen through, by its name.
+    water: Option<AskWater>,
 }
+
+type AskWater = Box<dyn Fn(&ElementId) -> Option<Water>>;
 
 impl View {
     pub fn new(poses: Vec<(ElementId, Pose)>) -> View {
@@ -34,6 +42,17 @@ impl View {
             origin: Cell::default(),
             found: RefCell::default(),
             held: RefCell::default(),
+            texts: RefCell::default(),
+            water: None,
+        }
+    }
+
+    /// With `water` to ask for what a part is seen through. Only text asks,
+    /// so a view without any costs nothing.
+    pub fn through(self, water: impl Fn(&ElementId) -> Option<Water> + 'static) -> View {
+        View {
+            water: Some(Box::new(water)),
+            ..self
         }
     }
 }
@@ -66,6 +85,16 @@ impl PartNow {
             shift: Cell::default(),
             looks: RefCell::default(),
         }))
+    }
+
+    pub(super) fn name(&self) -> &ElementId {
+        &self.name
+    }
+
+    /// The water it is seen through, if it is on its way and text bends.
+    pub(super) fn water(&self) -> Option<Water> {
+        self.pose?;
+        self.view.water.as_ref()?(&self.name)
     }
 
     /// The part has been placed: `frame` is where it rests.
@@ -120,6 +149,14 @@ pub(super) fn scope<R>(scope: Scope, f: impl FnOnce() -> R) -> R {
 
 fn top() -> Option<Scope> {
     STACK.with_borrow(|stack| stack.last().cloned())
+}
+
+/// The part being drawn now, during a change.
+pub(super) fn part_now() -> Option<Rc<PartNow>> {
+    match top() {
+        Some(Scope::Part(part)) => Some(part),
+        _ => None,
+    }
 }
 
 /// Whether what is being drawn now is a view that a change is under way

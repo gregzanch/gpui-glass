@@ -5,13 +5,14 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use gpui_glass::help::Help;
-use gpui_glass::transition::{MorphAlone, MorphEase, MorphStyle};
+use gpui_glass::transition::{MorphAlone, MorphEase, MorphStyle, MorphText};
 
 /// How a number is written on its slider.
 #[derive(Clone, Copy)]
 pub enum As {
     Seconds,
     Points,
+    Degrees,
     /// A share of the time, or an amount from none to all.
     Share,
     Plain,
@@ -22,6 +23,7 @@ impl As {
         match self {
             As::Seconds => format!("{v:.2} s"),
             As::Points => format!("{v:.1} pt"),
+            As::Degrees => format!("{v:.0}\u{b0}"),
             As::Share => format!("{:.0}%", v * 100.0),
             As::Plain => format!("{v:.1}"),
         }
@@ -117,8 +119,42 @@ pub const SETTLE: &[Knob] = knobs! {
         "How many times the edge swings. Shows only with some Wobble."
     damping "Damping" 0.0 12.0 (1.5 6.0) Plain
         "How fast the swinging dies down. At 0 it keeps its strength until it has to land."
+};
+pub const LIGHT: &[Knob] = knobs! {
     shine "Rim light" 0.0 1.0 (0.0 0.9) Share
         "How bright the light on the rim of a moving shape is. It is gone at both ends of the change."
+    light "Light from" -180.0 180.0 (-70.0 70.0) Degrees
+        "Where the light comes from, clockwise from straight above. The rim, the glint, the shade and the shadow follow it."
+    rim "Rim width" 0.25 8.0 (0.75 3.0) Points
+        "How wide the light on the rim is."
+    rim_reach "Rim reaches" 0.05 1.0 (0.3 1.0) Share
+        "How far across the shape the light on the rim goes before it is gone."
+    glint "Glint" 0.0 1.0 (0.0 0.7) Share
+        "A bright crescent just inside the rim, on the side of the light."
+    backlight "Light on the far side" 0.0 1.0 (0.0 0.6) Share
+        "The light that comes out opposite, as it does from a drop of water."
+    shade "Shade inside" 0.0 1.0 (0.0 0.5) Share
+        "How dark the inside gets on the side away from the light. It gives the shape a body."
+    shadow "Shadow" 0.0 1.0 (0.0 0.7) Share
+        "How dark the shadow is that a moving shape casts."
+    shadow_far "Shadow falls" 0.0 40.0 (2.0 16.0) Points
+        "How far from the shape the shadow falls, away from the light."
+    shadow_soft "Shadow softness" 0.0 40.0 (8.0 30.0) Points
+        "How wide the soft edge of the shadow is."
+};
+pub const WORDS: &[Knob] = knobs! {
+    squeeze "Keep to the shape" 0.0 1.0 (0.5 1.0) Share
+        "How well a block of text is pressed together and drawn out with the shape it is in."
+    refraction "Refraction" -20.0 20.0 (-10.0 14.0) Points
+        "How strongly the curved edge bends the text behind it. Above 0 the middle is magnified, below 0 it is made smaller."
+    lens "Curved for" 4.0 120.0 (20.0 90.0) Points
+        "How far in from its edge the drop is curved. Past half the shape all of it is a lens."
+    ripple "Ripple" 0.0 16.0 (0.0 7.0) Points
+        "How far the ring of waves that runs across the text moves it."
+    ripple_length "Wave length" 8.0 200.0 (28.0 110.0) Points
+        "How long the waves of that ring are. Short ones bend single letters, long ones whole lines."
+    dispersion "Colors come apart" 0.0 1.0 (0.0 0.7) Share
+        "How far bent text comes apart into red and blue, as light does in water."
 };
 
 pub const EASE_HELP: Help = help(
@@ -131,14 +167,24 @@ pub const ALONE_HELP: Help = help(
     "What a named part does that turns into nothing: fade where it is, slide, scale from \
      its middle, or bud off the nearest part that is changing.",
 );
+pub const TEXT_HELP: Help = help(
+    "Words",
+    "What a block of text does on its way: fade, drift as whole letters, bend like something \
+     seen through the drop, or bend and change where a wave runs across it.",
+);
 pub const DROPS_HELP: Help = help(
     "Move as drops",
     "Shapes move as drops of water do. Off, they blend evenly, and only Duration, Neck, \
-     Content gone at, Rim light and what parts with no partner do count.",
+     Content gone at, light, words and what parts with no partner do count.",
 );
 
 fn all_knobs() -> impl Iterator<Item = &'static Knob> {
-    TIMING.iter().chain(DROP).chain(SETTLE)
+    TIMING
+        .iter()
+        .chain(DROP)
+        .chain(SETTLE)
+        .chain(LIGHT)
+        .chain(WORDS)
 }
 
 pub const EASES: [(MorphEase, &str); 3] = [
@@ -151,6 +197,12 @@ pub const ALONES: [(MorphAlone, &str); 4] = [
     (MorphAlone::Slide, "Slide"),
     (MorphAlone::Scale, "Scale"),
     (MorphAlone::Bud, "Bud"),
+];
+pub const TEXTS: [(MorphText, &str); 4] = [
+    (MorphText::Fade, "Fade"),
+    (MorphText::Drift, "Drift"),
+    (MorphText::Lens, "Lens"),
+    (MorphText::Wave, "Wave"),
 ];
 
 /// The styles the crate has a function for, which copied code starts from.
@@ -167,7 +219,7 @@ fn crate_style(root: usize) -> MorphStyle {
 
 /// The presets that come with the bench: a name, and the style as a saved
 /// line has it.
-const BUILT_IN: [(&str, &str); 26] = [
+const BUILT_IN: [(&str, &str); 31] = [
     ("classic", "classic"),
     ("rain", "rain"),
     ("syrup", "syrup"),
@@ -300,6 +352,39 @@ const BUILT_IN: [(&str, &str); 26] = [
          release=58 neck=120 snap=0.15 roundness=0.25 bead=6 wobble=3 bounces=1 \
          damping=4",
     ),
+    // a drop on a page of print: it magnifies, and has a light of its own
+    (
+        "lens",
+        "rain seconds=1.1 roundness=0.35 bead=0 wobble=3 shine=0.6 light=-35 \
+         glint=0.55 backlight=0.4 shade=0.25 shadow=0.45 shadow_far=8 \
+         refraction=12 lens=90 ripple=2 ripple_length=70 dispersion=0.5",
+    ),
+    // the new words come up where a wave has been
+    (
+        "tide",
+        "rain seconds=1.3 meet=0.34 settle=0.35 roundness=0.2 bead=0 wobble=2 \
+         shine=0.4 light=-20 glint=0.25 text=Wave refraction=4 ripple=6 \
+         ripple_length=60 dispersion=0.35",
+    ),
+    // morning light on something heavy and clear
+    (
+        "dew",
+        "rain seconds=1 settle=0.5 roundness=0.7 wobble=4 shine=0.8 light=-50 rim=2 \
+         rim_reach=0.4 glint=0.8 backlight=0.7 shade=0.35 shadow=0.6 shadow_far=12 \
+         shadow_soft=24 refraction=9 lens=60 dispersion=0.7",
+    ),
+    // print in the wind: short waves and no colors
+    (
+        "shiver",
+        "rain seconds=0.9 roundness=0.15 bead=0 wobble=2 shine=0.2 refraction=0 \
+         ripple=3.5 ripple_length=26 dispersion=0",
+    ),
+    // letters afloat, for any font
+    (
+        "afloat",
+        "syrup seconds=1.2 roundness=0.3 shine=0.3 glint=0.2 shadow=0.3 text=Drift \
+         ripple=5 ripple_length=80",
+    ),
 ];
 
 /// The fields of `style` that differ from `plain`, as they are written in
@@ -314,6 +399,9 @@ fn changes(style: &MorphStyle, plain: &MorphStyle) -> Vec<(&'static str, String)
     }
     if style.alone != plain.alone {
         out.push(("alone", format!("MorphAlone::{:?}", style.alone)));
+    }
+    if style.text != plain.text {
+        out.push(("text", format!("MorphText::{:?}", style.text)));
     }
     if style.drops != plain.drops {
         out.push(("drops", style.drops.to_string()));
@@ -336,6 +424,10 @@ fn set(style: &mut MorphStyle, name: &str, value: &str) {
         "alone" => {
             let found = ALONES.iter().find(|(_, n)| *n == last);
             style.alone = found.map_or(style.alone, |(a, _)| *a);
+        }
+        "text" => {
+            let found = TEXTS.iter().find(|(_, n)| *n == last);
+            style.text = found.map_or(style.text, |(t, _)| *t);
         }
         "drops" => style.drops = value.parse().unwrap_or(style.drops),
         _ => {
@@ -411,13 +503,17 @@ impl Tuned {
     /// stays the same if a later version tunes the crate's styles.
     fn file_text(&self) -> String {
         let MorphStyle {
-            ease, alone, drops, ..
+            ease,
+            alone,
+            text,
+            drops,
+            ..
         } = self.style;
         let numbers: String = all_knobs()
             .map(|knob| format!("{}={}\n", knob.name, number(knob.read(&self.style))))
             .collect();
         format!(
-            "{}\n{numbers}ease={ease:?}\nalone={alone:?}\ndrops={drops}\n",
+            "{}\n{numbers}ease={ease:?}\nalone={alone:?}\ntext={text:?}\ndrops={drops}\n",
             CRATE[self.root]
         )
     }
@@ -439,6 +535,7 @@ impl Tuned {
         let pick = |n: usize, r: f32| ((r * n as f32) as usize).min(n - 1);
         style.ease = EASES[pick(EASES.len(), roll())].0;
         style.alone = ALONES[pick(ALONES.len(), roll())].0;
+        style.text = TEXTS[pick(TEXTS.len(), roll())].0;
         // most of the numbers say nothing without it
         style.drops = true;
     }
@@ -647,6 +744,9 @@ mod tests {
                     }
                     None if field == "alone" => {
                         assert_eq!(format!("{:?}", tuned.style.alone), value, "{name}");
+                    }
+                    None if field == "text" => {
+                        assert_eq!(format!("{:?}", tuned.style.text), value, "{name}");
                     }
                     None => panic!("{name}: no field {field}"),
                 }

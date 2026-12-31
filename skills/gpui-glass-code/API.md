@@ -440,7 +440,7 @@ Fields: `name: SharedString`, `regions: Vec<Region>`, `keys: Vec<f64>`
 Fields: `groups: Vec<PanelGroup<P>>`, `order: Vec<GroupId>`, `bottom_edge: f32`
 
 - `PanelLayout::with_groups(groups: Vec<(Vec<P>, Anchor)>)` `PanelLayout::from_pref(text: &str) -> Option<PanelLayout<P>>`
-- `.set_dock(bounds: [f32; 4])` `.clear_dock()` `.merge(from: GroupId, into: GroupId)` `.split_into(from: GroupId, into: GroupId)` `.unsplit(g: GroupId)` `.tear_out(g: GroupId, pane: P, top_left: [f32; 2]) -> Option<GroupId>` `.remove_pane(pane: P)` `.panes() -> impl Iterator<Item = P> + '_` `.pin(live: P, pinned: P)` `.open_beside(pane: P, near: P, cascade: usize)` `.unpin(pinned: P, live: P)` `.dragging() -> bool` `.revision() -> u64` `.with_insets(insets: Insets)` `.insets() -> Insets` `.set_insets(insets: Insets)` `.snap_distance() -> f32` `.set_snap_distance(points: f32)` `.group(id: GroupId) -> Option<&PanelGroup<P>>` `.group_of(pane: P) -> Option<GroupId>` `.focus(pane: P)` `.raise(g: GroupId)` `.toggle_minimized(g: GroupId)` `.toggle_locked(g: GroupId)` `.bounds(g: GroupId) -> Option<[f32; 4]>` `.to_pref() -> String`
+- `.set_dock([x, y, w, h]: [f32; 4])` `.clear_dock()` `.merge(from: GroupId, into: GroupId)` `.split_into(from: GroupId, into: GroupId)` `.unsplit(g: GroupId)` `.tear_out(g: GroupId, pane: P, top_left: [f32; 2]) -> Option<GroupId>` `.remove_pane(pane: P)` `.panes() -> impl Iterator<Item = P> + '_` `.pin(live: P, pinned: P)` `.open_beside(pane: P, near: P, cascade: usize)` `.unpin(pinned: P, live: P)` `.dragging() -> bool` `.revision() -> u64` `.with_insets(insets: Insets)` `.insets() -> Insets` `.set_insets(insets: Insets)` `.snap_distance() -> f32` `.set_snap_distance(points: f32)` `.group(id: GroupId) -> Option<&PanelGroup<P>>` `.group_of(pane: P) -> Option<GroupId>` `.focus(pane: P)` `.raise(g: GroupId)` `.toggle_minimized(g: GroupId)` `.toggle_locked(g: GroupId)` `.bounds(g: GroupId) -> Option<[f32; 4]>` `.to_pref() -> String`
 
 **Insets** `use gpui_glass::layout::Insets;`
 
@@ -474,7 +474,7 @@ Fields, each `f32`: `top`, `right`, `bottom`, `left`
 
 **MorphStyle**
 
-Fields: `seconds: f32`, `drops: bool`, `ease: MorphEase`, `meet: f32`, `pinch: f32`, `settle: f32`, `stagger: f32`, `lag: f32`, `arc: f32`, `join: f32`, `release: f32`, `neck: f32`, `snap: f32`, `roundness: f32`, `volume: f32`, `bead: f32`, `wobble: f32`, `bounces: f32`, `damping: f32`, `fade: f32`, `shine: f32`, `alone: MorphAlone`
+Fields: `seconds: f32`, `drops: bool`, `ease: MorphEase`, `meet: f32`, `pinch: f32`, `settle: f32`, `stagger: f32`, `lag: f32`, `arc: f32`, `join: f32`, `release: f32`, `neck: f32`, `snap: f32`, `roundness: f32`, `volume: f32`, `bead: f32`, `wobble: f32`, `bounces: f32`, `damping: f32`, `fade: f32`, `shine: f32`, `light: f32`, `rim: f32`, `rim_reach: f32`, `glint: f32`, `backlight: f32`, `shade: f32`, `shadow: f32`, `shadow_far: f32`, `shadow_soft: f32`, `text: MorphText`, `squeeze: f32`, `refraction: f32`, `lens: f32`, `ripple: f32`, `ripple_length: f32`, `dispersion: f32`, `alone: MorphAlone`
 
 - `MorphStyle::classic()` `MorphStyle::rain()` `MorphStyle::syrup()` `MorphStyle::snappy()`
 
