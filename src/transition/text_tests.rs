@@ -5,6 +5,7 @@
 // the gpui glob brings its own `test` macro
 use core::prelude::v1::test;
 
+use super::fluid::{Drop, Fluid};
 use super::plan::{groups, Course, Kind, Look, Rest};
 use super::style::{MorphStyle, MorphText};
 use super::water::Water;
@@ -115,6 +116,58 @@ fn text_sets_off_from_and_comes_to_rest_in_its_place() {
             assert!(far(seen(&water, p), p) < 0.02, "{style:?} {p:?}");
         }
     });
+}
+
+#[test]
+fn no_scraps_of_text_are_left_on_a_shape_too_small_for_it() {
+    let article = Rect {
+        x: 20.0,
+        y: 20.0,
+        w: 200.0,
+        h: 84.0,
+    };
+    let button = Rect {
+        x: 88.0,
+        y: 50.0,
+        w: 64.0,
+        h: 24.0,
+    };
+    each(|course, leaving, i, rest, _| {
+        // at rest all of it is there
+        let water = water(course, leaving, i, rest, if leaving { 0.0 } else { 1.0 });
+        for p in words(rest) {
+            assert_eq!(water.legible(seen(&water, p)), 1.0, "{p:?}");
+        }
+    });
+    for squeeze in [0.0, 0.5, 1.0] {
+        let style = MorphStyle {
+            squeeze,
+            ..MorphStyle::rain()
+        };
+        let drop = Drop {
+            rect: button,
+            radius: 12.0,
+        };
+        let fluid = Fluid::new(vec![drop], 0.0);
+        let water = Water::new(
+            vec![drop],
+            fluid,
+            style,
+            0.5,
+            [article, button],
+            button.center(),
+            [false; 2],
+            false,
+        );
+        for x in 0..=20 {
+            let p = [article.x + 10.0 * x as f32, article.center()[1]];
+            let at = seen(&water, p);
+            let out = drop.distance(at[0], at[1]) > 2.0;
+            if out || squeeze == 1.0 {
+                assert_eq!(water.legible(at), 0.0, "{squeeze} {p:?} at {at:?}");
+            }
+        }
+    }
 }
 
 #[test]

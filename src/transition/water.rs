@@ -69,7 +69,8 @@ fn bend(depth: f32, lens: f32) -> f32 {
 
 impl Water {
     /// `[crowded, waits]`: whether there are several parts on a side, and
-    /// whether they merge, so that the ring waits until they have met. `[rest, now]` is where the part rests and where it is.
+    /// whether they merge, so that the ring waits until they have met.
+    /// `[rest, now]` is where the part rests and where it is.
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         drops: Vec<Drop>,
@@ -123,6 +124,15 @@ impl Water {
     pub fn pressed(&self) -> f32 {
         let [x, y] = self.scale();
         x.min(y).min(1.0)
+    }
+
+    /// How well a letter seen at `p` can be read: not at all once its block
+    /// is pressed to a third, or where it hangs out of the drop. A small
+    /// button would else wear the scraps of a paragraph.
+    pub fn legible(&self, p: [f32; 2]) -> f32 {
+        let moving = smooth(0.0, 0.12, self.t) * (1.0 - smooth(0.88, 1.0, self.t));
+        let inside = 1.0 - smooth(-3.0, 2.0, self.fluid.distance(p[0], p[1]));
+        smooth(0.35, 0.65, self.pressed()) * lerp(1.0, inside, moving)
     }
 
     fn scale(&self) -> [f32; 2] {

@@ -592,17 +592,21 @@ pub(super) fn paint(seen: &Seen, show: Showing, origin: Point<Pixels>, window: &
         alpha *= smooth(0.5, 0.9, water.pressed());
     }
     let shade = |letter: &Letter, shift: Shift| {
-        if show.stays || !water.sweeps() {
+        if show.stays {
             return alpha;
         }
         let [x, y] = letter.middle();
-        let shown = water.shown([x + shift.all[0], y + shift.all[1]], show.second);
-        let shown = if water.crowded {
-            shown.min(alpha)
-        } else {
-            shown
+        let at = [x + shift.all[0], y + shift.all[1]];
+        let shown = match (water.sweeps(), water.crowded) {
+            (false, _) => alpha,
+            (true, false) => water.shown(at, show.second),
+            (true, true) => water.shown(at, show.second).min(alpha),
         };
-        (shown * SHADES).round() / SHADES
+        let legible = water.legible(at);
+        if legible == 1.0 && !water.sweeps() {
+            return shown;
+        }
+        (shown * legible * SHADES).round() / SHADES
     };
     let apart = water.style.dispersion * 0.4;
     let colored = !whole && apart * bent.most_bent() > 0.2;
