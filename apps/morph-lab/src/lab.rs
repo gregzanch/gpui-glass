@@ -1672,21 +1672,27 @@ mod tests {
             ]
             .map(|tile| cx.debug_bounds(tile).expect(tile))
         };
-        let before = tiles(cx);
-        // from edge to edge, under the panel too
-        assert_eq!(before[0].origin, point(px(theme::EDGE), px(theme::EDGE)));
-        let corner = before[2].bottom_right();
-        assert!((f32::from(corner.x) - (1400.0 - theme::EDGE)).abs() < 1.0);
-        assert!((f32::from(corner.y) - (TALL - theme::EDGE)).abs() < 1.0);
-        bench.update(cx, |lab, cx| {
-            lab.layout.update(cx, |layout, _| {
-                let group = layout.group_of(LabPane::Controls).expect("it has a panel");
-                layout.toggle_minimized(group);
+        // the menu bar is in the window everywhere but on a Mac: try both there
+        for bar in [false, true] {
+            cx.update(|_, cx| menu_bar::show_on_macos(cx, bar));
+            cx.run_until_parked();
+            let top = theme::EDGE + cx.update(|_, cx| menu_bar::height(cx));
+            let before = tiles(cx);
+            // from edge to edge, under the panel too
+            assert_eq!(before[0].origin, point(px(theme::EDGE), px(top)));
+            let corner = before[2].bottom_right();
+            assert!((f32::from(corner.x) - (1400.0 - theme::EDGE)).abs() < 1.0);
+            assert!((f32::from(corner.y) - (TALL - theme::EDGE)).abs() < 1.0);
+            bench.update(cx, |lab, cx| {
+                lab.layout.update(cx, |layout, _| {
+                    let group = layout.group_of(LabPane::Controls).expect("it has a panel");
+                    layout.toggle_minimized(group);
+                });
+                cx.notify();
             });
-            cx.notify();
-        });
-        cx.run_until_parked();
-        assert_eq!(tiles(cx), before);
+            cx.run_until_parked();
+            assert_eq!(tiles(cx), before);
+        }
     }
 
     #[gpui_kit::test]
