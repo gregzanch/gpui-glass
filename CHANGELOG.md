@@ -9,7 +9,9 @@ A change that an app can notice gets a line under Unreleased in the pull request
 ### Added
 
 - `MorphStyle` says how a `ViewTransition` moves. `MorphStyle::rain()` makes the parts merge and split like raindrops: they snap together as they touch, wobble, stretch to a neck and pinch off. `syrup()` and `snappy()` are two more, and `classic()` is the look there was, which stays the default. Set one with `.morph_style(..)`, for one pair with `.morph_with(..)`, or for floating panels with `Morphs::style`.
-- The Morph Lab, `cargo run --release --example morph_lab`: a window full of examples, one for each kind of change, looping in the style you tune in one floating panel. It has a slider for every number, a clock to play, loop, slow down or hold, two styles to compare, and the result as Rust code. It comes with 26 presets, draws random ones, saves yours to `~/.config/gpui-glass/morph-lab/presets`, and explains each number when the pointer rests on its name. Cmd+, (Ctrl+, on Linux and Windows) opens the interface settings.
+- The Morph Lab, an app in `apps/morph-lab` for tuning a `MorphStyle` (`cargo run --release -p morph-lab`): a window full of examples, one for each kind of change, a slider for every number, presets to start from and save, and the result as Rust code. It has a version and a changelog of its own.
+- `live::LivePicture` shows an animation behind the glass, painted on a thread of its own. `live::Hopf` is one to start with, the Hopf fibration in motion, and `live::Painter` or a closure makes your own. `GLASS_BACKDROP=hopf` puts it behind any example.
+- `frost::backdrop_in(window, cx)` gives the blurred backdrop of one window.
 - `ViewTransition::progress` holds a change at any point, for a gesture. `show_outlines` and `on_frame` show what it draws and what that took.
 - `.morph_box()` lets a transition draw the fill and border of a `div` of your own, as it does for the crate's buttons. `MorphStyle::alone` gives named parts with no partner a way in and out.
 - `Droplets` draws shapes that run together when they come near and part when they are pulled away, wherever your app puts them.
@@ -21,6 +23,8 @@ A change that an app can notice gets a line under Unreleased in the pull request
 
 ### Fixed
 
+- Every window has a frosted backdrop of its own. Two windows with different pictures behind their panels took turns with one, so the glass of each showed the other's.
+- The blur behind the glass follows a moving picture up to 60 times a second instead of 20.
 - The shapes of a transition no longer shift by up to half a pixel from frame to frame.
 - Parts that merge or split as drops (`MorphStyle::rain()` and the others) no longer stop for a moment in the middle of the change.
 - A part with the same name in both views no longer leaves a faint copy behind when `MorphStyle::alone` is not `Fade`.

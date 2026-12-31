@@ -3,7 +3,7 @@
 # Source it, in bash or zsh, so that the variables stay in your shell:
 #
 #   source scripts/use-desktop.sh
-#   cargo run --release --example morph_lab
+#   cargo run --release -p morph-lab
 #
 # You have to be logged in to the desktop on the machine as the same user.
 # The windows appear on its monitor, not on the computer you connect from.

@@ -12,6 +12,7 @@ repository = "https://github.com/gregzanch/gpui-glass"
 exclude = [
     "/.github",
     "/AGENTS.md",
+    "/apps",
     "/RELEASING.md",
     "/assets/gpui-glass.figcraft",
     "/changes.md",
@@ -144,7 +145,6 @@ required-features = ["test-support"]
 name = "text"
 required-features = ["code", "math"]
 
-# its presets, saved lines and files have tests of their own
-[[example]]
-name = "morph_lab"
-test = true
+# apps built with the crate, each with a version of its own
+[workspace]
+members = ["apps/morph-lab"]

@@ -15,12 +15,14 @@ cargo run --example workspace
 CI runs these for every pull request and every push to `staging` or `main`, on Linux. The tests are run on macOS by hand before a release:
 
 ```bash
-cargo fmt --check
+cargo fmt --all --check
 cargo clippy --all-targets --features test-support -- -D warnings
 cargo test --features test-support
 cargo check --all-targets
 cargo clippy --all-targets --no-default-features --features test-support -- -D warnings
 cargo check --all-targets --features driver
+cargo clippy -p morph-lab --all-targets --features test-support -- -D warnings
+cargo test -p morph-lab --features test-support
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
 ```
 

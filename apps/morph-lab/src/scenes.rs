@@ -2,12 +2,13 @@
 //! change, all in the style on show. The panels float over them and take
 //! no room of theirs.
 
+use gpui_glass::menu_bar;
 use gpui_glass::prelude::*;
 use gpui_glass::transition::{Droplet, Droplets, MorphFrame};
 use gpui_glass::window_frame;
 use gpui_kit::component::{Icon, Sizable};
 
-use super::{Lab, Run};
+use crate::lab::{Lab, Run};
 
 /// The names of parts that turn into each other.
 type Pair = (&'static [&'static str], &'static [&'static str]);
@@ -272,6 +273,14 @@ pub const SCENES: [Scene; 18] = [
 /// drops to drag.
 const LIVE: usize = SCENES.len();
 const BY_HAND: usize = LIVE + 1;
+const LIVE_NAME: &str = "Tabs, live";
+const BY_HAND_NAME: &str = "Drag the drops";
+
+/// Whether a tile is called `name`.
+#[cfg(test)]
+pub fn is_tile(name: &str) -> bool {
+    [LIVE_NAME, BY_HAND_NAME].contains(&name) || SCENES.iter().any(|s| s.name == name)
+}
 const TILES: usize = BY_HAND + 1;
 
 /// The tile at place `i`. The two to press and drag start the last of four
@@ -543,7 +552,10 @@ impl Lab {
         let scale = theme::tokens(cx).text_scale;
         let [least_w, least_h] = TILE.map(|side| side * scale);
         let (edge, gap) = (theme::EDGE, theme::GAP);
-        let room = [view.width, view.height].map(|side| (f32::from(side) - 2.0 * edge).max(1.0));
+        // the menus are in the window where the system does not draw them
+        let bar = menu_bar::height(cx);
+        let room =
+            [view.width, view.height - px(bar)].map(|side| (f32::from(side) - 2.0 * edge).max(1.0));
         let rows = rows(TILES, room[0], least_w, gap);
         let count = rows.len() as f32;
         let height = ((room[1] - gap * (count - 1.0)) / count).max(least_h);
@@ -565,6 +577,7 @@ impl Lab {
             .id("tiles")
             .absolute()
             .inset_0()
+            .top(px(bar))
             .overflow_y_scroll()
             .child(
                 div()
@@ -579,8 +592,8 @@ impl Lab {
 
     fn tile(&mut self, i: usize, cx: &mut Context<Self>) -> AnyElement {
         let (name, stage) = match i {
-            LIVE => ("Tabs, live", self.live_tabs(cx)),
-            BY_HAND => ("Drag the drops", self.by_hand(cx)),
+            LIVE => (LIVE_NAME, self.live_tabs(cx)),
+            BY_HAND => (BY_HAND_NAME, self.by_hand(cx)),
             _ => (SCENES[i].name, self.change(i, cx)),
         };
         let pad = theme::scaled(PAD, cx);
@@ -601,7 +614,8 @@ impl Lab {
                     .relative()
                     .h(theme::scaled(TITLE, cx))
                     .flex_none()
-                    .child(widgets::caption(name, cx)),
+                    // readable over the brightest of the backdrop
+                    .child(widgets::caption(name, cx).text_color(pal(cx).ink_2)),
             )
             .child(div().relative().w_full().child(stage))
             .into_any_element()

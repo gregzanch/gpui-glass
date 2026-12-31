@@ -15,6 +15,7 @@ It started as the `ui` module of beluga's app (`crates/fdtd-ui`), which now uses
 | `layout` | `PanelLayout<P>`: where the panels sit and the gestures that change it: move, merge into tabs, split, tear a tab out, resize, pin in place, pin a pane to something. Saved to and read from one line of text. You describe your panes with the `Pane` trait. |
 | `panels` | `Panels`: draws a `PanelLayout`'s panels and connects every gesture on them to it, in one call. You say what each pane holds; a pane can add a caption, header buttons and a close button (`PaneContent`). The steps it takes (`arrange`, `Drawn`, `drags`) are there for an app that needs to do them itself. |
 | `frost` | The frosted backdrop. gpui cannot blur what is under an element, so the view behind the panels offers its picture each frame (`frost::offer`) and the panels paint a blurred copy, made on a worker thread. |
+| `live` | `LivePicture`: an animation that fills the window and shows through the glass, painted on a thread of its own by a `Painter` you write or by `Hopf`, the one that comes with the crate. |
 | `widgets` | The rows panels are built from: `SliderRow` (drag, click to type a value or an `=expression`, linear or log), `NumberField` (scrubs), `switch_row`, `Segmented`, `text_row`, `text_area_row`, `dropdown`, `choice_row`, `icon_button`, `chip_button`, `primary_button`, `SplitButton` (a primary action with a menu), captions and notes. |
 | `bind` | `Bind`: the handler a row wants, from the one line that stores its value: `cx.bind(\|view, on\| view.enabled = on)`, `cx.bind_value(..)` for sliders and number chips, `cx.press(..)` for buttons. |
 | `app` | `GlassApp`: start the app and open its window in one call. `root(cx)`: the root element of that window. |
@@ -697,15 +698,16 @@ Without `code` a `CodeBlock` shows its text in one color, and without `math` a `
 | `data` | A sortable `Table` of a few hundred rows, a `Tree`, and an inspector of `Collapsing` groups with checkbox and progress rows. |
 | `feedback` | Two clips in `Player`s (one plays at a time, on a `PlayClock`), every loader, skeletons, badges and an empty state around a make-believe run, gradient presets with their bar, and a `History` to step through. Its panels show the motion: minimize one, switch tabs, fold a group. |
 | `transition` | A panel whose controls turn into each other when its tab changes: three buttons run together into one and a slider splits into two, with sliders for the time it takes and how sticky the shapes are. |
-| `morph_lab` | A bench for morphs: a window full of looping examples and one floating panel with a slider for every number of a `MorphStyle`, presets to start from and save, random styles, a clock to play, loop, slow down or hold, and the result as Rust code. Cmd+, or Ctrl+, opens the interface settings. |
-| `frost` | Frosted glass following a moving picture, and hold-to-hide (`\` and Shift+`\`). |
+| `frost` | Frosted glass over a moving picture (the Hopf fibration), a second window with one of its own, and hold-to-hide (`\` and Shift+`\`). |
 | `workspace` | The pieces together: movable panels, a toolbar docked at the bottom (`set_dock`), panes shown and hidden from the bar, and the interface settings. |
 
 ```bash
 cargo run --example gallery
 ```
 
-`examples/common` holds what they share: opening the window and the picture behind the glass.
+`examples/common` holds what they share: opening the window and the picture behind the glass. `GLASS_BACKDROP=hopf` puts the moving picture behind any of them.
+
+`apps/morph-lab` is an app built with the crate, with a version, an icon and packaging scripts of its own: a bench for tuning a `MorphStyle` (`cargo run --release -p morph-lab`). [Its page in the guide](https://gregzanch.github.io/gpui-glass/morph-lab.html) says what it does.
 
 `GLASS_SETTINGS=<saved line>` starts any example at that scale, density and those colors:
 
@@ -854,12 +856,14 @@ cargo test -p gpui-glass --features test-support   # also the widgets, the menu 
 CI (`.github/workflows/ci.yml`) runs these on Linux for every pull request and every push to staging or main. The tests are run on macOS by hand before a release:
 
 ```bash
-cargo fmt --check
+cargo fmt --all --check
 cargo clippy --all-targets --features test-support -- -D warnings
 cargo test --features test-support
 cargo check --all-targets                       # the library and the examples as an app builds them
 cargo clippy --all-targets --no-default-features --features test-support -- -D warnings  # without `code` and `math`
 cargo check --all-targets --features driver     # with gpui-kit's driver
+cargo clippy -p morph-lab --all-targets --features test-support -- -D warnings  # the app in apps/
+cargo test -p morph-lab --features test-support
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
 ```
 

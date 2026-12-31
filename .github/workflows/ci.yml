@@ -58,7 +58,7 @@ jobs:
           cache-on-failure: true
 
       - name: Formatting
-        run: cargo fmt --check
+        run: cargo fmt --all --check
 
       - name: Lint
         run: cargo clippy --all-targets --features test-support -- -D warnings
@@ -74,6 +74,10 @@ jobs:
       # gpui-kit's driver, which debug mode and the verify skill build on
       - name: Library and examples with the driver
         run: cargo check --all-targets --features driver
+
+      # the app in apps/, which is a package of its own
+      - name: Lint the Morph Lab
+        run: cargo clippy -p morph-lab --all-targets --features test-support -- -D warnings
 
       - name: Docs
         run: cargo doc --no-deps
@@ -106,3 +110,6 @@ jobs:
 
       - name: Tests
         run: cargo test --features test-support
+
+      - name: Tests of the Morph Lab
+        run: cargo test -p morph-lab --features test-support

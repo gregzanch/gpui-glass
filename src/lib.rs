@@ -263,6 +263,7 @@ mod guide {
         icons: "icons.md",
         motion: "motion.md",
         view_transitions: "view-transitions.md",
+        morph_lab: "morph-lab.md",
         saving: "saving.md",
         testing: "testing.md",
         reference_expressions: "reference/expressions.md",
