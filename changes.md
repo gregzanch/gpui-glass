@@ -2,6 +2,15 @@
 
 The notes behind each piece of work, newest first. What each release changed for an app is in `CHANGELOG.md`.
 
+- [x] More for the Morph Lab, asked for by Greg: more presets, random styles, saved presets, tooltips and a window of looping examples.
+  - What: nine presets beside the crate's four (mercury, honey, jelly, bubbles, magnet, comet, lava, crisp, glide); **Randomize**; **Save** to `~/.config/gpui-glass/morph-lab/presets/<name>.txt`; a tooltip on every number and on the clock's controls; **More examples**, a second window with nine scenes looping in the style on show. New files: `examples/morph_lab/presets.rs` (the numbers, the files) and `wall.rs` (the second window).
+  - Decisions: the new presets belong to the example and not to the crate's API, so copied code starts from one of the crate's four. Random numbers come from the part of each range that tends to look good, and always move as drops. A preset's file holds every number, so it stays the same if the crate's styles are tuned. Built-in names cannot be saved over. The examples are a window of their own because the Lab's is full; it closes with the Lab. "Parts with no partner" moved to the Drops panel to make room.
+  - Not done: deleting a preset from the Lab (delete its file).
+  - Also: the tests of the example run with `cargo test` (`test = true` in `Cargo.toml`), and an import in the tests of `window_frame` that failed clippy on macOS is gone.
+  - Verified on macOS: 14 tests of the Lab, clippy with and without the default features, the doctests, `mdbook build docs`, and the Lab driven without taking the keyboard: a random style saved with Enter and there after a restart, the menu, two tooltips, the examples looping. Not run on Linux or Windows.
+  - Known: two tests already fail on macOS at 7b25f1f, before this work: `the_page_of_calls_is_the_source` (`API.md` has to be written again with `glass api`) and `a_panel_follows_the_pointer_in_a_window_the_app_frames` (off by one point).
+  - Commit c418639, on the branch `morph-lab`.
+
 - [x] Raindrop morphs, more complex view transitions and the Morph Lab, asked for by Greg.
   - What: `MorphStyle` with `classic`, `rain`, `syrup` and `snappy`; `morph_style`, `morph_with`, `progress`, `show_outlines`, `on_frame`, `morph_box` and `Droplets`; `examples/morph_lab.rs`. New files: `src/transition/style.rs`, `drops.rs`, `droplets.rs`, `drops_tests.rs`.
   - How: still a function of one number and no simulation, so a change can be held, scrubbed and turned round. A merge gathers the drops in a row, opens a neck and pulls them into the whole; a split does it with its own times and a longer reach. Outlines are held to the area of the drops they are made of.
