@@ -459,6 +459,55 @@ Fields, each `f32`: `top`, `right`, `bottom`, `left`
 - `glass::glass(radius: f32, cx)`
 - `glass::frosted_glass(radius: f32, cx)`
 
+## View transitions
+
+**ViewTransition**
+
+- `ViewTransition::new(id, key: K)`
+- `.morph<A, B>(from: items of A, to: items of B) -> Self` `.seconds(seconds: f32)` `.stretch(points: f32)` `.morph_with<A, B>(from: items of A, to: items of B, style: MorphStyle) -> Self` `.morph_style(style: MorphStyle)` `.progress(from: K, t: f32)` `.show_outlines(show: bool)` `.on_frame(f: handler(MorphFrame))` `.morphs(morphs: Morphs)` `.view(view: handler(K) -> E)`
+- and gpui's style methods, such as `.absolute()` and `.w(..)`
+
+**Morphs** `use gpui_glass::transition::Morphs;`
+
+- `Morphs::new()`
+- `.morph<A, B>(from: items of A, to: items of B) -> Self` `.morph_with<A, B>(from: items of A, to: items of B, style: MorphStyle) -> Self` `.style(style: MorphStyle)` `.seconds(seconds: f32)` `.stretch(points: f32)`
+
+**MorphStyle**
+
+Fields: `seconds: f32`, `drops: bool`, `ease: MorphEase`, `meet: f32`, `pinch: f32`, `settle: f32`, `stagger: f32`, `lag: f32`, `arc: f32`, `join: f32`, `release: f32`, `neck: f32`, `snap: f32`, `roundness: f32`, `volume: f32`, `bead: f32`, `wobble: f32`, `bounces: f32`, `damping: f32`, `fade: f32`, `shine: f32`, `alone: MorphAlone`
+
+- `MorphStyle::classic()` `MorphStyle::rain()` `MorphStyle::syrup()` `MorphStyle::snappy()`
+
+**MorphEase** `use gpui_glass::transition::MorphEase;`
+
+`Linear`, `Gentle`, `Quick`
+
+**MorphAlone** `use gpui_glass::transition::MorphAlone;`
+
+`Fade`, `Slide`, `Scale`, `Bud`
+
+**MorphPart**
+
+- `morph_part(name: ElementId) -> Part`
+- `morph_shape(shape: MorphShape) -> AnyElement`
+
+**MorphBox**
+
+- `morph_box()`
+
+**MorphShape**
+
+Fields: `fill: Rgba`, `edge: Rgba`, `radius: f32`
+
+**Droplets** `use gpui_glass::transition::Droplets;`
+
+- `Droplets::new(id, drops: items of Droplet)`
+- `.style(style: MorphStyle)`
+
+**Droplet** `use gpui_glass::transition::Droplet;`
+
+Fields: `bounds: Bounds<Pixels>`, `radius: f32`, `fill: Rgba`
+
 ## A scene, and a simulation's clock
 
 **Viewport**

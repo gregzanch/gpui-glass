@@ -298,6 +298,8 @@ SHOWN = [
                  "Timeline", "editors.Track"]),
     ("Floating panels", ["Panels", "PaneContent", "Pane", "Titled", "Anchor", "PanelLayout", "Insets",
                          "GlassPanel", "glass::*"]),
+    ("View transitions", ["ViewTransition", "Morphs", "MorphStyle", "MorphEase", "MorphAlone", "MorphPart",
+                          "MorphBox", "MorphShape", "Droplets", "Droplet"]),
     ("A scene, and a simulation's clock", ["Viewport", "Camera", "Up", "Gesture", "Draw", "run::*", "RunLoop"]),
     ("Toolbar", ["Toolbar", "ToolbarEdge", "ToolButton", "toolbar::*"]),
     ("Command runner and undo", ["CommandRunner", "Command", "command_runner::*", "History"]),

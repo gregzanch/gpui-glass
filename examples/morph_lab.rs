@@ -16,7 +16,7 @@
 //! (`scene` counts from 0, `at` is how far the change has come):
 //!
 //! ```text
-//! MORPH_LAB="scene=2 preset=syrup at=0.45 back=1 outlines=1"
+//! MORPH_LAB="scene=2 preset=syrup at=0.45 back=1 outlines=1 speed=0.2"
 //! ```
 
 #[path = "common/mod.rs"]
@@ -371,6 +371,7 @@ impl Lab {
                     self.t = value.parse().unwrap_or(0.0);
                     self.playing = false;
                 }
+                "speed" => self.speed = value.parse::<f64>().unwrap_or(1.0).clamp(0.05, 2.0),
                 "back" => self.from_second = value == "1",
                 "outlines" => self.outlines = value == "1",
                 _ => {}
@@ -821,7 +822,7 @@ impl Lab {
         let words = match self.scene {
             BY_HAND => "Drag the drops together and apart.".to_string(),
             _ => format!(
-                "{} shapes, {} points. Outlines {:.2} ms, {:.2} at worst.",
+                "Shapes: {}. Points: {}. Outlines {:.2} ms, {:.2} at worst.",
                 frame.shapes,
                 frame.points,
                 ms(frame.took),
@@ -891,13 +892,16 @@ impl Lab {
     }
 }
 
+/// What a button calls.
+type OnPress = Box<dyn Fn(&mut Window, &mut App)>;
+
 /// A handler that takes nothing, as a button wants it.
 trait Pressed {
-    fn pressed(self) -> Box<dyn Fn(&mut Window, &mut App)>;
+    fn pressed(self) -> OnPress;
 }
 
 impl<F: Fn((), &mut Window, &mut App) + 'static> Pressed for F {
-    fn pressed(self) -> Box<dyn Fn(&mut Window, &mut App)> {
+    fn pressed(self) -> OnPress {
         Box::new(move |window, cx| self((), window, cx))
     }
 }

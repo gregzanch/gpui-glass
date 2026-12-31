@@ -6,6 +6,23 @@ A change that an app can notice gets a line under Unreleased in the pull request
 
 ## [Unreleased]
 
+### Added
+
+- `MorphStyle` says how a `ViewTransition` moves. `MorphStyle::rain()` makes the parts merge and split like raindrops: they snap together as they touch, wobble, stretch to a neck and pinch off. `syrup()` and `snappy()` are two more, and `classic()` is the look there was, which stays the default. Set one with `.morph_style(..)`, for one pair with `.morph_with(..)`, or for floating panels with `Morphs::style`.
+- The Morph Lab, `cargo run --release --example morph_lab`: eleven scenes, a slider for every number of a style, a clock to play, loop, slow down or hold, two styles to compare, and the result as Rust code.
+- `ViewTransition::progress` holds a change at any point, for a gesture. `show_outlines` and `on_frame` show what it draws and what that took.
+- `.morph_box()` lets a transition draw the fill and border of a `div` of your own, as it does for the crate's buttons. `MorphStyle::alone` gives named parts with no partner a way in and out.
+- `Droplets` draws shapes that run together when they come near and part when they are pulled away, wherever your app puts them.
+
+### Changed
+
+- A change to a third view in the middle of another sets off from the shapes on screen instead of finishing the first at once.
+- The outlines of a transition take less time to work out, and nothing is worked out again while a change is held.
+
+### Fixed
+
+- The shapes of a transition no longer shift by up to half a pixel from frame to frame.
+
 ## [2.0.0] - 2026-12-30
 
 ### Upgrading from 1.x

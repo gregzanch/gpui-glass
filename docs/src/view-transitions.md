@@ -52,7 +52,7 @@ impl Render for Clip {
 }
 ```
 
-`cargo run --example transition` is a panel to try it on, with sliders for how long it takes and how sticky the shapes are.
+`cargo run --example transition` is a panel to try it on, with sliders for how long it takes and how sticky the shapes are. The [Morph Lab](#the-morph-lab) has a slider for everything.
 
 ## Which part becomes which
 
@@ -109,7 +109,7 @@ Each control says what it is made of, and a shape flows into its own kind: a rai
 | Number fields, text boxes, dropdowns, multi-select, split buttons, switches, checkboxes, color swatches, progress rows, range sliders | Their shapes flow, over the control's own box as that fades |
 | Plots, tables, trees, players, editors, code blocks and any other element | They move and crossfade, with no outline of their own |
 
-An element of your own gets an outline with `.morph_shape(..)`:
+An element of your own gets an outline with `.morph_shape(..)`. It keeps its own box, which fades as the flowing one comes up:
 
 ```rust,no_run
 use gpui_glass::prelude::*;
@@ -126,16 +126,121 @@ fn card(cx: &App) -> impl IntoElement {
 }
 ```
 
+Give the box over with `.morph_box()` instead when the element is a `div` of your own. The transition then draws the fill and the border while it moves, and only what is inside fades, as with the crate's buttons:
+
+```rust,no_run
+use gpui_glass::prelude::*;
+
+fn card(cx: &App) -> impl IntoElement {
+    div()
+        .p(px(12.0))
+        .rounded(px(8.0))
+        .bg(pal(cx).chip)
+        // after the fill, the border and the corners, before the children
+        .morph_box()
+        .child("A card")
+        .morph_part("card")
+}
+```
+
+## Like raindrops
+
+By default the shapes blend evenly from one view to the other. With `MorphStyle::rain()` they move like drops on a window: they drift together, snap into one as they touch, and wobble. A split stretches, thins to a neck, pinches off and springs back.
+
+```rust,no_run
+use gpui_glass::prelude::*;
+
+# fn body(tab: usize) -> impl IntoElement {
+ViewTransition::new("body", tab)
+    .morph(["copy", "paste", "clear"], ["share"])
+    .morph_style(MorphStyle {
+        neck: 44.0,
+        wobble: 7.0,
+        ..MorphStyle::rain()
+    })
+    .view(|tab, _, _| div().child(format!("tab {tab}")))
+# }
+```
+
+| Style | How it moves |
+| --- | --- |
+| `MorphStyle::classic()` | The even blend, 0.5 s. What you get unless told |
+| `MorphStyle::rain()` | Raindrops, 0.8 s |
+| `MorphStyle::syrup()` | Long necks that part slowly, hardly a wobble, 1.2 s |
+| `MorphStyle::snappy()` | Short and dry, 0.4 s, for a change that is made often |
+
+`.morph_with([..], [..], style)` gives one pair a style of its own. All of a change shares one duration. [`Panels::morphs`](floating-panels.md) takes the same through `Morphs::style`.
+
+### The numbers
+
+Times are shares of the whole change, 0 to 1. Lengths are in points. A value out of range is held to the nearest one that works.
+
+| Field | What it does |
+| --- | --- |
+| `seconds` | How long the change takes |
+| `ease` | How parts speed up and slow down: `MorphEase::Linear`, `Gentle` or `Quick` |
+| `meet`, `pinch` | When drops that merge touch, and when one that splits comes apart |
+| `settle` | The time left at the end for the wobble |
+| `stagger` | How far apart in time the drops of a group arrive or leave |
+| `lag` | How far the back of a part trails its front |
+| `arc` | How far a part swings out of the straight line |
+| `join`, `release` | The gap at which two drops reach each other, and the one at which they let go |
+| `neck` | How thick the neck is. It forms once this is more than twice `join` |
+| `snap` | How long a neck takes to open or to draw back |
+| `roundness` | How round a part is drawn up on its way |
+| `volume` | How well drops keep their area |
+| `bead` | The size of the small drop left when a neck breaks |
+| `wobble`, `bounces`, `damping` | How far the edge swings, how often, and how fast that dies down |
+| `fade` | When the old contents have gone |
+| `shine` | Light on the rim while a shape moves |
+| `alone` | What a named part with no partner does |
+| `drops` | Off, the shapes blend evenly and only `seconds`, `neck`, `fade`, `shine` and `alone` count |
+
+`alone` is one of `MorphAlone::Fade`, `Slide`, `Scale` and `Bud`. With `Bud` the part splits off the nearest part that is changing, or runs into it.
+
+## The Morph Lab
+
+```sh
+cargo run --release --example morph_lab
+```
+
+![The Morph Lab: three buttons joined by necks, a clock, and a slider for each number](images/morph-lab.webp)
+
+Eleven scenes to try a style on, among them drops to drag together by hand and tabs to press in the middle of a change. The clock plays, loops, runs slowly, or is held anywhere. Style A and B are two sets of numbers to compare. **Copy as Rust** puts the one on show on the clipboard, written as what differs from its preset. Both are kept for the next run, in `gpui-glass/morph-lab.txt` in your configuration folder.
+
+## Holding it by hand
+
+`.progress(from, t)` holds the change from the view `from` at `t`, for a swipe or a scrub. Stop calling it and the change runs on to the key from there. Give `from` as the key to let it go back.
+
+`Droplets` draws the same drops without any views. You place them and it joins those that come near:
+
+```rust,no_run
+use gpui_glass::prelude::*;
+use gpui_glass::transition::{Droplet, Droplets};
+
+fn markers(places: &[Point<Pixels>], cx: &App) -> impl IntoElement {
+    let fill = pal(cx).blue;
+    Droplets::new("markers", places.iter().map(|&at| Droplet {
+        bounds: Bounds::centered_at(at, size(px(32.0), px(32.0))),
+        radius: 16.0,
+        fill,
+    }))
+}
+```
+
 ## Tuning it
 
-`.seconds(s)` sets how long it takes (0.5 unless told). `.stretch(points)` sets how far two shapes hold on to each other (28 unless told): two edges half that far apart are bridged. At 0 they only overlap.
+`.seconds(s)` sets how long it takes (0.5 unless told). `.stretch(points)` sets how far two shapes hold on to each other (28 unless told): two edges half that far apart are bridged. At 0 they only overlap. They change two of the numbers of the style, so call them after `.morph_style(..)`.
+
+`.show_outlines(true)` marks the points of the outlines, and `.on_frame(..)` tells how many there are and how long they took.
 
 ## While it runs
 
 - The view that leaves is drawn from your state as it is now, so it must still be drawable. It takes no presses. The next view takes them from the start.
-- Going back before it has finished turns it round where it is. Going on to a third view finishes the first change at once.
+- Going back before it has finished turns it round where it is. Going on to a third view sets off from the shapes on screen. What is left of the first view's contents goes at once.
 - With [less motion](motion.md#less-motion) asked for, the next view is simply there.
 - If you use [squircle corners](theme.md), the moving outlines use circular arcs at the theme's scaled radius. The controls return to their squircle shape when the transition ends.
+- When one view has more parts than the other but not one alone, such as two to three, each group moves by itself. Shapes of two groups can pass over each other.
 - Each view is drawn under its key's name, so two views can use the same ids for different things. Scroll positions and open groups are kept for the view on show, not for one that has left.
 
 gpui gives an app no shaders and no blur, so the outline is worked out on the processor and painted as a path, and what the controls hold fades without a blur. Between changes it costs nothing.
