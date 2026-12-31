@@ -70,9 +70,46 @@ fn scene(picture: Arc<RenderImage>, size: [u32; 2]) -> impl IntoElement {
 - `frost::image_from_bgra(width, height, bytes)` makes the image from pixels in blue, green, red, alpha order.
 - The blur runs on a worker thread, so it trails a moving picture by a frame or two.
 - Offer `None` when there is nothing behind the panels.
+- Every window has a backdrop of its own, so windows with different pictures do not disturb each other. An element that paints the blurred copy itself gets it from `frost::backdrop_in(window, cx)`.
 - A picture you replace stays in gpui's memory until you call `window.drop_image(old)`. Do that for a scene that draws a new one each frame.
 
 Without a picture the glass is a tint of the panel color. How strong the tint and the blur are is up to the user: see [Interface settings](settings.md).
+
+## A moving backdrop
+
+`live::LivePicture` is a view that does all of that for an animation. You give it a painter, which fills the pixels for a moment in time on a thread of its own, so a slow frame never holds up the app:
+
+```rust,no_run
+use gpui_glass::live::{Hopf, LivePicture};
+use gpui_glass::prelude::*;
+
+struct Main {
+    backdrop: Entity<LivePicture>,
+}
+
+impl Main {
+    fn new(cx: &mut Context<Self>) -> Self {
+        Main { backdrop: cx.new(|_| LivePicture::new(Hopf::new())) }
+    }
+}
+
+impl Render for Main {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        app::root(cx)
+            .child(self.backdrop.clone())
+            .child(frosted_glass(15.0, cx).m(px(80.0)).p(px(20.0)).child("Over it"))
+    }
+}
+```
+
+`Hopf` is the one in the picture above: the Hopf fibration, circles that fill a sphere in four dimensions, turning. `.hue(turns)` and `.light(amount)` change its colors. For your own, implement `live::Painter`, or pass a closure that takes the time in seconds and a `live::Canvas`.
+
+- It paints up to 60 frames a second, and at most 1.4 million pixels each; `.most_pixels(n)` changes that. The rest is enlarged.
+- `set_running`, `set_speed` and `.starting_at(seconds)` control it. With [less motion](motion.md#less-motion) asked for it stands still.
+- `Hopf` uses up to eight threads while it paints. On a laptop's battery you may want to hold it when the window is not in use.
+- Paint in a release build: a debug build is many times slower.
+
+`GLASS_BACKDROP=hopf` puts it behind any of the examples.
 
 ## Hold to hide
 

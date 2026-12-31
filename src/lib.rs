@@ -152,6 +152,7 @@ pub mod hide;
 pub mod history;
 pub mod icons;
 pub mod layout;
+pub mod live;
 #[cfg(feature = "math")]
 pub mod math;
 pub mod menu_bar;

@@ -1,81 +1,49 @@
 //! Frosted glass over a moving picture, and hold-to-hide.
 //!
 //! ```text
-//! cargo run --example frost
+//! cargo run --release --example frost
 //! ```
 //!
 //! gpui cannot blur what lies under an element. The view behind the
 //! panels hands its picture to `frost::offer` every frame; the glass
-//! paints a blurred copy made on a worker thread. Here the picture is
-//! redrawn twenty times a second, so the blur can be seen following it.
+//! paints a blurred copy made on a worker thread. Here that view is a
+//! `live::LivePicture`, which paints the Hopf fibration on a thread of its
+//! own (use `--release`). Every window has a backdrop of its own: **New
+//! window** opens another one in other colors.
 //!
 //! Hold `\` to see the scene alone; hold Shift+`\` to keep the status
 //! pill (`hide::Chrome`). `GLASS_CHROME=scene` or `status` starts that way.
 
 mod common;
 
-use std::sync::Arc;
-use std::time::{Duration, Instant};
-
-use gpui_glass::bind::Bind;
-use gpui_glass::frost;
 use gpui_glass::glass::{frosted_glass, GlassPanel};
 use gpui_glass::hide::Chrome;
 use gpui_glass::icons::Assets;
+use gpui_glass::live::{Hopf, LivePicture};
 use gpui_glass::settings;
 use gpui_glass::theme::{self, pal, pt};
 use gpui_glass::widgets::{self, SliderRow, SliderSpec};
+use gpui_glass::window_frame;
 use gpui_kit::*;
 
-/// Size of the picture, in pixels: small, since it is redrawn on the UI
-/// thread and stretched over the window.
-const PICTURE: [u32; 2] = [320, 200];
-/// The picture is redrawn this often while it moves.
-const REDRAW: Duration = Duration::from_millis(50);
-
-/// Slow waves of two colors at time `t` seconds, as BGRA rows.
-fn waves(t: f32) -> Arc<RenderImage> {
-    let [w, h] = PICTURE;
-    let mut bgra = Vec::with_capacity((w * h * 4) as usize);
-    let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0) as u8;
-    for y in 0..h {
-        for x in 0..w {
-            let (x, y) = (x as f32, y as f32);
-            let from_center = (x - w as f32 * 0.5).hypot(y - h as f32 * 0.5);
-            let v = (x * 0.045 + t).sin()
-                + (y * 0.06 - t * 0.7).sin()
-                + ((x + y) * 0.035 + t * 0.5).sin()
-                + (from_center * 0.07 - t * 1.3).sin();
-            // -1..1: teal where the waves add, violet where they cancel
-            let v = v * 0.25;
-            let (r, g, b) = if v > 0.0 {
-                (0.10 * v, 0.75 * v, 0.70 * v)
-            } else {
-                (-0.62 * v, -0.20 * v, -0.85 * v)
-            };
-            bgra.extend_from_slice(&[byte(b), byte(g), byte(r), 255]);
-        }
-    }
-    frost::image_from_bgra(w, h, bgra)
-}
+const TITLE: &str = "gpui-glass: frost";
+const SIZE: [f32; 2] = [960.0, 600.0];
 
 struct FrostDemo {
-    picture: Arc<RenderImage>,
-    /// Seconds of animation shown so far.
-    time: f32,
-    /// Animation seconds per second.
-    speed: f64,
-    running: bool,
-    /// When the picture was last redrawn.
-    drawn: Instant,
-    pictures: u64,
+    picture: Entity<LivePicture>,
+    /// Where its colors start, in turns of the color circle.
+    hue: f32,
     chrome: Chrome,
     focus: FocusHandle,
     shot: common::Shot,
 }
 
 impl FrostDemo {
-    fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn new(hue: f32, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let picture =
+            cx.new(|_| LivePicture::new(Hopf::new().hue(hue)).starting_at(20.0 + 90.0 * hue));
+        // the readout counts its pictures
+        cx.observe(&picture, |_, _, cx| cx.notify()).detach();
         let focus = cx.focus_handle();
         focus.focus(window, cx);
         // a key let go while another app is in front is never reported
@@ -86,39 +54,53 @@ impl FrostDemo {
         })
         .detach();
         FrostDemo {
-            picture: waves(0.0),
-            time: 0.0,
-            speed: 1.0,
-            running: true,
-            drawn: Instant::now(),
-            pictures: 1,
+            picture,
+            hue,
             chrome: Chrome::from_env("GLASS_CHROME"),
             focus,
             shot: common::Shot::default(),
         }
     }
 
-    /// Move the animation on and, when it is time, draw the next picture.
-    fn advance(&mut self, window: &mut Window) {
-        if !self.running {
-            return;
-        }
-        window.request_animation_frame();
-        let since = self.drawn.elapsed();
-        if since < REDRAW {
-            return;
-        }
-        // a long pause (the window was covered) counts as one step
-        self.time += since.min(4 * REDRAW).as_secs_f32() * self.speed as f32;
-        self.drawn = Instant::now();
-        self.pictures += 1;
-        let old = std::mem::replace(&mut self.picture, waves(self.time));
-        // gpui keeps a painted image in its atlas until told otherwise
-        let _ = window.drop_image(old);
+    /// Another window like this one, in the next colors.
+    fn open_another(&self, window: &Window, cx: &mut App) {
+        let hue = (self.hue + 0.3).fract();
+        // beside this one if the screen has room, or a little lower
+        let here = window.bounds();
+        let beside = here.right() + px(theme::EDGE);
+        let room = window.display(cx).map(|d| d.bounds().right());
+        let at = match room {
+            Some(right) if beside + px(SIZE[0]) <= right => point(beside, here.top()),
+            Some(_) if here.left() >= px(SIZE[0] + theme::EDGE) => {
+                point(here.left() - px(SIZE[0] + theme::EDGE), here.top())
+            }
+            _ => here.origin + point(px(48.0), px(48.0)),
+        };
+        let options = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                at,
+                size(px(SIZE[0]), px(SIZE[1])),
+            ))),
+            titlebar: Some(TitlebarOptions {
+                title: Some(TITLE.into()),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        window_frame::open(options, cx, move |window, cx| {
+            cx.new(|cx| FrostDemo::new(hue, window, cx))
+        })
+        .detach_and_log_err(cx);
     }
 
     fn controls(&self, cx: &mut Context<Self>) -> Div {
         let look = settings::get(cx);
+        let me = cx.weak_entity();
+        let (held, faster) = (self.picture.clone(), self.picture.clone());
+        let (running, speed) = {
+            let live = self.picture.read(cx);
+            (live.running(), live.speed())
+        };
         div()
             .flex()
             .flex_col()
@@ -150,36 +132,49 @@ impl FrostDemo {
             .child(widgets::switch_row(
                 "running",
                 "Moving",
-                self.running,
-                cx.bind(|demo, on| {
-                    demo.running = on;
-                    demo.drawn = Instant::now();
-                }),
+                running,
+                move |on, _, cx| {
+                    held.update(cx, |live, cx| {
+                        live.set_running(on);
+                        cx.notify();
+                    });
+                },
                 cx,
             ))
             .child(
                 SliderRow::new(
                     "speed",
                     "Speed",
-                    self.speed,
+                    f64::from(speed),
                     SliderSpec::new(0.1, 10.0, |v| format!("{v:.1}x"))
                         .log()
                         .with_default(1.0),
                 )
-                .on_change(cx.bind_value(|demo, v| demo.speed = v)),
+                .on_change(move |e, _, cx| {
+                    faster.update(cx, |live, _| live.set_speed(e.value as f32))
+                }),
             )
             .child(widgets::note(
                 "At 0 pt the blur is off and the glass is a plain tint. \
                  Double click a rail to put its default back.",
                 cx,
             ))
+            .child(div().flex().child(widgets::chip_button(
+                "new-window",
+                "New window",
+                move |window, cx| {
+                    let _ = me.update(cx, |demo, cx| demo.open_another(window, cx));
+                },
+                cx,
+            )))
     }
 
     /// The status pill: frosted glass outside any panel.
     fn status(&self, cx: &mut App) -> Div {
+        let (pictures, took) = self.picture.read(cx).painted();
         let text = format!(
-            "picture {}   \u{b7}   hold \\ to hide, Shift+\\ to keep this",
-            self.pictures
+            "picture {pictures}, painted in {:.1} ms   \u{b7}   hold \\ to hide, Shift+\\ to keep this",
+            took.as_secs_f64() * 1e3
         );
         div()
             .absolute()
@@ -205,7 +200,6 @@ impl FrostDemo {
 impl Render for FrostDemo {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.shot.frame(window, cx);
-        self.advance(window);
         let panels = self.chrome.panels();
         let status = panels || self.chrome.status_only();
         common::root(cx)
@@ -224,7 +218,7 @@ impl Render for FrostDemo {
                     cx.notify();
                 }
             }))
-            .child(common::scene(self.picture.clone(), PICTURE))
+            .child(self.picture.clone())
             .children(panels.then(|| {
                 common::place(
                     theme::EDGE,
@@ -238,10 +232,10 @@ impl Render for FrostDemo {
 
 fn main() {
     common::run(
-        "gpui-glass: frost",
-        [960.0, 600.0],
+        TITLE,
+        SIZE,
         Assets::new(),
         |_| {},
-        FrostDemo::new,
+        |window, cx| FrostDemo::new(0.0, window, cx),
     );
 }

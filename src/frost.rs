@@ -6,12 +6,16 @@
 //! The blur runs on the CPU at about four points per texel, on a worker
 //! thread: shrinking and blurring a full-window picture takes several
 //! milliseconds in a release build (tens in a debug one), which used to
-//! land on the UI thread every 50 ms and set the frame rate of the 3D
+//! land on the UI thread and set the frame rate of the 3D
 //! view, whose picture has the same size whatever the cell count. The UI
 //! thread only hands the picture over (an `Arc`, no copy) and picks the
 //! result up on a later frame, so the backdrop trails the scene by a frame
 //! or two.
+//!
+//! Every window has a backdrop of its own, so two windows can have
+//! different pictures behind their glass.
 
+use std::collections::HashMap;
 use std::sync::mpsc::{self, Receiver, SyncSender, TryRecvError};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -25,14 +29,30 @@ const POINTS_PER_TEXEL: f32 = 4.0;
 /// Brightness lift on the blurred copy, so the averaged-out stripes still
 /// read as color through the glass.
 const BLUR_GAIN: f32 = 1.6;
-/// The copy is remade at most this often.
-const REFRESH: Duration = Duration::from_millis(50);
+/// The copy is remade at most this often: a new one every few frames, so
+/// that what moves behind the glass does not move in steps.
+const REFRESH: Duration = Duration::from_millis(16);
 
-/// The blurred picture behind the panels.
+/// The blurred pictures behind the panels of every window.
 #[derive(Default)]
 pub struct Frost {
-    /// The source image it was made from (pointer identity).
-    source: usize,
+    windows: HashMap<WindowId, Behind>,
+    /// The window that offered a picture last.
+    latest: Option<WindowId>,
+    /// The blur thread, started on first use; None until then or if it
+    /// could not start (the blur then runs inline).
+    worker: Option<Worker>,
+    worker_failed: bool,
+    tickets: u64,
+    /// Forgets the windows that close.
+    closed: Option<Subscription>,
+}
+
+/// What is behind the panels of one window.
+#[derive(Default)]
+struct Behind {
+    /// The picture the blur was made from.
+    source: Option<ImageId>,
     made: Option<Instant>,
     image: Option<Arc<RenderImage>>,
     /// Where the source picture is drawn, in window coordinates.
@@ -41,60 +61,73 @@ pub struct Frost {
     retired: Vec<Arc<RenderImage>>,
     /// When a panel last asked for the backdrop; no panel, no blur.
     wanted: Option<Instant>,
-    /// The blur thread, started on first use; None until then or if it
-    /// could not start (the blur then runs inline).
-    worker: Option<Worker>,
-    worker_failed: bool,
     /// The job in flight: its ticket and source. One at a time, so a slow
     /// blur skips pictures instead of queueing them.
-    pending: Option<(u64, usize)>,
-    tickets: u64,
+    pending: Option<(u64, ImageId)>,
 }
 
 impl Global for Frost {}
 
-impl Frost {
+impl Behind {
     fn retire(&mut self) {
-        if let Some(old) = self.image.take() {
-            self.retired.push(old);
-        }
-        self.source = 0;
+        self.retired.extend(self.image.take());
+        self.source = None;
         // a result still on its way is for a picture no longer wanted
         self.pending = None;
     }
 
-    fn install(&mut self, pixels: Vec<u8>, w: usize, h: usize, source: usize) {
+    fn install(&mut self, (pixels, w, h): Blurred, source: ImageId) {
         let image = image_from_bgra(w as u32, h as u32, pixels);
-        if let Some(old) = self.image.replace(image) {
-            self.retired.push(old);
-        }
-        self.source = source;
+        self.retired.extend(self.image.replace(image));
+        self.source = Some(source);
         self.made = Some(Instant::now());
     }
 
-    /// Take a finished blur, if the one in flight has landed.
+    /// The blurred picture and where it is. Asking keeps the blur running.
+    fn shown(&mut self) -> Option<(Arc<RenderImage>, Bounds<Pixels>)> {
+        self.wanted = Some(Instant::now());
+        Some((self.image.clone()?, self.at))
+    }
+}
+
+impl Frost {
+    /// The app's, which forgets a window when it closes.
+    fn of(cx: &mut App) -> &mut Frost {
+        if cx.default_global::<Frost>().closed.is_none() {
+            let closed = cx.on_window_closed(|cx, id| {
+                cx.global_mut::<Frost>().windows.remove(&id);
+            });
+            cx.global_mut::<Frost>().closed = Some(closed);
+        }
+        cx.global_mut::<Frost>()
+    }
+
+    /// Take the finished blurs, each to the window that waits for it.
     fn collect(&mut self) {
         loop {
             let Some(worker) = &self.worker else {
                 return;
             };
             match worker.done.try_recv() {
-                Ok(done) => match self.pending {
-                    Some((ticket, source)) if ticket == done.ticket => {
-                        self.pending = None;
-                        if let Some((pixels, w, h)) = done.result {
-                            self.install(pixels, w, h, source);
+                Ok(done) => {
+                    // none waits for a picture given up on
+                    let waiting = self
+                        .windows
+                        .values_mut()
+                        .find_map(|b| Some((b.pending.filter(|(t, _)| *t == done.ticket)?.1, b)));
+                    if let Some((source, behind)) = waiting {
+                        behind.pending = None;
+                        if let Some(blurred) = done.result {
+                            behind.install(blurred, source);
                         }
                     }
-                    // a result for a picture given up on
-                    _ => {}
-                },
+                }
                 Err(TryRecvError::Empty) => return,
                 Err(TryRecvError::Disconnected) => {
                     eprintln!("frosted glass: blur thread stopped; blurring inline");
                     self.worker = None;
                     self.worker_failed = true;
-                    self.pending = None;
+                    self.windows.values_mut().for_each(|b| b.pending = None);
                     return;
                 }
             }
@@ -116,6 +149,9 @@ impl Frost {
     }
 }
 
+/// Pixel rows, their width and their height.
+type Blurred = (Vec<u8>, usize, usize);
+
 /// One picture to blur.
 struct Job {
     ticket: u64,
@@ -127,7 +163,7 @@ struct Job {
 }
 
 impl Job {
-    fn run(&self) -> Option<(Vec<u8>, usize, usize)> {
+    fn run(&self) -> Option<Blurred> {
         let bytes = self.image.as_bytes(0)?;
         let [w, h] = self.size;
         frost_bgra(bytes, w, h, self.factor, self.radius, self.gain)
@@ -137,7 +173,7 @@ impl Job {
 /// A finished job.
 struct Done {
     ticket: u64,
-    result: Option<(Vec<u8>, usize, usize)>,
+    result: Option<Blurred>,
 }
 
 /// The blur thread and its two channels. Dropping it closes the job
@@ -149,8 +185,9 @@ struct Worker {
 
 impl Worker {
     fn spawn() -> std::io::Result<Worker> {
-        // one job waits at most; the caller keeps only one in flight anyway
-        let (jobs, job_rx) = mpsc::sync_channel::<Job>(1);
+        // each window has one job in flight at most; more windows than this
+        // try again on their next frame
+        let (jobs, job_rx) = mpsc::sync_channel::<Job>(8);
         let (done_tx, done) = mpsc::channel();
         std::thread::Builder::new()
             .name("frost".into())
@@ -204,26 +241,29 @@ pub fn offer(
     at: Bounds<Pixels>,
 ) -> bool {
     let radius = theme::tokens(cx).blur_radius;
-    let frost = cx.default_global::<Frost>();
-    for old in std::mem::take(&mut frost.retired) {
+    let id = window.window_handle().window_id();
+    let frost = Frost::of(cx);
+    frost.collect();
+    frost.latest = Some(id);
+    let behind = frost.windows.entry(id).or_default();
+    for old in std::mem::take(&mut behind.retired) {
         let _ = window.drop_image(old);
     }
-    let wanted = frost
+    let wanted = behind
         .wanted
         .is_some_and(|t| t.elapsed() < Duration::from_millis(500));
     let (Some(frame), true) = (picture, radius >= 0.5 && wanted) else {
-        frost.retire();
+        behind.retire();
         return false;
     };
-    frost.collect();
     // a pan or zoom moves the picture without a new image
-    frost.at = at;
-    if frost.pending.is_some() {
+    behind.at = at;
+    if behind.pending.is_some() {
         return false;
     }
-    let source = Arc::as_ptr(frame.image) as usize;
-    let fresh = frost.made.is_some_and(|t| t.elapsed() < REFRESH);
-    if source == frost.source || (fresh && frost.image.is_some()) {
+    let source = frame.image.id;
+    let fresh = behind.made.is_some_and(|t| t.elapsed() < REFRESH);
+    if behind.source == Some(source) || (fresh && behind.image.is_some()) {
         return false;
     }
     let [w, h] = frame.size.map(|v| v as usize);
@@ -233,45 +273,57 @@ pub fn offer(
     // texels of the copy per screen point, to turn the radius into texels
     let per_point = (w / factor) as f32 / screen_w;
     frost.tickets += 1;
+    let ticket = frost.tickets;
     let job = Job {
-        ticket: frost.tickets,
+        ticket,
         image: frame.image.clone(),
         size: [w, h],
         factor,
         radius: radius * per_point,
         gain: BLUR_GAIN,
     };
-    let job = match frost.worker() {
-        Some(worker) => match worker.jobs.try_send(job) {
-            Ok(()) => {
-                frost.pending = Some((frost.tickets, source));
-                return true;
-            }
-            Err(mpsc::TrySendError::Full(job)) => {
-                // cannot happen with one job in flight; try again next frame
-                drop(job);
-                return false;
-            }
-            Err(mpsc::TrySendError::Disconnected(job)) => {
-                frost.worker = None;
-                frost.worker_failed = true;
-                job
-            }
-        },
-        None => job,
+    let sent = match frost.worker() {
+        Some(worker) => worker.jobs.try_send(job),
+        None => Err(mpsc::TrySendError::Disconnected(job)),
     };
-    if let Some((pixels, sw, sh)) = job.run() {
-        frost.install(pixels, sw, sh, source);
+    let blurred = match sent {
+        Ok(()) => None,
+        // more windows than fit in the queue; try again next frame
+        Err(mpsc::TrySendError::Full(_)) => return false,
+        Err(mpsc::TrySendError::Disconnected(job)) => {
+            frost.worker = None;
+            frost.worker_failed = true;
+            Some(job.run())
+        }
+    };
+    let behind = frost.windows.entry(id).or_default();
+    match blurred {
+        None => {
+            behind.pending = Some((ticket, source));
+            true
+        }
+        Some(blurred) => {
+            if let Some(blurred) = blurred {
+                behind.install(blurred, source);
+            }
+            false
+        }
     }
-    false
 }
 
-/// The blurred picture and where it is drawn, if there is one. Asking
-/// keeps the blur running.
+/// The blurred picture behind the panels of `window` and where it is
+/// drawn, if there is one. Asking keeps the blur running.
+pub fn backdrop_in(window: &Window, cx: &mut App) -> Option<(Arc<RenderImage>, Bounds<Pixels>)> {
+    let id = window.window_handle().window_id();
+    Frost::of(cx).windows.entry(id).or_default().shown()
+}
+
+/// [`backdrop_in`] for the window that offered a picture last, which in an
+/// app with one window is that window. With several, name the window.
 pub fn backdrop(cx: &mut App) -> Option<(Arc<RenderImage>, Bounds<Pixels>)> {
     let frost = cx.default_global::<Frost>();
-    frost.wanted = Some(Instant::now());
-    Some((frost.image.clone()?, frost.at))
+    let id = frost.latest?;
+    frost.windows.get_mut(&id)?.shown()
 }
 
 /// Shrink a `w` x `h` 4-byte image by `factor` (box average), blur it by
@@ -562,6 +614,94 @@ mod tests {
         assert_eq!(done.ticket, 7);
         assert_eq!(done.result, inline);
         assert_eq!(inline, frost_bgra(&src, 48, 30, 2, 3.0, 1.2));
+    }
+
+    /// A picture of one color.
+    #[cfg(feature = "test-support")]
+    fn plain(color: [u8; 3]) -> Arc<RenderImage> {
+        image_from_bgra(64, 40, image(64, 40, |_, _| color))
+    }
+
+    /// Offers `picture` from a frame of `window` until its blur is there.
+    #[cfg(feature = "test-support")]
+    fn blurred(
+        window: AnyWindowHandle,
+        picture: &Arc<RenderImage>,
+        at: Bounds<Pixels>,
+        cx: &mut TestAppContext,
+    ) {
+        for _ in 0..500 {
+            let there = window
+                .update(cx, |_, window, cx| {
+                    backdrop_in(window, cx);
+                    let size = [64, 40];
+                    let picture = Picture {
+                        image: picture,
+                        size,
+                    };
+                    offer(window, cx, Some(picture), at);
+                    let id = window.window_handle().window_id();
+                    cx.global::<Frost>().windows[&id].source == Some(picture.image.id)
+                })
+                .unwrap();
+            if there {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(4));
+        }
+        panic!("no blur after two seconds");
+    }
+
+    #[cfg(feature = "test-support")]
+    #[gpui_kit::test]
+    fn each_window_has_a_backdrop_of_its_own(cx: &mut TestAppContext) {
+        struct Empty;
+        impl Render for Empty {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                div()
+            }
+        }
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            crate::init(cx);
+        });
+        let windows: [AnyWindowHandle; 2] =
+            std::array::from_fn(|_| cx.add_window(|_, _| Empty).into());
+        let pictures = [plain([200, 0, 0]), plain([0, 0, 90])];
+        let at = [40.0, 80.0].map(|w| Bounds::new(point(px(0.0), px(0.0)), size(px(w), px(w))));
+        for i in [0, 1] {
+            blurred(windows[i], &pictures[i], at[i], cx);
+        }
+        let seen = |i: usize, cx: &mut TestAppContext| {
+            windows[i]
+                .update(cx, |_, window, cx| backdrop_in(window, cx))
+                .unwrap()
+                .expect("it has a backdrop")
+        };
+        let [(red, red_at), (blue, blue_at)] = [seen(0, cx), seen(1, cx)];
+        assert_eq!([red_at, blue_at], at);
+        assert_eq!(red.as_bytes(0).unwrap()[..3], [255, 0, 0]);
+        assert_eq!(blue.as_bytes(0).unwrap()[..3], [0, 0, 144]);
+        // the other window's frames cost this one no new blur
+        for i in [0, 1, 0, 1] {
+            let started = windows[i]
+                .update(cx, |_, window, cx| {
+                    let picture = Picture {
+                        image: &pictures[i],
+                        size: [64, 40],
+                    };
+                    offer(window, cx, Some(picture), at[i])
+                })
+                .unwrap();
+            assert!(!started);
+        }
+        // and a window that closes takes its own along
+        windows[0]
+            .update(cx, |_, window, _| window.remove_window())
+            .unwrap();
+        cx.run_until_parked();
+        assert_eq!(cx.update(|cx| cx.global::<Frost>().windows.len()), 1);
+        assert_eq!(seen(1, cx).0.id, blue.id);
     }
 
     #[test]

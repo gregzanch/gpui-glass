@@ -18,6 +18,7 @@ Each module's page on docs.rs has every type and method. `prelude` brings in the
 | [`focus`](https://docs.rs/gpui-glass/latest/gpui_glass/focus/) | `Pressable` | [Keyboard and disabled controls](../keyboard.md) |
 | [`frost`](https://docs.rs/gpui-glass/latest/gpui_glass/frost/) | `offer`, `Picture` | [Glass and the scene behind it](../glass.md) |
 | [`glass`](https://docs.rs/gpui-glass/latest/gpui_glass/glass/) | `glass`, `frosted_glass`, `GlassPanel` | [Glass and the scene behind it](../glass.md) |
+| [`live`](https://docs.rs/gpui-glass/latest/gpui_glass/live/) | `LivePicture`, `Hopf`, `Painter` | [Glass and the scene behind it](../glass.md#a-moving-backdrop) |
 | [`gradient`](https://docs.rs/gpui-glass/latest/gpui_glass/gradient/) | `Gradient`, `gradient_bar` | [Gradients](../gradients.md) |
 | [`help`](https://docs.rs/gpui-glass/latest/gpui_glass/help/) | `Help`, `HelpExt`, `set_docs_base` | [Switches, choices, text and buttons](../controls.md) |
 | [`hide`](https://docs.rs/gpui-glass/latest/gpui_glass/hide/) | `Chrome`: hold to hide | [Glass and the scene behind it](../glass.md) |
