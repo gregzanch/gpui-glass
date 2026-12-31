@@ -858,7 +858,7 @@ impl RenderOnce for Layout {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let layout = self;
         let [width, height] = layout.frame.unwrap_or_else(|| {
-            let viewport = window.viewport_size();
+            let viewport = crate::window_frame::content(window, cx).size;
             let bar = if layout.below_menu_bar {
                 crate::menu_bar::height(cx)
             } else {

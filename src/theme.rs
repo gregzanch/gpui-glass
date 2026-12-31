@@ -989,6 +989,7 @@ pub fn apply_component_theme(cx: &mut App) {
         th.mono_font_size = px(TEXT_BODY * scale);
         th.radius = px(10.0);
         th.radius_lg = px(R_MENU);
+        th.window_radius = px(super::window_frame::RADIUS);
         th.shadow = true;
         let c = &mut th.colors;
         c.background = h(p.ground);

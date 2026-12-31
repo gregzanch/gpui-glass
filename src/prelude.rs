@@ -67,14 +67,15 @@
 //!   and [`Skinned`] (`.skin(..)`, a fill and an edge with the live corners).
 //! - **The live look**: [`pal`], [`accent`] and [`pt`], [`CornerStyle`]
 //!   to turn on squircles; and [`Unit`] for values with units.
-//! - **Ten modules, as namespaces** for their plain functions:
+//! - **Eleven modules, as namespaces** for their plain functions:
 //!   [`app`] (`app::root(cx)`), [`widgets`] (`widgets::switch_row(..)`,
 //!   `widgets::caption(..)`), [`controls`] (`controls::checkbox_row(..)`),
 //!   [`theme`] (the tokens), [`settings`] (`settings::init(..)`),
 //!   [`frost`] (`frost::offer(..)`), [`run`] (`run::drive(..)`,
 //!   `run::transport(..)`), [`variables`] (`variables::change(..)`),
-//!   [`feedback`] (`feedback::spinner(..)`) and
-//!   [`motion`] (`motion::eased(..)`). Their
+//!   [`feedback`] (`feedback::spinner(..)`),
+//!   [`motion`] (`motion::eased(..)`) and [`window_frame`]
+//!   (`window_frame::content(..)`). Their
 //!   names are short enough to meet an app's own; a module or item of the
 //!   app's with the same name wins over a glob import, and the crate's
 //!   stays reachable as `gpui_glass::theme` and so on.
@@ -111,7 +112,9 @@ pub use gpui_kit::*;
 pub use core::prelude::v1::test;
 
 // namespaces for the plain functions
-pub use crate::{app, controls, feedback, frost, motion, run, settings, theme, variables, widgets};
+pub use crate::{
+    app, controls, feedback, frost, motion, run, settings, theme, variables, widgets, window_frame,
+};
 
 // starting an app and tiling its window
 pub use crate::app::GlassApp;

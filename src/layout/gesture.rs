@@ -98,6 +98,7 @@ fn contains(r: [f32; 4], p: [f32; 2]) -> bool {
 impl<P: Pane> PanelLayout<P> {
     /// Start dragging group `g` by its header from window point `at`.
     pub fn begin_drag(&mut self, g: GroupId, at: [f32; 2]) {
+        let at = self.inside(at);
         let Some(&[x, y, _, _]) = self.bounds.get(&g) else {
             return;
         };
@@ -116,6 +117,7 @@ impl<P: Pane> PanelLayout<P> {
     /// A tab of group `g` was pressed at `at`: dragged far enough, it tears
     /// out into a group of its own.
     pub fn press_tab(&mut self, g: GroupId, pane: P, at: [f32; 2]) {
+        let at = self.inside(at);
         if self.group(g).is_none_or(|group| group.locked) {
             return;
         }
@@ -130,6 +132,7 @@ impl<P: Pane> PanelLayout<P> {
     /// whose anchor would not keep the opposite edges still is set free
     /// where it stands.
     pub fn begin_resize(&mut self, g: GroupId, edges: ResizeEdges, at: [f32; 2]) {
+        let at = self.inside(at);
         let Some(rect) = self.bounds.get(&g).copied() else {
             return;
         };
@@ -199,6 +202,7 @@ impl<P: Pane> PanelLayout<P> {
     /// Start moving the divider of split group `g` from window point `at`;
     /// `span` is the height its two sections share.
     pub fn begin_divider(&mut self, g: GroupId, at: [f32; 2], span: f32) {
+        let at = self.inside(at);
         let Some(fraction) = self
             .group(g)
             .and_then(|group| group.split.as_ref())
@@ -272,6 +276,7 @@ impl<P: Pane> PanelLayout<P> {
     }
 
     fn follow(&mut self, at: [f32; 2], viewport: [f32; 2], snap: bool) {
+        let at = self.inside(at);
         let Some(gesture) = self.gesture else {
             return;
         };

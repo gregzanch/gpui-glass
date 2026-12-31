@@ -26,6 +26,7 @@ use gpui_glass::run::{self, RunLoop};
 use gpui_glass::theme::{self, pal};
 use gpui_glass::toolbar::{ToolButton, Toolbar, ToolbarEdge};
 use gpui_glass::viewport::{Camera, Gesture, Up, Viewport};
+use gpui_glass::window_frame;
 use gpui_kit::*;
 
 /// Points along each side of the membrane.
@@ -216,8 +217,8 @@ impl Sim {
             .tool(
                 ToolButton::new("fit", Glyph::Frame)
                     .label("Fit")
-                    .on_click(Self::change(cx, |sim, window, _| {
-                        let size = window.viewport_size();
+                    .on_click(Self::change(cx, |sim, window, cx| {
+                        let size = window_frame::content(window, cx).size;
                         sim.camera.fit(
                             [-HALF, -HALF, -SWING],
                             [HALF, HALF, SWING],

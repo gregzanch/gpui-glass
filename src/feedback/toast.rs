@@ -126,7 +126,8 @@ impl ToastStack {
 impl Render for ToastStack {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = pal(cx);
-        let width = pt(342., cx).min((w.viewport_size().width - px(32.)).max(px(1.)));
+        let width = pt(342., cx)
+            .min((crate::window_frame::content(w, cx).size.width - px(32.)).max(px(1.)));
         let now = cx.background_executor().now();
         let reduce = cx.reduce_motion();
         self.entries.retain_mut(|e| {

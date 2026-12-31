@@ -24,6 +24,7 @@ use gpui_glass::theme;
 use gpui_glass::units::Unit;
 use gpui_glass::variables::{self, Variables, VariablesPanel};
 use gpui_glass::widgets::{self, NumberField, SliderEdit, SliderRow, SliderSpec};
+use gpui_glass::window_frame;
 use gpui_kit::*;
 
 /// Names the file that keeps the list.
@@ -155,7 +156,7 @@ impl Speaker {
 impl Render for Speaker {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.shot.frame(window, cx);
-        let room = f32::from(window.viewport_size().height) - 2.0 * theme::EDGE;
+        let room = f32::from(window_frame::content(window, cx).size.height) - 2.0 * theme::EDGE;
         let second = theme::EDGE + LIST + 2.0 * theme::PANEL_PAD + theme::GAP;
         let list = GlassPanel::<()>::new("variables-panel", LIST, "Variables")
             .max_height(room)

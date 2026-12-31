@@ -71,16 +71,11 @@ fn cover(view: Bounds<Pixels>, size: [u32; 2]) -> Bounds<Pixels> {
 pub fn scene(picture: Arc<RenderImage>, size: [u32; 2]) -> impl IntoElement {
     canvas(
         |_, _, _| {},
-        move |bounds, _, window, cx| {
-            let bounds = cover(bounds, size);
-            let _ = window.paint_image(
-                bounds,
-                bounds,
-                Corners::default(),
-                picture.clone(),
-                0,
-                false,
-            );
+        move |view, _, window, cx| {
+            let bounds = cover(view, size);
+            // the window's corners, where the app draws its frame
+            let corners = gpui_glass::window_frame::corners(window, cx);
+            let _ = window.paint_image(view, bounds, corners, picture.clone(), 0, false);
             frost::offer(
                 window,
                 cx,

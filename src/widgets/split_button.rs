@@ -18,6 +18,7 @@ use crate::motion::child_id;
 use crate::rich_text::RichText;
 use crate::theme;
 use crate::transition::{probe, Kind, Look};
+use crate::window_frame;
 
 type Action = Rc<dyn Fn(&mut Window, &mut App)>;
 
@@ -127,7 +128,7 @@ impl RenderOnce for SplitButton {
             Cell::<Bounds<Pixels>>::default()
         });
         let last = bounds.read(cx).get();
-        let below = window.viewport_size().height - last.bottom();
+        let below = window_frame::content(window, cx).bottom() - last.bottom();
         // Allow two rem per menu row including its gap, plus padding and the window margin.
         let needed = window.rem_size() * (2.0 * self.items.len() as f32 + 1.5);
         let anchor = if below < needed && last.top() > below {

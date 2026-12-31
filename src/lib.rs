@@ -28,6 +28,8 @@
 //!   connects them to it in one call: the app says what each pane holds.
 //! - [`app`]: [`app::GlassApp`], which starts an app and opens its window
 //!   in one call, and [`app::root`], the root element of that window.
+//! - [`window_frame`]: the title bar, window buttons and round corners of
+//!   a window the desktop does not frame (GNOME on Wayland).
 //! - [`app_layout`]: [`app_layout::Layout`], the window tiled the way the
 //!   app says: rows and columns of glass sections, nested as needed, with
 //!   dividers that drag.
@@ -119,7 +121,7 @@
 //!         gpui_kit::init(cx);
 //!         gpui_glass::init(cx);
 //!         // open a window with
-//!         // `gpui_kit::open_window(..).detach_and_log_err(cx)` (gpui opens
+//!         // `window_frame::open(..).detach_and_log_err(cx)` (gpui opens
 //!         // it on a later turn of its loop and hands back a task to
 //!         // detach or await) and build its views from `gpui_glass::glass`
 //!         // and `gpui_glass::widgets`
@@ -172,6 +174,7 @@ pub mod units;
 pub mod variables;
 pub mod viewport;
 pub mod widgets;
+pub mod window_frame;
 
 // what the controls share: keyboard focus, and motion between states
 pub mod focus;

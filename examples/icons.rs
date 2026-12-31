@@ -19,6 +19,7 @@ use gpui_glass::glass::GlassPanel;
 use gpui_glass::icons::{self, Assets, Glyph, IconSet};
 use gpui_glass::theme::{self, pal, pt};
 use gpui_glass::widgets::{self, ButtonLook};
+use gpui_glass::window_frame;
 use gpui_kit::component::{Icon, Sizable};
 use gpui_kit::*;
 
@@ -158,7 +159,7 @@ impl Render for IconsDemo {
         self.shot.frame(window, cx);
         let glyphs = Self::grid(self.cells::<Glyph>(cx));
         let own = Self::grid(self.cells::<DemoIcon>(cx));
-        let room = f32::from(window.viewport_size().height) - 2.0 * theme::EDGE;
+        let room = f32::from(window_frame::content(window, cx).size.height) - 2.0 * theme::EDGE;
         let body = div()
             .flex()
             .flex_col()

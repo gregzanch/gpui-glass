@@ -350,6 +350,9 @@ pub struct PanelLayout<P: Pane> {
     drawn: Vec<GroupId>,
     /// The window's size last frame, in points.
     viewport: [f32; 2],
+    /// Where the window's content starts, from the corner of the window:
+    /// what comes in is measured from there, what is kept from here.
+    origin: [f32; 2],
     /// The interface scale last frame, which panes are widened with.
     scale: f32,
     /// Gap a bottom-centered group ([`Anchor::Bottom`]) keeps to the bottom
@@ -408,6 +411,7 @@ impl<P: Pane> PanelLayout<P> {
             order,
             drawn: Vec::new(),
             viewport: [1440.0, 900.0],
+            origin: [0.0; 2],
             scale: 1.0,
             bottom_edge: DOCK_GUESS,
             insets: Insets::default(),
@@ -647,12 +651,26 @@ impl<P: Pane> PanelLayout<P> {
         self.natural.insert(g, height);
     }
 
-    /// Record where group `g` was drawn.
-    pub fn set_bounds(&mut self, g: GroupId, bounds: [f32; 4]) {
-        self.bounds.insert(g, bounds);
+    /// Where the window's content starts in the window, which is not its
+    /// corner where the app draws the frame
+    /// ([`window_frame`](crate::window_frame)).
+    pub(crate) fn set_origin(&mut self, origin: [f32; 2]) {
+        self.origin = origin;
     }
 
-    /// Where group `g` was drawn last, `[x, y, w, h]`.
+    /// The window point `at`, from the corner of the content.
+    fn inside(&self, at: [f32; 2]) -> [f32; 2] {
+        [at[0] - self.origin[0], at[1] - self.origin[1]]
+    }
+
+    /// Record where group `g` was drawn in the window.
+    pub fn set_bounds(&mut self, g: GroupId, [x, y, w, h]: [f32; 4]) {
+        let [x, y] = self.inside([x, y]);
+        self.bounds.insert(g, [x, y, w, h]);
+    }
+
+    /// Where group `g` was drawn last in the window's content,
+    /// `[x, y, w, h]`.
     pub fn bounds(&self, g: GroupId) -> Option<[f32; 4]> {
         self.bounds.get(&g).copied()
     }

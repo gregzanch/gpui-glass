@@ -913,7 +913,8 @@ impl Render for CommandRunner {
 
         let s = theme::sizes(cx);
         let p = pal(cx);
-        let view = window.viewport_size();
+        let content = crate::window_frame::content(window, cx);
+        let view = content.size;
         let edge = theme::scaled(theme::EDGE, cx);
         let (bar_h, row_h, pad) = (bar_height(cx), row_height(cx), list_pad(cx));
         let top = (view.height * TOP_SHARE).round();
@@ -1036,7 +1037,7 @@ impl Render for CommandRunner {
 
         // over the whole window wherever the app put the runner
         deferred(
-            anchored().position(point(px(0.0), px(0.0))).child(
+            anchored().position(content.origin).child(
                 div()
                     .relative()
                     .w(view.width)

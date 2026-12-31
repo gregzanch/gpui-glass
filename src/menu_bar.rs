@@ -84,6 +84,7 @@ use super::debug::{Mark, Marked};
 use super::focus::DISABLED_OPACITY;
 use super::glass;
 use super::theme::{self, pal, pt, Density};
+use super::window_frame;
 
 /// The key that opens the first menu when nothing else answers it, as on
 /// Windows and in GTK and Qt apps.
@@ -328,7 +329,9 @@ impl Bar {
         let fill = Fill {
             bar: cx.weak_entity(),
             targets: self.before.iter().chain([&self.own]).cloned().collect(),
-            room: f32::from(window.viewport_size().height) - height(cx) - 2.0 * MENU_MARGIN,
+            room: f32::from(window_frame::content(window, cx).size.height)
+                - height(cx)
+                - 2.0 * MENU_MARGIN,
             rem: menu_rem(cx),
         };
         let popup = PopupMenu::build(window, cx, |popup, window, cx| {

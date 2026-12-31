@@ -31,6 +31,7 @@ use gpui_glass::widgets::{
     self, ButtonLook, NumberField, Pressable, Segmented, SliderEdit, SliderRow, SliderSpec,
     SplitButton,
 };
+use gpui_glass::window_frame;
 use gpui_kit::*;
 
 const GAIN_HELP: Help = Help {
@@ -443,7 +444,7 @@ impl Widgets {
 impl Render for Widgets {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.shot.frame(window, cx);
-        let room = f32::from(window.viewport_size().height) - 2.0 * theme::EDGE;
+        let room = f32::from(window_frame::content(window, cx).size.height) - 2.0 * theme::EDGE;
         let step = WIDTH + 2.0 * theme::PANEL_PAD + theme::GAP;
         let panel = |i: usize, title: &'static str, body: Div| {
             common::place(

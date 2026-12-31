@@ -224,7 +224,10 @@ impl Render for Survey {
             )
             .child(
                 Layout::row("bottom")
-                    .size((window.viewport_size().height.as_f32() * 0.38).clamp(225., 340.))
+                    .size(
+                        (window_frame::content(window, cx).size.height.as_f32() * 0.38)
+                            .clamp(225., 340.),
+                    )
                     .child(
                         Section::new("envelope")
                             .title("Selected bearing")

@@ -93,6 +93,7 @@ use super::layout::{
     GroupId, Pane, PanelLayout, Placement, Position, SPLIT_FRACTION, SPLIT_HEIGHT,
 };
 use super::transition::{self, Morphs, ViewTransition};
+use super::window_frame;
 
 /// A pane with a fixed name for its tab and its panel's header.
 pub trait Titled: Pane {
@@ -235,8 +236,12 @@ impl<'a, P: Pane> Panels<'a, P> {
         C: BorrowMut<App>,
         E: Into<PaneContent>,
     {
-        let vp = window.viewport_size();
-        let viewport = [f32::from(vp.width), f32::from(vp.height)];
+        let room = window_frame::content(window, <C as Borrow<App>>::borrow(cx));
+        let viewport = [f32::from(room.size.width), f32::from(room.size.height)];
+        self.layout
+            .update(<C as BorrowMut<App>>::borrow_mut(cx), |l, _| {
+                l.set_origin([f32::from(room.origin.x), f32::from(room.origin.y)])
+            });
         let drawn = arrange(
             &self.layout,
             self.visible,
@@ -526,13 +531,18 @@ fn panel<P: Pane>(
 /// drag following the pointer wherever it goes, and ends it on release.
 /// Add it after the panels. [`Panels::show`] includes it.
 pub fn drags<P: Pane>(layout: Entity<PanelLayout<P>>) -> impl IntoElement {
+    let origin = layout.clone();
     canvas(
-        |_, _, _| {},
+        // for an app that places the panels without `Panels::show`
+        move |_, window, cx| {
+            let at = window_frame::content(window, cx).origin;
+            origin.update(cx, |l, _| l.set_origin([f32::from(at.x), f32::from(at.y)]));
+        },
         move |_, _, window, _| {
             let l = layout.clone();
             window.on_mouse_event(move |e: &MouseMoveEvent, phase, window, cx| {
                 if phase == DispatchPhase::Bubble && l.read(cx).dragging() {
-                    let vp = window.viewport_size();
+                    let vp = window_frame::content(window, cx).size;
                     let vp = [f32::from(vp.width), f32::from(vp.height)];
                     let at = [f32::from(e.position.x), f32::from(e.position.y)];
                     l.update(cx, |l, cx| {
@@ -737,6 +747,35 @@ mod tests {
             x + w - 1.0 - theme::PANEL_PAD - 13.0 - 30.0 * from_right,
             y + 1.0 + theme::PANEL_PAD + 13.0,
         )
+    }
+
+    /// Where the app draws the window's frame, its content does not start
+    /// in the corner of the window, which the pointer is measured from.
+    #[gpui_kit::test]
+    fn a_panel_follows_the_pointer_in_a_window_the_app_frames(cx: &mut TestAppContext) {
+        let (view, cx) = desk(cx);
+        let window = cx.update(|window, _| window.window_handle());
+        cx.simulate_window_decorations_change(
+            window,
+            Decorations::Client {
+                tiling: Tiling::default(),
+            },
+        );
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        let origin = cx.update(|window, cx| crate::window_frame::content(window, cx).origin);
+        assert!(origin.x > px(0.0) && origin.y > px(0.0));
+
+        let before = panel_bounds(&view, Bench::Left, cx);
+        let from = header(before) + origin;
+        // far enough from every edge to snap to none
+        drag_between(cx, from, from + at(140.0, 170.0));
+        let after = panel_bounds(&view, Bench::Left, cx);
+        assert_eq!(
+            [after[0] - before[0], after[1] - before[1]],
+            [140.0, 170.0],
+            "it moved as far as the pointer"
+        );
     }
 
     #[gpui_kit::test]

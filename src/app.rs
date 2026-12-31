@@ -33,6 +33,7 @@ use gpui_kit::*;
 
 use super::icons::Assets;
 use super::theme::{self, pal};
+use super::window_frame;
 
 type Setup = Box<dyn FnOnce(&mut App)>;
 
@@ -61,7 +62,8 @@ impl GlassApp {
         }
     }
 
-    /// The window's size when it opens, in points. It opens centered.
+    /// The size of the window's content when it opens, in points: a title
+    /// bar comes on top of it. The window opens centered.
     pub fn size(mut self, width: f32, height: f32) -> Self {
         self.size = [width, height];
         self
@@ -181,7 +183,7 @@ fn open_main_window<V: Render + 'static>(
     cx: &mut App,
     build: impl FnOnce(&mut Window, &mut Context<V>) -> V + 'static,
 ) {
-    let opened = gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| build(window, cx)));
+    let opened = window_frame::open(options, cx, |window, cx| cx.new(|cx| build(window, cx)));
     cx.spawn(async move |cx| {
         if let Err(e) = opened.await {
             eprintln!("cannot open the window: {e}");
@@ -198,7 +200,7 @@ fn open_main_window<V: Render + 'static>(
 /// While [debug mode](crate::debug)'s overlay is on, it is drawn here.
 pub fn root(cx: &App) -> Div {
     let p = pal(cx);
-    div()
+    window_frame::rounded(div(), cx)
         .size_full()
         .relative()
         .overflow_hidden()

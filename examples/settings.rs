@@ -27,6 +27,7 @@ use gpui_glass::icons::Assets;
 use gpui_glass::settings::{self, InterfaceSettings, InterfaceSettingsPanel};
 use gpui_glass::theme;
 use gpui_glass::widgets::{self, Segmented, SliderRow, SliderSpec};
+use gpui_glass::window_frame;
 use gpui_kit::*;
 
 /// Content width of both panels at 100%, in points.
@@ -118,7 +119,7 @@ impl Render for SettingsDemo {
         // panels widen with the scale, as `layout::pane_width` does for a
         // `PanelLayout`'s panes
         let width = PANEL_WIDTH * theme::tokens(cx).text_scale;
-        let viewport = window.viewport_size();
+        let viewport = window_frame::content(window, cx).size;
         let room = f32::from(viewport.height) - 2.0 * theme::EDGE;
         let right = f32::from(viewport.width) - theme::EDGE - width - 2.0 * theme::PANEL_PAD;
         common::root(cx)

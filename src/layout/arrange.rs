@@ -191,10 +191,11 @@ impl<P: Pane> PanelLayout<P> {
             .collect()
     }
 
-    /// Record where the bottom dock was drawn, `[x, y, w, h]`: a bar of
+    /// Record where the bottom dock was drawn in the window, `[x, y, w, h]`: a bar of
     /// the app's along the bottom edge that the panels keep clear of.
-    pub fn set_dock(&mut self, bounds: [f32; 4]) {
-        self.dock = Some(bounds);
+    pub fn set_dock(&mut self, [x, y, w, h]: [f32; 4]) {
+        let [x, y] = self.inside([x, y]);
+        self.dock = Some([x, y, w, h]);
     }
 
     /// Forget the bottom dock, for an app that has taken its bar away.
