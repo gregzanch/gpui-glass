@@ -2,6 +2,15 @@
 
 The notes behind each piece of work, newest first. What each release changed for an app is in `CHANGELOG.md`.
 
+- [x] The Morph Lab as one window of examples, smoother drops and full speed in a second window, asked for by Greg.
+  - What: 20 tiles, one for each kind of change, fill the window (`examples/morph_lab/scenes.rs`, in place of `wall.rs` and its second window). The controls are one floating panel over them that folds to its header. Cmd+, (Ctrl+, elsewhere) or the gear opens the interface settings, kept in `morph-lab/interface.txt`. 13 more presets: damped, overshoot and neck variations, and taffy.
+  - Slow second window: gpui draws a window that is not the active one at 30 frames a second at most (`WindowOptions::inactive_frame_interval`), and only one can be active. The main thread was idle nearly 90% of the time. `window_frame::open` lifts that limit unless the app set one of its own. Measured on a 120 Hz Mac with the two windows of c418639's Lab, optimized: the second went from 30 to 120 frames a second.
+  - The stop half way: drops eased to rest in the row where they touch and set off again from rest. Now the row travels all the time and the second half starts at the speed the first one ended with. In the new test the old motion fell to 1% of its mean speed there; the new one has to stay above 35%.
+  - Also fixed: a part in both views was treated as one with no partner as well and left a shrinking ghost.
+  - Known: the glass keeps one blurred backdrop for the whole app, so two windows with pictures of their own take turns with it (`src/frost.rs`). Found by reading, not measured, not changed: `frost::backdrop` has no window to go by.
+  - Verified on macOS: clippy with and without the default features, all suites and doctests but the two that already failed (below), `mdbook build docs`, and the Lab driven without taking the keyboard: folding, both panels, a theme, scale 125% at 1000 by 700, a drop dragged. Not run on Linux or Windows.
+  - Commits 124c5f9 (library) and 9e599be (Lab), on the branch `morph-lab`.
+
 - [x] More for the Morph Lab, asked for by Greg: more presets, random styles, saved presets, tooltips and a window of looping examples.
   - What: nine presets beside the crate's four (mercury, honey, jelly, bubbles, magnet, comet, lava, crisp, glide); **Randomize**; **Save** to `~/.config/gpui-glass/morph-lab/presets/<name>.txt`; a tooltip on every number and on the clock's controls; **More examples**, a second window with nine scenes looping in the style on show. New files: `examples/morph_lab/presets.rs` (the numbers, the files) and `wall.rs` (the second window).
   - Decisions: the new presets belong to the example and not to the crate's API, so copied code starts from one of the crate's four. Random numbers come from the part of each range that tends to look good, and always move as drops. A preset's file holds every number, so it stays the same if the crate's styles are tuned. Built-in names cannot be saved over. The examples are a window of their own because the Lab's is full; it closes with the Lab. "Parts with no partner" moved to the Drops panel to make room.
