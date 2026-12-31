@@ -144,10 +144,13 @@ pub(super) fn groups(pairs: &[Pair], style: &MorphStyle, old: &[Rest], new: &[Re
             break;
         }
     }
-    for (i, rest) in old.iter().enumerate().filter(|&(i, _)| old_free[i]) {
+    for (i, rest) in old.iter().enumerate() {
+        if !old_free[i] {
+            continue;
+        }
         let twin = new.iter().position(|r| r.id == rest.id);
         if let Some(j) = twin.filter(|&j| new_free[j]) {
-            new_free[j] = false;
+            (old_free[i], new_free[j]) = (false, false);
             groups.push(Group {
                 from: vec![i],
                 to: vec![j],

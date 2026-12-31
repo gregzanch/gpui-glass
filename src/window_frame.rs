@@ -44,6 +44,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::time::Duration;
 
 use gpui_kit::component::{
     window_corner_radii, window_paddings, Icon, IconName, Sizable, TitleBar,
@@ -182,9 +183,22 @@ pub fn on_should_close(
     window.on_window_should_close(cx, move |window, cx| f(window, cx));
 }
 
+/// How often a window that is not the active one may draw. gpui holds it
+/// to 30 frames a second, so of two windows side by side one always moves
+/// in steps. An interval the app chose is kept.
+fn full_rate_unless_asked(asked: Option<Duration>) -> Option<Duration> {
+    asked.filter(|_| asked != WindowOptions::default().inactive_frame_interval)
+}
+
 /// Open a window on the view `build` makes, framed where the desktop does
 /// not do it. [`GlassApp`](crate::app::GlassApp) opens its window with
 /// this; use it in place of `gpui_kit::open_window` for the others.
+///
+/// The window draws at the full rate of its screen while another window is
+/// the active one: gpui's own limit for that,
+/// `WindowOptions::inactive_frame_interval`, is lifted unless `options` has
+/// an interval other than gpui's default. A window in which nothing moves
+/// draws nothing either way.
 ///
 /// The size in `options` is that of [`content`]: the frame is added around
 /// it. As with gpui, dropping the task before the window is open cancels
@@ -198,6 +212,7 @@ pub fn open<V: Render + 'static>(
     cx: &mut App,
     build: impl FnOnce(&mut Window, &mut App) -> Entity<V> + 'static,
 ) -> Task<Result<(AnyWindowHandle, Entity<V>)>> {
+    options.inactive_frame_interval = full_rate_unless_asked(options.inactive_frame_interval);
     let title = options
         .titlebar
         .as_ref()
@@ -443,6 +458,16 @@ mod tests {
     use core::prelude::v1::test;
 
     use super::*;
+
+    #[test]
+    fn a_window_beside_the_active_one_is_not_held_back() {
+        let gpui = WindowOptions::default().inactive_frame_interval;
+        assert!(gpui.is_some(), "gpui has no limit to lift any more");
+        assert_eq!(full_rate_unless_asked(gpui), None);
+        assert_eq!(full_rate_unless_asked(None), None);
+        let own = Some(Duration::from_millis(100));
+        assert_eq!(full_rate_unless_asked(own), own);
+    }
 
     /// A root view that notes where it was drawn.
     #[derive(Default)]

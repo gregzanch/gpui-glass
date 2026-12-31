@@ -195,6 +195,43 @@ fn nothing_jumps_from_one_frame_to_the_next() {
 }
 
 #[test]
+fn a_change_does_not_stop_half_way() {
+    // how far the edges of what is drawn move in each hundredth of the time
+    let pace = |from: &[Rest], to: &[Rest], style: MorphStyle| -> Vec<f32> {
+        let course = course(from, to, style);
+        let hulls: Vec<[f32; 4]> = (0..=100)
+            .map(|i| extent(&course.paint(i as f32 / 100.0)).1)
+            .collect();
+        let moved = |w: &[[f32; 4]]| (0..4).map(|k| (w[1][k] - w[0][k]).abs()).sum();
+        hulls.windows(2).map(moved).collect()
+    };
+    // the wobble hides a stop, and is no way out of one
+    let even = |style| MorphStyle {
+        wobble: 0.0,
+        bead: 0.0,
+        ..style
+    };
+    for style in styles().map(even) {
+        for (many, one) in sides().into_iter().take(3) {
+            for (from, to, event) in [(&many, &one, style.meet), (&one, &many, style.pinch)] {
+                let pace = pace(from, to, style);
+                let mean = pace.iter().sum::<f32>() / 100.0;
+                let at = (event * 100.0) as usize;
+                // any three hundredths in a row around the middle
+                let least = pace[at - 12..at + 12]
+                    .windows(3)
+                    .map(|w| w.iter().sum::<f32>() / 3.0)
+                    .fold(f32::INFINITY, f32::min);
+                assert!(
+                    least > mean * 0.35,
+                    "{least} of {mean}, {style:?}: {pace:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn drops_keep_their_area() {
     // two of 60 by 26 into one that holds as much
     let from = [
@@ -336,6 +373,32 @@ fn a_part_with_no_partner_does_as_it_is_told() {
         assert_eq!(course.pose(true, 0, 0.5), None);
         let shape = course.paint(1.0);
         assert!(matches!(&shape[0].outline, Outline::Box(d) if d.rect == new[1].frame));
+    }
+}
+
+#[test]
+fn a_part_in_both_views_is_not_alone_as_well() {
+    let old = [
+        part("a", 0.0, 0.0, 40.0, 40.0),
+        part("b", 60.0, 0.0, 40.0, 40.0),
+    ];
+    let new = [
+        part("b", 0.0, 60.0, 40.0, 40.0),
+        part("a", 60.0, 60.0, 40.0, 40.0),
+    ];
+    for alone in [
+        MorphAlone::Fade,
+        MorphAlone::Slide,
+        MorphAlone::Scale,
+        MorphAlone::Bud,
+    ] {
+        let style = MorphStyle {
+            alone,
+            ..MorphStyle::rain()
+        };
+        let found = groups(&[], &style, &old, &new);
+        assert_eq!(found.len(), 2, "{alone:?}: {found:?}");
+        assert!(found.iter().all(|g| g.same));
     }
 }
 

@@ -8,11 +8,15 @@
 //! which they lie [`join`](MorphStyle::join) apart; from then on each one
 //! grows into the whole. A split is the same two halves the other way
 //! round, with its own times and with a longer reach before it lets go.
+//!
+//! Nothing stops between the halves. The row is on its way from the one
+//! view to the other all the time, and a drop comes into the second half
+//! as fast as it left the first.
 
 use super::fluid::{Bridge, Drop, Fluid, Rect};
 use super::plan::{smooth, swell};
-use super::style::MorphStyle;
-use crate::motion::{ease_in_out, lerp};
+use super::style::{MorphEase, MorphStyle};
+use crate::motion::lerp;
 
 /// Drops on their way, in the order they were given in, then the beads.
 pub(super) struct Pool {
@@ -73,6 +77,29 @@ fn swung(rect: Rect, about: [f32; 2], size: [f32; 2], across: bool, swing: f32) 
     )
 }
 
+fn moved(rect: Rect, [x, y]: [f32; 2]) -> Rect {
+    Rect::new(rect.x + x, rect.y + y, rect.w, rect.h)
+}
+
+/// From 0 to 1 as `t` does, `start` times as fast as an even move at the
+/// one end and `end` times at the other. It never turns back while both
+/// are 0 to 3.
+fn run(t: f32, start: f32, end: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    let (t2, t3) = (t * t, t * t * t);
+    start * (t3 - 2.0 * t2 + t) + 3.0 * t2 - 2.0 * t3 + end * (t3 - t2)
+}
+
+/// How fast a move of two halves goes through the middle: for each half,
+/// which take `first` and `second` of the time, the speed there against
+/// that of an even move over it.
+fn through(first: f32, second: f32, ease: MorphEase) -> [f32; 2] {
+    let (first, second) = (first.max(0.01), second.max(0.01));
+    let brisk = if ease == MorphEase::Gentle { 1.5 } else { 1.0 };
+    let speed = (brisk * 2.0 / (first + second)).min(3.0 / first.max(second));
+    [speed * first, speed * second]
+}
+
 /// A point `swell` out of the straight way from `a` to `b`.
 fn aside(a: [f32; 2], b: [f32; 2], by: f32) -> [f32; 2] {
     let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
@@ -109,25 +136,34 @@ pub(super) fn pool(many: &[Drop], one: &Drop, merging: bool, t: f32, s: &MorphSt
     let event = if merging { s.meet } else { s.pinch };
     let after = ((t - event) / (1.0 - event)).clamp(0.0, 1.0);
     let landing = (1.0 - s.settle).max(0.05);
-    let fused = if merging {
-        // the neck opens first; then they are pulled together, slower as the
-        // whole fills its place
-        1.0 - (1.0 - (after / landing).min(1.0).powf(1.5)).powi(3)
+    let last_turn = s.stagger * (n - 1) as f32 / n as f32;
+    // the time the drops have for the way to the row, or from it
+    let apart = if merging {
+        event * (1.0 - last_turn)
     } else {
-        1.0 - ease_in_out(t / event)
+        landing * (1.0 - last_turn).max(0.02) * (1.0 - event)
+    };
+    let set_off = match s.ease {
+        MorphEase::Linear => 1.0,
+        MorphEase::Gentle => 0.0,
+        MorphEase::Quick => 3.0,
+    };
+    let (fused, pace) = if merging {
+        let [pace, on] = through(apart, landing * (1.0 - event), s.ease);
+        (run(after / landing, on, 0.0), pace)
+    } else {
+        let [on, pace] = through(event, apart, s.ease);
+        (1.0 - run(t / event, set_off, on), pace)
     };
     // when each has reached the row, or left it; the whole waits for all
     let turn = |place: usize| s.stagger * place as f32 / n as f32;
     let arrival = |place: usize| event * (1.0 - s.stagger + turn(place + 1));
     let gathered = |place: usize| {
         if merging {
-            let length = event * (1.0 - s.stagger * (n - 1) as f32 / n as f32);
-            s.ease.at(1.0 - (arrival(place) - t) / length)
+            run(1.0 - (arrival(place) - t) / apart, set_off, pace)
         } else {
-            let length = landing * (1.0 - turn(n - 1));
-            1.0 - s
-                .ease
-                .at((after - turn(place) * landing) / length.max(0.02))
+            let left = event + turn(place) * landing * (1.0 - event);
+            1.0 - run((t - left) / apart, pace, 0.0)
         }
     };
 
@@ -147,38 +183,41 @@ pub(super) fn pool(many: &[Drop], one: &Drop, merging: bool, t: f32, s: &MorphSt
         .collect();
     let long = |r: Rect| if across { r.w } else { r.h };
     let length: f32 = rowed.iter().map(|&r| long(r)).sum::<f32>() + gap * (n - 1) as f32;
-    let [cx, cy] = one.rect.center();
-    let middle = {
+    let goal = one.rect.center();
+    let start = {
         let sum = many.iter().fold([0.0, 0.0], |sum: [f32; 2], d| {
             let [x, y] = d.rect.center();
             [sum[0] + x, sum[1] + y]
         });
-        [
-            lerp(sum[0] / n as f32, cx, 0.5),
-            lerp(sum[1] / n as f32, cy, 0.5),
-        ]
+        [sum[0] / n as f32, sum[1] / n as f32]
     };
-    let mut at = middle[axis] - length * 0.5;
+    // where the row is: it goes all the way at one stretch
+    let come = s.ease.at(t / (event + landing * (1.0 - event)));
+    let come = if merging { come } else { 1.0 - come };
+    let middle = [lerp(start[0], goal[0], come), lerp(start[1], goal[1], come)];
+    let halfway = [(start[0] + goal[0]) * 0.5, (start[1] + goal[1]) * 0.5];
+    let beside = |from: [f32; 2]| [middle[0] - from[0], middle[1] - from[1]];
+    let whole_now = moved(one.rect, beside(goal));
+    let mut at = -length * 0.5;
     let mut drops = many.to_vec();
     let mut stands_for = areas.clone();
     let mut mean_near = 0.0;
     for (place, &i) in order.iter().enumerate() {
         let half = long(rowed[i]) * 0.5;
-        let mut home = middle;
-        home[axis] = at + half;
+        let mut place_in_row = [0.0; 2];
+        place_in_row[axis] = at + half;
         at += half * 2.0 + gap;
         let there = gathered(place);
-        let from = many[i].rect.center();
-        let [ax, ay] = aside(from, home, s.arc * swell(there));
-        let near = many[i]
-            .rect
-            .toward(centered(home, rowed[i].w, rowed[i].h), there);
-        let near = Rect::new(near.x + ax, near.y + ay, near.w, near.h);
+        let by = |to: [f32; 2]| [to[0] + place_in_row[0], to[1] + place_in_row[1]];
+        let bow = aside(many[i].rect.center(), by(halfway), s.arc * swell(there));
+        let home = centered(by(middle), rowed[i].w, rowed[i].h);
+        let near = moved(many[i].rect, beside(start)).toward(home, there);
+        let near = moved(near, bow);
         let share = lerp(roundness(&many[i]), 0.5, s.roundness * there);
         let loose = drop_of(near, share);
         // what it holds when the drops touch is what it has then
         stands_for[i] = area(&loose).powf(1.0 - fused) * (whole * areas[i] / total).powf(fused);
-        drops[i] = drop_of(near.toward(one.rect, fused), lerp(share, round_one, fused));
+        drops[i] = drop_of(near.toward(whole_now, fused), lerp(share, round_one, fused));
         mean_near += there / n as f32;
     }
 

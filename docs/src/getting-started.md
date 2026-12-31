@@ -141,6 +141,8 @@ gpui_kit::application()
 
 Open windows with `gpui_kit::open_window`. It wraps your view in the root that handles Tab, tooltips and menus.
 
+For a second window, use `gpui_glass::window_frame::open(options, cx, build)`. It does the same, draws a frame where the desktop has none, and lets the window animate at the full rate of the screen while another one is active. gpui holds an inactive window to 30 frames a second otherwise.
+
 ## With a coding agent
 
 The repository has an agent skill, `gpui-glass-code`, for writing apps with the library. It has three apps to start from, the rules, the calls and the common mistakes, and a script (it needs Python 3) that looks up a name in the version you build with and checks your code for broken rules. Install it for every project of yours from a checkout of the repository:
