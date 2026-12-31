@@ -653,6 +653,19 @@ mod tests {
         }
     }
 
+    impl Desk {
+        fn new(cx: &mut Context<Self>) -> Self {
+            Desk {
+                layout: cx.new(|_| PanelLayout::default()),
+                visible: Bench::FIXED.to_vec(),
+                asked: Rc::default(),
+                closed: Rc::default(),
+                acted: Rc::default(),
+                morphs: None,
+            }
+        }
+    }
+
     impl Render for Desk {
         fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
             self.asked.borrow_mut().clear();
@@ -689,15 +702,27 @@ mod tests {
             gpui_kit::init(cx);
             crate::init(cx);
         });
-        let (view, cx) = cx.add_window_view(|_, cx| Desk {
-            layout: cx.new(|_| PanelLayout::default()),
-            visible: Bench::FIXED.to_vec(),
-            asked: Rc::default(),
-            closed: Rc::default(),
-            acted: Rc::default(),
-            morphs: None,
+        let (view, cx) = cx.add_window_view(|_, cx| Desk::new(cx));
+        cx.run_until_parked();
+        (view, cx)
+    }
+
+    /// The same in a window opened as an app opens it, which has the frame
+    /// around the view that `window_frame::content` counts with.
+    fn framed_desk(cx: &mut TestAppContext) -> (Entity<Desk>, &mut VisualTestContext) {
+        let opened = Rc::new(RefCell::new(None));
+        let found = opened.clone();
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            crate::init(cx);
+            let opening =
+                crate::window_frame::open(WindowOptions::default(), cx, |_, cx| cx.new(Desk::new));
+            cx.spawn(async move |_| *found.borrow_mut() = opening.await.ok())
+                .detach();
         });
         cx.run_until_parked();
+        let (window, view) = opened.take().expect("the window opened");
+        let cx = VisualTestContext::from_window(window, cx).into_mut();
         (view, cx)
     }
 
@@ -753,7 +778,7 @@ mod tests {
     /// in the corner of the window, which the pointer is measured from.
     #[gpui_kit::test]
     fn a_panel_follows_the_pointer_in_a_window_the_app_frames(cx: &mut TestAppContext) {
-        let (view, cx) = desk(cx);
+        let (view, cx) = framed_desk(cx);
         let window = cx.update(|window, _| window.window_handle());
         cx.simulate_window_decorations_change(
             window,

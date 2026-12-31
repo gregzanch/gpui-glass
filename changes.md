@@ -2,6 +2,10 @@
 
 The notes behind each piece of work, newest first. What each release changed for an app is in `CHANGELOG.md`.
 
+- [x] Release 2.1.0, asked for by Greg: the branches `morph-lab`, `text-morph` and `widget-catalog` on `staging`, then `main`.
+  - `a_panel_follows_the_pointer_in_a_window_the_app_frames` failed because it framed a window that had no frame drawn: off by the frame's size, 1 point on macOS and 21 on Linux. It opens a framed window now, passes, and fails if the panels leave out where the content starts. The entries below that call it a known failure are from before this.
+  - Verified on macOS: all suites and doctests, clippy with and without the default features, the driver build, `mdbook build docs`, `scripts/test-release.sh` and a dry run of the publish. Not waited for: CI on Linux, by Greg's word.
+
 - [x] Text that bends with the drop it is in, and more light and shadow, asked for by Greg.
   - What: `LiquidText` and `MorphText` (`Drift`, `Lens`, `Wave`; `Fade` is what there was) with `squeeze`, `refraction`, `lens`, `ripple`, `ripple_length` and `dispersion`; `light`, `rim`, `rim_reach`, `glint`, `backlight`, `shade`, `shadow`, `shadow_far` and `shadow_soft` for moving shapes. New files in `src/transition/`: `water.rs` (the field), `text.rs` (the letters), `light.rs`, `text_tests.rs`. The Lab has two more groups of controls, five more examples and five more presets.
   - How: one field for each block of text, worked out on a 5 pt grid and read between its corners, so no letter has motion of its own. gpui gives an app no glyph pictures to bend, so the outlines are read from the font files with `ttf-parser` (no longer optional), bent, and filled as one path for each color. It is a function of how far the change has come, like the shapes.

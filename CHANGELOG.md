@@ -17,6 +17,7 @@ A change that an app can notice gets a line under Unreleased in the pull request
 - `LiquidText` is a paragraph that bends with the drop it is in while a `ViewTransition` runs. `MorphStyle::text` says how: `MorphText::Drift` carries whole letters along, `Lens` bends the letters themselves, and `Wave` turns the old words into the new ones where a ring of water runs across them. `squeeze`, `refraction`, `lens`, `ripple`, `ripple_length` and `dispersion` tune it. `transition::add_text_outlines` lets it bend a font of your own.
 - More light and shadow on moving shapes: `MorphStyle` has `light` (where it comes from), `rim` and `rim_reach`, `glint`, `backlight`, `shade`, and a soft `shadow` with `shadow_far` and `shadow_soft`. All but `shine` are off in the crate's own styles.
 - `Droplets` draws shapes that run together when they come near and part when they are pulled away, wherever your app puts them.
+- `window_frame`: windows opened with `GlassApp` or `window_frame::open` draw a title bar, buttons, round corners and a shadow of their own where the desktop draws none (GNOME on Wayland). `window_frame::content` says which part of the window the root view fills, and `GlassApp::size` is the size of that part.
 - `catalog::JSON`, also `assets/widgets.json` in the repository: every widget with an id that stays, its properties, its variants, the Rust that makes it and an example, for design tools and coding agents to read.
 
 ### Changed
