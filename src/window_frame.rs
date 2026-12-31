@@ -439,7 +439,6 @@ mod tests {
     use std::cell::Cell;
 
     use gpui_kit::test::TestQueryExt;
-    use gpui_kit::*;
     // the gpui glob brings its own `test` macro; the gpui test names its in full
     use core::prelude::v1::test;
 

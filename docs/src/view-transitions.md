@@ -204,9 +204,21 @@ Times are shares of the whole change, 0 to 1. Lengths are in points. A value out
 cargo run --release --example morph_lab
 ```
 
-![The Morph Lab: three buttons joined by necks, a clock, and a slider for each number](images/morph-lab.webp)
+![The Morph Lab: three buttons running together, a clock, and a slider for each number](images/morph-lab.webp)
 
-Eleven scenes to try a style on, among them drops to drag together by hand and tabs to press in the middle of a change. The clock plays, loops, runs slowly, or is held anywhere. Style A and B are two sets of numbers to compare. **Copy as Rust** puts the one on show on the clipboard, written as what differs from its preset. Both are kept for the next run, in `gpui-glass/morph-lab.txt` in your configuration folder.
+Eleven scenes to try a style on, among them drops to drag together by hand and tabs to press in the middle of a change. The clock plays, loops, runs slowly, or is held anywhere. Rest the pointer on a name to read what it does. Style A and B are two sets of numbers to compare, and both are kept for the next run.
+
+| Control | What it does |
+| --- | --- |
+| **Preset** | Starts from one of 13 styles that come with the Lab, or from one you saved |
+| **Randomize** | Draws every number again, from the part of its range that tends to look good. **Reset** goes back to the preset |
+| **Save** | Keeps the style on show under the name you type (Enter does the same). It says **Replace** when a preset of yours has that name |
+| **Copy as Rust** | Puts the style on the clipboard, written as what differs from one of the crate's four |
+| **More examples** | Opens a second window with nine of the scenes, all looping in the style on show while you tune it |
+
+![Nine panels, each looping one change in the same style](images/morph-lab-examples.webp)
+
+A saved preset is a text file in `~/.config/gpui-glass/morph-lab/presets`, with a number on each line. Copy one there to add it to the list, and delete one to take it off; the Lab reads the folder when it starts. File names are small letters, digits and dashes, and end in `.txt`. `XDG_CONFIG_HOME` puts the folder somewhere else, and on Windows it is in `%APPDATA%`.
 
 ## Holding it by hand
 

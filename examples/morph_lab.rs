@@ -3,8 +3,14 @@
 //! is held by hand. What you land on is copied as Rust code, and is still
 //! there the next time.
 //!
+//! - **Preset** starts from a style that comes with the bench or one you
+//!   saved, **Randomize** from numbers thrown at random.
+//! - **Save** keeps the style on show under a name, as a file in
+//!   `~/.config/gpui-glass/morph-lab/presets`.
 //! - **Style A and B** are two sets of numbers to compare. The sliders
 //!   change the one on show.
+//! - **More examples** opens a second window with nine of the scenes, all
+//!   looping in the style on show.
 //! - **By hand** has drops to drag together and apart. **Live tabs** runs
 //!   as it would in an app: press another tab in the middle of a change.
 //!
@@ -21,20 +27,32 @@
 
 #[path = "common/mod.rs"]
 mod common;
+#[path = "morph_lab/presets.rs"]
+mod presets;
+#[path = "morph_lab/wall.rs"]
+mod wall;
 
 use std::cell::Cell;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use gpui_glass::help::{Help, HelpExt};
 use gpui_glass::icons::Glyph;
 use gpui_glass::prelude::*;
-use gpui_glass::transition::{Droplet, Droplets, MorphAlone, MorphEase, MorphFrame, MorphStyle};
+use gpui_glass::transition::{Droplet, Droplets, MorphFrame};
 use gpui_glass::widgets::ButtonLook;
+use gpui_kit::component::input::Enter;
+
+use presets::{
+    Knob, Shelf, Tuned, ALONES, ALONE_HELP, DROP, DROPS_HELP, EASES, EASE_HELP, SETTLE, TIMING,
+};
 
 /// The width of what the changes are shown in.
 const STAGE: f32 = 380.0;
+/// The least height of a side of a scene.
+const TALL: f32 = 230.0;
 /// How long a loop rests at each end, in seconds.
 const REST_S: f32 = 0.6;
 
@@ -54,218 +72,137 @@ const SCENES: [&str; 11] = [
 const BY_HAND: usize = 9;
 const LIVE: usize = 10;
 
-const PRESETS: [&str; 4] = ["classic", "rain", "syrup", "snappy"];
-
-fn preset(i: usize) -> MorphStyle {
-    match i {
-        0 => MorphStyle::classic(),
-        2 => MorphStyle::syrup(),
-        3 => MorphStyle::snappy(),
-        _ => MorphStyle::rain(),
+/// The help of what the clock's panel sets.
+const fn clock_help(label: &'static str, text: &'static str) -> Help {
+    Help {
+        label,
+        text,
+        page: "view-transitions.html#the-morph-lab",
     }
+}
+
+const PROGRESS_HELP: Help = clock_help(
+    "Progress",
+    "How far the change has come. Drag it to stop the clock and hold the change there.",
+);
+const SPEED_HELP: Help = clock_help(
+    "Speed",
+    "How fast the clock runs here. It is not part of the style.",
+);
+const OUTLINES_HELP: Help = clock_help(
+    "Show the outlines",
+    "Mark the points each outline is made of: one color for a shape on its own, another \
+     where shapes have run together.",
+);
+const LOOP_HELP: Help = clock_help(
+    "Loop",
+    "Rest a moment at the end, then go back the other way, over and over.",
+);
+
+/// A switch that shows `help` when the pointer rests on its row.
+fn helped_switch(
+    id: &'static str,
+    help: Help,
+    on: bool,
+    on_change: impl Fn(bool, &mut Window, &mut App) + 'static,
+    cx: &App,
+) -> impl IntoElement {
+    div()
+        .id(SharedString::from(format!("{id}-help")))
+        .help(help)
+        .child(widgets::switch_row(id, help.label, on, on_change, cx))
 }
 
 fn with_alpha(color: Rgba, a: f32) -> Rgba {
     Rgba { a, ..color }
 }
 
-/// How a number is written on its slider.
-#[derive(Clone, Copy)]
-enum As {
-    Seconds,
-    Points,
-    /// A share of the time, or an amount from none to all.
-    Share,
-    Plain,
-}
-
-impl As {
-    fn text(self, v: f64) -> String {
-        match self {
-            As::Seconds => format!("{v:.2} s"),
-            As::Points => format!("{v:.1} pt"),
-            As::Share => format!("{:.0}%", v * 100.0),
-            As::Plain => format!("{v:.1}"),
-        }
-    }
-}
-
-/// One number of a style and its slider.
-struct Knob {
-    /// The field's name, in the code and in the saved line.
-    name: &'static str,
-    label: &'static str,
-    range: [f64; 2],
-    shown: As,
-    field: fn(&mut MorphStyle) -> &mut f32,
-}
-
-macro_rules! knobs {
-    ($($name:ident $label:literal $lo:literal $hi:literal $shown:ident)*) => {
-        &[$(Knob {
-            name: stringify!($name),
-            label: $label,
-            range: [$lo, $hi],
-            shown: As::$shown,
-            field: |s| &mut s.$name,
-        }),*]
-    };
-}
-
-const TIMING: &[Knob] = knobs! {
-    seconds "Duration" 0.1 4.0 Seconds
-    meet "Drops meet at" 0.05 0.9 Share
-    pinch "A drop parts at" 0.05 0.9 Share
-    settle "Time to settle" 0.0 0.9 Share
-    stagger "Stagger" 0.0 0.8 Share
-    lag "Back trails front" 0.0 0.7 Share
-    arc "Arc" -120.0 120.0 Points
-    fade "Content gone at" 0.05 1.0 Share
-};
-const DROP: &[Knob] = knobs! {
-    join "Reach to join" 0.0 40.0 Points
-    release "Reach to let go" 0.0 60.0 Points
-    neck "Neck" 0.0 120.0 Points
-    snap "Neck opens in" 0.005 0.6 Share
-    roundness "Roundness" 0.0 1.0 Share
-    volume "Keep the area" 0.0 1.0 Share
-    bead "Bead left behind" 0.0 20.0 Points
-};
-const SETTLE: &[Knob] = knobs! {
-    wobble "Wobble" 0.0 20.0 Points
-    bounces "Bounces" 0.0 6.0 Plain
-    damping "Damping" 0.0 12.0 Plain
-    shine "Rim light" 0.0 1.0 Share
-};
-
-fn all_knobs() -> impl Iterator<Item = &'static Knob> {
-    TIMING.iter().chain(DROP).chain(SETTLE)
-}
-
-const EASES: [(MorphEase, &str); 3] = [
-    (MorphEase::Linear, "Linear"),
-    (MorphEase::Gentle, "Gentle"),
-    (MorphEase::Quick, "Quick"),
-];
-const ALONES: [(MorphAlone, &str); 4] = [
-    (MorphAlone::Fade, "Fade"),
-    (MorphAlone::Slide, "Slide"),
-    (MorphAlone::Scale, "Scale"),
-    (MorphAlone::Bud, "Bud"),
-];
-
-/// A style and the preset it began as.
-#[derive(Clone, Copy, PartialEq)]
-struct Tuned {
-    base: usize,
-    style: MorphStyle,
-}
-
-impl Tuned {
-    fn new(base: usize) -> Tuned {
-        Tuned {
-            base,
-            style: preset(base),
-        }
-    }
-
-    fn read(&self, knob: &Knob) -> f32 {
-        *(knob.field)(&mut { self.style })
-    }
-
-    /// The fields that differ from the preset, as they are written in Rust.
-    fn changed(&self) -> Vec<(&'static str, String)> {
-        let plain = Tuned::new(self.base);
-        let mut out: Vec<(&str, String)> = all_knobs()
-            .filter(|knob| (self.read(knob) - plain.read(knob)).abs() > 5e-4)
-            .map(|knob| {
-                let v = (self.read(knob) * 1000.0).round() / 1000.0;
-                (knob.name, format!("{v:?}"))
-            })
-            .collect();
-        if self.style.ease != plain.style.ease {
-            out.push(("ease", format!("MorphEase::{:?}", self.style.ease)));
-        }
-        if self.style.alone != plain.style.alone {
-            out.push(("alone", format!("MorphAlone::{:?}", self.style.alone)));
-        }
-        if self.style.drops != plain.style.drops {
-            out.push(("drops", self.style.drops.to_string()));
-        }
-        out
-    }
-
-    fn code(&self) -> String {
-        let base = format!("MorphStyle::{}()", PRESETS[self.base]);
-        let fields: String = self
-            .changed()
-            .iter()
-            .map(|(name, value)| format!("    {name}: {value},\n"))
-            .collect();
-        if fields.is_empty() {
-            base
-        } else {
-            format!("MorphStyle {{\n{fields}    ..{base}\n}}")
-        }
-    }
-
-    /// The preset and what differs from it: `rain neck=42.0 ease=..`.
-    fn line(&self) -> String {
-        let fields = self.changed();
-        let fields = fields
-            .iter()
-            .map(|(name, value)| format!(" {name}={value}"));
-        format!("{}{}", PRESETS[self.base], fields.collect::<String>())
-    }
-
-    /// What [`line`](Self::line) wrote. What it does not know is left out.
-    fn from_line(line: &str) -> Option<Tuned> {
-        let mut words = line.split_whitespace();
-        let name = words.next()?;
-        let mut tuned = Tuned::new(PRESETS.iter().position(|p| *p == name)?);
-        for (name, value) in words.filter_map(|w| w.split_once('=')) {
-            let last = value.rsplit("::").next().unwrap_or(value);
-            match name {
-                "ease" => {
-                    let found = EASES.iter().find(|(_, n)| *n == last);
-                    tuned.style.ease = found.map_or(tuned.style.ease, |(e, _)| *e);
-                }
-                "alone" => {
-                    let found = ALONES.iter().find(|(_, n)| *n == last);
-                    tuned.style.alone = found.map_or(tuned.style.alone, |(a, _)| *a);
-                }
-                "drops" => tuned.style.drops = value == "true",
-                _ => {
-                    let knob = all_knobs().find(|k| k.name == name);
-                    let value = value.parse::<f32>().ok().filter(|v| v.is_finite());
-                    if let (Some(knob), Some(v)) = (knob, value) {
-                        let [lo, hi] = knob.range.map(|v| v as f32);
-                        *(knob.field)(&mut tuned.style) = v.clamp(lo, hi);
-                    }
-                }
-            }
-        }
-        Some(tuned)
-    }
-}
-
-/// Where the two styles are kept: in the folder for settings, or nowhere
-/// if there is none.
-fn kept_at() -> Option<PathBuf> {
+/// The bench's folder for settings, if there is one.
+fn settings_folder() -> Option<PathBuf> {
     let var = |name| std::env::var_os(name).filter(|v| !v.is_empty());
     let dir = var("XDG_CONFIG_HOME")
         .or_else(|| var("APPDATA"))
         .map(PathBuf::from)
         .or_else(|| Some(PathBuf::from(var("HOME")?).join(".config")))?;
-    Some(dir.join("gpui-glass").join("morph-lab.txt"))
+    Some(dir.join("gpui-glass"))
 }
 
-fn load() -> [Tuned; 2] {
-    let text = kept_at().and_then(|file| std::fs::read_to_string(file).ok());
+/// The file in the folder for settings that keeps the two styles from one
+/// run to the next.
+const KEPT: &str = "morph-lab.txt";
+
+/// The two styles of the last run, or `classic` beside `rain`.
+fn load(folder: Option<&Path>, shelf: &Shelf) -> [Tuned; 2] {
+    let text = folder.and_then(|f| std::fs::read_to_string(f.join(KEPT)).ok());
     let text = text.unwrap_or_default();
     let mut lines = text.lines().map(Tuned::from_line);
-    let mut next = |base| lines.next().flatten().unwrap_or(Tuned::new(base));
-    [next(1), next(0)]
+    ["rain", "classic"].map(|name| {
+        let kept = lines.next().flatten();
+        let mut tuned = kept
+            .unwrap_or_else(|| Tuned::from_line(name).expect("the crate has a style of that name"));
+        // a preset whose file is gone is not one to go back to
+        tuned.from = shelf.plain(&tuned).from;
+        tuned
+    })
+}
+
+/// The time since `last`, in seconds, which becomes now. A long gap, as
+/// when the window was covered, counts as a short one.
+fn since(last: &mut Option<Instant>) -> f32 {
+    let now = Instant::now();
+    last.replace(now).map_or(0.0, |last| {
+        now.saturating_duration_since(last).as_secs_f32().min(0.1)
+    })
+}
+
+/// How far the change of a scene has come, and which way it goes.
+#[derive(Clone, Copy, Default)]
+struct Run {
+    /// How far it has come, 0 to 1, and which side it is from.
+    t: f32,
+    from_second: bool,
+    /// Whether it runs against its time.
+    backward: bool,
+    /// How long it has rested at an end.
+    rested: f32,
+}
+
+impl Run {
+    /// Where it stops.
+    fn end(&self) -> f32 {
+        if self.backward {
+            0.0
+        } else {
+            1.0
+        }
+    }
+
+    /// Go on by `step` seconds of a change that takes `seconds`, and back
+    /// again after a rest if it is `looping`. False once it has ended.
+    fn advance(&mut self, step: f32, seconds: f32, looping: bool) -> bool {
+        if self.t != self.end() {
+            let way = if self.backward { -1.0 } else { 1.0 };
+            self.t = (self.t + way * step / seconds.max(0.01)).clamp(0.0, 1.0);
+            self.rested = 0.0;
+        } else if looping {
+            self.rested += step;
+            if self.rested > REST_S {
+                self.set_off();
+            }
+        } else {
+            return false;
+        }
+        true
+    }
+
+    /// Start the change that goes on from where this one ended.
+    fn set_off(&mut self) {
+        let from_second = self.from_second != (!self.backward && self.t >= 1.0);
+        *self = Run {
+            from_second,
+            ..Run::default()
+        };
+    }
 }
 
 /// A drop that is dragged by hand.
@@ -278,21 +215,21 @@ struct Ball {
 struct Lab {
     picture: Arc<RenderImage>,
     scene: usize,
+    /// Where the styles are kept.
+    folder: Option<PathBuf>,
+    shelf: Shelf,
     styles: [Tuned; 2],
+    /// What is typed as the name to save the style under.
+    name: String,
     /// Which of the two is on show.
     slot: usize,
-    /// How far the change has come, 0 to 1, and which side it is from.
-    t: f32,
-    from_second: bool,
+    run: Run,
     playing: bool,
-    /// Whether it runs against its time.
-    backward: bool,
     looping: bool,
     speed: f64,
     outlines: bool,
-    /// When the last frame was, and how long it has rested at an end.
+    /// When the last frame was.
     last: Option<Instant>,
-    rested: f32,
     heard: Rc<Cell<MorphFrame>>,
     /// The longest a frame of this run took.
     worst: Duration,
@@ -306,25 +243,36 @@ struct Lab {
     right: f64,
     on: bool,
     said: SharedString,
+    /// The window of looping examples, if it was opened, and its opening.
+    wall: Option<AnyWindowHandle>,
+    opening: Option<Task<()>>,
     shot: common::Shot,
 }
 
 impl Lab {
-    fn new(picture: Arc<RenderImage>) -> Lab {
+    /// The bench, with its styles and presets in `folder`. Without one
+    /// nothing is kept.
+    fn new(picture: Arc<RenderImage>, folder: Option<PathBuf>) -> Lab {
+        let presets = folder.as_ref().map(|f| f.join("morph-lab").join("presets"));
+        let (shelf, bad) = Shelf::open(presets);
+        let said = match bad.is_empty() {
+            true => SharedString::default(),
+            false => format!("Not a preset: {}.", bad.join(", ")).into(),
+        };
         let mut lab = Lab {
             picture,
             scene: 0,
-            styles: load(),
+            styles: load(folder.as_deref(), &shelf),
+            folder,
+            shelf,
+            name: String::new(),
             slot: 0,
-            t: 0.0,
-            from_second: false,
+            run: Run::default(),
             playing: true,
-            backward: false,
             looping: true,
             speed: 1.0,
             outlines: false,
             last: None,
-            rested: 0.0,
             heard: Rc::default(),
             worst: Duration::ZERO,
             balls: [
@@ -348,10 +296,13 @@ impl Lab {
             left: 0.35,
             right: 0.75,
             on: true,
-            said: SharedString::default(),
+            said,
+            wall: None,
+            opening: None,
             shot: common::Shot::default(),
         };
         lab.set_up(&std::env::var("MORPH_LAB").unwrap_or_default());
+        lab.name_it();
         lab
     }
 
@@ -363,16 +314,17 @@ impl Lab {
                     self.scene = std::cmp::min(scene, SCENES.len() - 1);
                 }
                 "preset" => {
-                    if let Some(i) = PRESETS.iter().position(|p| *p == value) {
-                        self.styles[self.slot] = Tuned::new(i);
+                    let found = self.shelf.position(value);
+                    if let Some(preset) = found.and_then(|i| self.shelf.at(i)) {
+                        self.styles[self.slot] = preset.clone();
                     }
                 }
                 "at" => {
-                    self.t = value.parse().unwrap_or(0.0);
+                    self.run.t = value.parse().unwrap_or(0.0);
                     self.playing = false;
                 }
                 "speed" => self.speed = value.parse::<f64>().unwrap_or(1.0).clamp(0.05, 2.0),
-                "back" => self.from_second = value == "1",
+                "back" => self.run.from_second = value == "1",
                 "outlines" => self.outlines = value == "1",
                 _ => {}
             }
@@ -383,74 +335,103 @@ impl Lab {
         &mut self.styles[self.slot]
     }
 
+    /// Put a style in place of the one on show.
+    fn take(&mut self, tuned: Tuned) {
+        *self.tuned() = tuned;
+        self.said = SharedString::default();
+        self.name_it();
+        self.keep();
+    }
+
+    /// Offer the name of the saved preset on show, to save over it.
+    fn name_it(&mut self) {
+        let from = self.tuned().from.clone();
+        self.name = if self.shelf.is_saved(&from) {
+            from
+        } else {
+            String::new()
+        };
+    }
+
+    /// Save the style on show as a preset, under the name typed.
+    fn save(&mut self) {
+        let tuned = self.tuned().clone();
+        match self.shelf.save(&self.name, &tuned) {
+            Ok(preset) => {
+                let said = format!("Saved {}.", preset.from);
+                self.take(preset);
+                // `take` may have words of its own, if it could not keep it
+                if self.said.is_empty() {
+                    self.said = said.into();
+                }
+            }
+            Err(why) => self.said = why.into(),
+        }
+    }
+
     /// Write both styles down. The bench works as well without them, so a
     /// failure is only said.
     fn keep(&mut self) {
-        let Some(file) = kept_at() else {
+        let Some(folder) = &self.folder else {
             return;
         };
         let text = format!("{}\n{}\n", self.styles[0].line(), self.styles[1].line());
-        let beside = file.with_extension("tmp");
-        let kept = file
-            .parent()
-            .map_or(Ok(()), std::fs::create_dir_all)
-            .and_then(|()| std::fs::write(&beside, text))
-            .and_then(|()| std::fs::rename(&beside, &file));
-        if let Err(e) = kept {
+        if let Err(e) = presets::write_whole(&folder.join(KEPT), &text) {
             self.said = format!("Could not save the styles: {e}").into();
         }
     }
 
     /// Let the clock run for this frame.
     fn tick(&mut self, window: &mut Window) {
-        let now = Instant::now();
-        let step = self.last.replace(now).map_or(0.0, |last| {
-            now.saturating_duration_since(last).as_secs_f32().min(0.1)
-        });
+        let step = since(&mut self.last) * self.speed as f32;
         if !self.playing || self.scene >= BY_HAND {
             self.last = None;
             return;
         }
         window.request_animation_frame();
-        let step = step * self.speed as f32;
-        let (end, way) = if self.backward {
-            (0.0, -1.0)
-        } else {
-            (1.0, 1.0)
-        };
-        if self.t != end {
-            let seconds = self.tuned().style.seconds.max(0.01);
-            self.t = (self.t + way * step / seconds).clamp(0.0, 1.0);
-            self.rested = 0.0;
-        } else if self.looping {
-            self.rested += step;
-            if self.rested > REST_S {
-                self.set_off();
-            }
-        } else {
-            self.playing = false;
+        let seconds = self.tuned().style.seconds;
+        self.playing = self.run.advance(step, seconds, self.looping);
+        if self.run.t == 0.0 && !self.run.backward {
+            // it has just set off again
+            self.worst = Duration::ZERO;
         }
     }
 
-    /// Start the change that goes on from where this one ended.
-    fn set_off(&mut self) {
-        if !self.backward && self.t >= 1.0 {
-            self.from_second = !self.from_second;
+    /// Open the window of looping examples, or bring it to the front.
+    fn show_wall(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.opening.is_some() {
+            return;
         }
-        self.backward = false;
-        self.t = 0.0;
-        self.rested = 0.0;
-        self.worst = Duration::ZERO;
+        let shown = self.wall.is_some_and(|wall| {
+            wall.update(cx, |_, window, _| window.activate_window())
+                .is_ok()
+        });
+        if shown {
+            return;
+        }
+        let opened = wall::open(cx.entity(), window, cx);
+        self.opening = Some(cx.spawn(async move |this, cx| {
+            let opened = opened.await;
+            // an error here is a Lab that is gone, with nobody to tell
+            let _ = this.update(cx, |this, cx| {
+                this.opening = None;
+                match opened {
+                    Ok((wall, _)) => this.wall = Some(wall),
+                    Err(e) => this.said = format!("Could not open the examples: {e}").into(),
+                }
+                cx.notify();
+            });
+        }));
     }
 
-    /// One of the two sides of a scene.
-    fn side(&mut self, second: bool, cx: &mut Context<Self>) -> Div {
+    /// One of the two sides of `scene`, at least `tall` points high.
+    fn side(&mut self, scene: usize, tall: f32, second: bool, cx: &mut Context<Self>) -> Div {
         let (gap, ink) = (sizes(cx).space_l, pal(cx).ink);
         let page = div()
             .flex()
             .flex_col()
             .gap(gap)
-            .min_h(px(230.0))
+            .min_h(px(tall))
             .justify_center();
         let row = || div().flex().justify_center().gap(gap);
         let chips = |names: &[&'static str], cx: &mut Context<Self>| {
@@ -500,7 +481,7 @@ impl Lab {
                 }))
                 .morph_part(name)
         };
-        match (self.scene, second) {
+        match (scene, second) {
             (0, false) => page.child(chips(&["Copy", "Paste"], cx)),
             (0, true) => page.child(row().child(div().w(px(130.0)).child(wide("Send", cx)))),
             (1, false) => page.child(chips(&["Copy", "Paste", "Clear"], cx)),
@@ -589,10 +570,27 @@ impl Lab {
 
     /// The three views of the live scene.
     fn live_view(&mut self, tab: usize, cx: &mut Context<Self>) -> Div {
-        self.scene = [1, 5, 3][tab.min(2)];
-        let side = self.side(true, cx);
-        self.scene = LIVE;
-        side
+        self.side([1, 5, 3][tab.min(2)], TALL, true, cx)
+    }
+
+    /// The change of `scene` in the style on show, as far as `run` is.
+    fn change(
+        &mut self,
+        scene: usize,
+        run: Run,
+        tall: f32,
+        cx: &mut Context<Self>,
+    ) -> ViewTransition<usize> {
+        let sides = [0, 1].map(|side| side + scene * 2);
+        let from = sides[usize::from(run.from_second)];
+        let to = sides[usize::from(!run.from_second)];
+        Self::pairs(ViewTransition::new("stage", to), scene)
+            .morph_style(self.tuned().style)
+            .progress(from, run.t)
+            .show_outlines(self.outlines)
+            .view(cx.processor(move |this, side: usize, _, cx| {
+                this.side(side / 2, tall, side % 2 == 1, cx)
+            }))
     }
 
     fn stage(&mut self, cx: &mut Context<Self>) -> AnyElement {
@@ -628,15 +626,8 @@ impl Lab {
                 .view(cx.processor(|this, tab, _, cx| this.live_view(tab, cx)))
                 .into_any_element();
         }
-        let sides = [0, 1].map(|side| side + self.scene * 2);
-        let from = sides[usize::from(self.from_second)];
-        let to = sides[usize::from(!self.from_second)];
-        Self::pairs(ViewTransition::new("stage", to), self.scene)
-            .morph_style(style)
-            .progress(from, self.t)
-            .show_outlines(self.outlines)
+        self.change(self.scene, self.run, TALL, cx)
             .on_frame(on_frame)
-            .view(cx.processor(|this, side: usize, _, cx| this.side(side % 2 == 1, cx)))
             .into_any_element()
     }
 
@@ -703,17 +694,24 @@ impl Lab {
     }
 
     fn slider(&mut self, knob: &'static Knob, cx: &mut Context<Self>) -> impl IntoElement {
-        let tuned = *self.tuned();
+        let tuned = self.tuned().clone();
+        let plain = self.shelf.plain(&tuned);
         let [lo, hi] = knob.range;
         let shown = knob.shown;
         let spec = SliderSpec::new(lo, hi, move |v| shown.text(v))
             .strict()
-            .with_default(f64::from(Tuned::new(tuned.base).read(knob)));
-        SliderRow::new(knob.name, knob.label, f64::from(tuned.read(knob)), spec)
-            .on_change(cx.bind_value(move |this: &mut Self, v| {
-                *(knob.field)(&mut this.tuned().style) = v as f32;
-            }))
-            .on_change_end(cx.bind_value(|this: &mut Self, _| this.keep()))
+            .with_default(f64::from(knob.read(&plain.style)));
+        SliderRow::new(
+            knob.name,
+            knob.help.label,
+            f64::from(knob.read(&tuned.style)),
+            spec,
+        )
+        .on_change(cx.bind_value(move |this: &mut Self, v| {
+            *(knob.field)(&mut this.tuned().style) = v as f32;
+        }))
+        .on_change_end(cx.bind_value(|this: &mut Self, _| this.keep()))
+        .help(knob.help)
     }
 
     fn knobs(&mut self, knobs: &'static [Knob], cx: &mut Context<Self>) -> Div {
@@ -741,9 +739,8 @@ impl Lab {
                 play,
                 cx.press(|this: &mut Self| {
                     this.playing = !this.playing;
-                    let end = if this.backward { 0.0 } else { 1.0 };
-                    if this.playing && this.t == end {
-                        this.set_off();
+                    if this.playing && this.run.t == this.run.end() {
+                        this.run.set_off();
                     }
                 }),
                 cx,
@@ -752,8 +749,8 @@ impl Lab {
                 "reverse",
                 "Reverse",
                 cx.press(|this: &mut Self| {
-                    this.backward = !this.backward;
-                    this.rested = 0.0;
+                    this.run.backward = !this.run.backward;
+                    this.run.rested = 0.0;
                     this.playing = true;
                 }),
                 cx,
@@ -762,15 +759,16 @@ impl Lab {
                 "swap",
                 "Other way",
                 cx.press(|this: &mut Self| {
-                    this.from_second = !this.from_second;
-                    this.backward = false;
-                    this.t = 0.0;
+                    this.run = Run {
+                        from_second: !this.run.from_second,
+                        ..Run::default()
+                    };
                     this.worst = Duration::ZERO;
                 }),
                 cx,
             ));
         let frame = self.heard.get();
-        if self.t > 0.0 && self.t < 1.0 || self.scene == LIVE {
+        if self.run.t > 0.0 && self.run.t < 1.0 || self.scene == LIVE {
             self.worst = self.worst.max(frame.took);
         }
         let ms = |d: Duration| d.as_secs_f64() * 1e3;
@@ -779,14 +777,15 @@ impl Lab {
             out = out.child(buttons).child(
                 SliderRow::new(
                     "at",
-                    "Progress",
-                    f64::from(self.t),
+                    PROGRESS_HELP.label,
+                    f64::from(self.run.t),
                     SliderSpec::new(0.0, 1.0, |v| format!("{:.1}%", v * 100.0)).strict(),
                 )
                 .on_change(cx.bind_value(|this: &mut Self, v| {
                     this.playing = false;
-                    this.t = v as f32;
-                })),
+                    this.run.t = v as f32;
+                }))
+                .help(PROGRESS_HELP),
             );
         }
         if self.scene != BY_HAND {
@@ -794,26 +793,27 @@ impl Lab {
                 .child(
                     SliderRow::new(
                         "speed",
-                        "Speed",
+                        SPEED_HELP.label,
                         self.speed,
                         SliderSpec::new(0.05, 2.0, |v| format!("{v:.2}x"))
                             .strict()
                             .with_default(1.0),
                     )
-                    .on_change(cx.bind_value(|this: &mut Self, v| this.speed = v)),
+                    .on_change(cx.bind_value(|this: &mut Self, v| this.speed = v))
+                    .help(SPEED_HELP),
                 )
-                .child(widgets::switch_row(
+                .child(helped_switch(
                     "outlines",
-                    "Show the outlines",
+                    OUTLINES_HELP,
                     self.outlines,
                     cx.bind(|this: &mut Self, on| this.outlines = on),
                     cx,
                 ));
         }
         if timed {
-            out = out.child(widgets::switch_row(
+            out = out.child(helped_switch(
                 "loop",
-                "Loop",
+                LOOP_HELP,
                 self.looping,
                 cx.bind(|this: &mut Self, on| this.looping = on),
                 cx,
@@ -835,30 +835,42 @@ impl Lab {
     /// The styles: which of the two, from which preset, and out as code.
     fn chooser(&mut self, cx: &mut Context<Self>) -> Div {
         let gap = sizes(cx).space_m;
-        let tuned = *self.tuned();
-        let presets = PRESETS.map(String::from);
-        let changed = tuned.changed().len();
-        let words = match changed {
-            0 => format!("As {} comes.", PRESETS[tuned.base]),
-            1 => format!("1 change from {}.", PRESETS[tuned.base]),
-            n => format!("{n} changes from {}.", PRESETS[tuned.base]),
+        let tuned = self.tuned().clone();
+        let presets = self.shelf.names();
+        let picked = self.shelf.position(&tuned.from).unwrap_or(0);
+        let words = match self.shelf.changed(&tuned) {
+            0 => format!("As {} comes.", tuned.from),
+            1 => format!("1 change from {}.", tuned.from),
+            n => format!("{n} changes from {}.", tuned.from),
+        };
+        // the button says when a preset is about to be written over
+        let save = if self.shelf.is_saved(&presets::tidy_name(&self.name)) {
+            "Replace"
+        } else {
+            "Save"
         };
         div()
             .flex()
             .flex_col()
             .gap(gap)
             .child(
-                Segmented::new("slot", self.slot, &[(0, "Style A"), (1, "Style B")])
-                    .on_change(cx.bind(|this: &mut Self, slot| this.slot = slot)),
+                Segmented::new("slot", self.slot, &[(0, "Style A"), (1, "Style B")]).on_change(
+                    cx.bind(|this: &mut Self, slot| {
+                        this.slot = slot;
+                        this.said = SharedString::default();
+                        this.name_it();
+                    }),
+                ),
             )
             .child(widgets::choice_row(
                 "preset",
                 "Preset",
-                tuned.base,
+                picked,
                 &presets,
                 cx.bind(|this: &mut Self, i| {
-                    *this.tuned() = Tuned::new(i);
-                    this.keep();
+                    if let Some(preset) = this.shelf.at(i).cloned() {
+                        this.take(preset);
+                    }
                 }),
                 cx,
             ))
@@ -878,13 +890,50 @@ impl Lab {
                         cx,
                     ))
                     .child(widgets::chip_button(
+                        "randomize",
+                        "Randomize",
+                        cx.press(|this: &mut Self| {
+                            this.tuned().randomize(presets::roll);
+                            this.said = SharedString::default();
+                            this.keep();
+                        }),
+                        cx,
+                    ))
+                    .child(widgets::chip_button(
                         "reset",
                         "Reset",
                         cx.press(|this: &mut Self| {
-                            let base = this.tuned().base;
-                            *this.tuned() = Tuned::new(base);
-                            this.keep();
+                            let tuned = this.tuned().clone();
+                            this.take(this.shelf.plain(&tuned));
                         }),
+                        cx,
+                    )),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(gap)
+                    .capture_action(cx.listener(|this, _: &Enter, _, cx| {
+                        this.save();
+                        cx.notify();
+                    }))
+                    .child(
+                        div().flex_1().min_w_0().child(
+                            widgets::text_row(
+                                "preset-name",
+                                "",
+                                &self.name,
+                                cx.bind(|this: &mut Self, name| this.name = name),
+                            )
+                            .placeholder("Name this style")
+                            .box_height(24.0),
+                        ),
+                    )
+                    .child(widgets::chip_button(
+                        "save",
+                        save,
+                        cx.press(|this: &mut Self| this.save()),
                         cx,
                     )),
             )
@@ -919,9 +968,7 @@ impl Render for Lab {
             &scenes,
             cx.bind(|this: &mut Self, scene| {
                 this.scene = scene;
-                this.t = 0.0;
-                this.from_second = false;
-                this.backward = false;
+                this.run = Run::default();
                 this.worst = Duration::ZERO;
             }),
             cx,
@@ -936,42 +983,48 @@ impl Render for Lab {
                 .on_change(cx.bind(|this: &mut Self, tab| this.live = tab)),
             );
         }
-        let stage = stage.child(self.stage(cx));
+        let stage = stage.child(self.stage(cx)).child(
+            div().flex().child(widgets::chip_button(
+                "examples",
+                "More examples",
+                cx.bind_with(|this: &mut Self, (), window, cx| this.show_wall(window, cx))
+                    .pressed(),
+                cx,
+            )),
+        );
         let clock = self.clock(cx);
         let style = self.tuned().style;
-        let timing = self
-            .knobs(TIMING, cx)
-            .child(
-                Segmented::new("ease", style.ease, &EASES).on_change(cx.bind(
-                    |this: &mut Self, ease| {
-                        this.tuned().style.ease = ease;
-                        this.keep();
-                    },
-                )),
-            )
-            .child(widgets::caption("Parts with no partner", cx))
-            .child(
-                Segmented::new("alone", style.alone, &ALONES).on_change(cx.bind(
-                    |this: &mut Self, alone| {
-                        this.tuned().style.alone = alone;
-                        this.keep();
-                    },
-                )),
-            );
+        let timing = self.knobs(TIMING, cx).child(
+            Segmented::new("ease", style.ease, &EASES)
+                .help(EASE_HELP)
+                .on_change(cx.bind(|this: &mut Self, ease| {
+                    this.tuned().style.ease = ease;
+                    this.keep();
+                })),
+        );
         let drop = self
             .knobs(DROP, cx)
             .child(widgets::hairline(cx))
             .child(self.knobs(SETTLE, cx))
-            .child(widgets::switch_row(
+            .child(helped_switch(
                 "drops",
-                "Move as drops",
+                DROPS_HELP,
                 style.drops,
                 cx.bind(|this: &mut Self, on| {
                     this.tuned().style.drops = on;
                     this.keep();
                 }),
                 cx,
-            ));
+            ))
+            .child(widgets::help_caption("alone-label", ALONE_HELP, cx))
+            .child(
+                Segmented::new("alone", style.alone, &ALONES)
+                    .help(ALONE_HELP)
+                    .on_change(cx.bind(|this: &mut Self, alone| {
+                        this.tuned().style.alone = alone;
+                        this.keep();
+                    })),
+            );
         let chooser = self.chooser(cx);
         let panel = |id: &'static str, width: f32, title: &'static str, body: Div| {
             GlassPanel::<()>::new(id, width, title).body(body)
@@ -1008,6 +1061,99 @@ fn main() {
         [1168.0, 800.0],
         Assets::new(),
         |_| {},
-        |_, _| Lab::new(common::backdrop()),
+        |window, cx| {
+            wall::close_with(cx.weak_entity(), window, cx);
+            Lab::new(common::backdrop(), settings_folder())
+        },
     );
+}
+
+// gpui test windows need its test-support
+#[cfg(all(test, feature = "test-support"))]
+mod tests {
+    use super::*;
+    use gpui_glass::transition::MorphStyle;
+    use gpui_kit::test::TestQueryExt;
+    // the gpui glob brings its own `test` macro; the gpui test names its in full
+    use core::prelude::v1::test;
+
+    /// The Lab in a window, holding still, with its files in `folder`.
+    fn lab(
+        folder: Option<PathBuf>,
+        cx: &mut TestAppContext,
+    ) -> (Entity<Lab>, &mut VisualTestContext) {
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            gpui_glass::init(cx);
+        });
+        let (lab, cx) = cx.add_window_view(|window, cx| {
+            wall::close_with(cx.weak_entity(), window, cx);
+            let mut lab = Lab::new(common::backdrop(), folder);
+            lab.playing = false;
+            lab
+        });
+        cx.simulate_resize(size(px(1168.0), px(800.0)));
+        cx.run_until_parked();
+        (lab, cx)
+    }
+
+    fn press(label: &str, cx: &mut VisualTestContext) {
+        let found = cx.update(|window, _| window.find_by_label(label));
+        cx.simulate_click(found.bounds().center(), Modifiers::none());
+        cx.run_until_parked();
+    }
+
+    #[gpui_kit::test]
+    fn a_style_is_saved_by_name_and_there_in_the_next_run(cx: &mut TestAppContext) {
+        let folder = std::env::temp_dir().join(format!("morph-lab-window-{}", std::process::id()));
+        let (bench, cx) = lab(Some(folder.clone()), cx);
+        press("Randomize", cx);
+        let thrown = bench.update(cx, |lab, _| lab.tuned().clone());
+        press("Name this style", cx);
+        cx.simulate_input("My find");
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        let file = folder.join("morph-lab/presets/my-find.txt");
+        let there = file.is_file();
+        let mut next = Lab::new(common::backdrop(), Some(folder.clone()));
+        let _ = std::fs::remove_dir_all(&folder);
+        assert!(there, "no {}", file.display());
+        assert_eq!(next.tuned().from, "my-find");
+        assert_eq!(next.tuned().style, thrown.style);
+        assert_eq!(next.name, "my-find");
+        assert_ne!(thrown.style, MorphStyle::rain());
+    }
+
+    #[gpui_kit::test]
+    fn there_is_one_window_of_examples_and_it_closes_with_the_lab(cx: &mut TestAppContext) {
+        let (_, cx) = lab(None, cx);
+        press("More examples", cx);
+        press("More examples", cx);
+        assert_eq!(cx.windows().len(), 2);
+        cx.update(|window, _| window.remove_window());
+        cx.run_until_parked();
+        assert!(cx.windows().is_empty());
+    }
+
+    #[test]
+    fn a_run_goes_there_and_back_and_rests_between() {
+        let mut run = Run::default();
+        assert!(run.advance(0.5, 1.0, true));
+        assert_eq!((run.t, run.from_second), (0.5, false));
+        run.advance(9.0, 1.0, true);
+        assert_eq!(run.t, 1.0);
+        run.advance(REST_S * 0.5, 1.0, true);
+        assert_eq!(run.t, 1.0);
+        run.advance(REST_S, 1.0, true);
+        assert_eq!((run.t, run.from_second), (0.0, true));
+        // without the loop it stays where it ended
+        run.t = 1.0;
+        assert!(!run.advance(1.0, 1.0, false));
+        // against its time it ends at the start, and goes the same way again
+        run.backward = true;
+        run.advance(9.0, 1.0, true);
+        assert_eq!(run.t, 0.0);
+        run.advance(REST_S * 2.0, 1.0, true);
+        assert_eq!((run.t, run.from_second, run.backward), (0.0, true, false));
+    }
 }

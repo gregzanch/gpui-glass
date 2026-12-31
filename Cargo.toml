@@ -143,3 +143,8 @@ required-features = ["test-support"]
 [[example]]
 name = "text"
 required-features = ["code", "math"]
+
+# its presets, saved lines and files have tests of their own
+[[example]]
+name = "morph_lab"
+test = true

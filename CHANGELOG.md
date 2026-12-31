@@ -9,7 +9,7 @@ A change that an app can notice gets a line under Unreleased in the pull request
 ### Added
 
 - `MorphStyle` says how a `ViewTransition` moves. `MorphStyle::rain()` makes the parts merge and split like raindrops: they snap together as they touch, wobble, stretch to a neck and pinch off. `syrup()` and `snappy()` are two more, and `classic()` is the look there was, which stays the default. Set one with `.morph_style(..)`, for one pair with `.morph_with(..)`, or for floating panels with `Morphs::style`.
-- The Morph Lab, `cargo run --release --example morph_lab`: eleven scenes, a slider for every number of a style, a clock to play, loop, slow down or hold, two styles to compare, and the result as Rust code.
+- The Morph Lab, `cargo run --release --example morph_lab`: eleven scenes, a slider for every number of a style, a clock to play, loop, slow down or hold, two styles to compare, and the result as Rust code. It comes with 13 presets, draws random ones, saves yours to `~/.config/gpui-glass/morph-lab/presets`, explains each number when the pointer rests on its name, and shows nine scenes looping in a second window.
 - `ViewTransition::progress` holds a change at any point, for a gesture. `show_outlines` and `on_frame` show what it draws and what that took.
 - `.morph_box()` lets a transition draw the fill and border of a `div` of your own, as it does for the crate's buttons. `MorphStyle::alone` gives named parts with no partner a way in and out.
 - `Droplets` draws shapes that run together when they come near and part when they are pulled away, wherever your app puts them.
