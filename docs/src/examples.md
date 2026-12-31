@@ -55,3 +55,7 @@ GLASS_SCREENSHOT=shot.png cargo run --features test-support --example toolbar
 ```
 
 Some examples read a variable of their own, listed under [Environment variables](reference/environment.md#read-by-the-examples).
+
+## Over SSH
+
+On a Linux machine you are connected to, `source scripts/use-desktop.sh` makes your shell open windows on that machine's own screen. You have to be logged in to its desktop as the same user.
