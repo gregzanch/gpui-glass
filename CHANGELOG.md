@@ -6,6 +6,8 @@ A change that an app can notice gets a line under Unreleased in the pull request
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-31
+
 ### Added
 
 - `MorphStyle` says how a `ViewTransition` moves. `MorphStyle::rain()` makes the parts merge and split like raindrops: they snap together as they touch, wobble, stretch to a neck and pinch off. `syrup()` and `snappy()` are two more, and `classic()` is the look there was, which stays the default. Set one with `.morph_style(..)`, for one pair with `.morph_with(..)`, or for floating panels with `Morphs::style`.
@@ -212,7 +214,8 @@ The crate as it left beluga's app and became a repository of its own. It was not
 - `color_picker`, `help`, `icons` (39 glyphs), `hide`, `rest` and `pointer`.
 - Examples: `gallery`, `minimal`, `widgets`, `icons`, `settings`, `toolbar`, `frost`, `workspace` and `layout`.
 
-[Unreleased]: https://github.com/gregzanch/gpui-glass/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/gregzanch/gpui-glass/compare/v2.1.0...HEAD
+[2.1.0]: https://github.com/gregzanch/gpui-glass/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/gregzanch/gpui-glass/compare/v1.7.0...v2.0.0
 [1.7.0]: https://github.com/gregzanch/gpui-glass/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/gregzanch/gpui-glass/compare/v1.4.0...v1.6.0

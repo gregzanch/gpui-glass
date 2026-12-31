@@ -1,6 +1,6 @@
 [package]
 name = "gpui-glass"
-version = "2.0.0"
+version = "2.1.0"
 edition = "2021"
 # the code is MIT or Apache-2.0; the Geist fonts it carries are OFL-1.1
 license = "(MIT OR Apache-2.0) AND OFL-1.1"
@@ -10,6 +10,7 @@ homepage = "https://gregzanch.github.io/gpui-glass/"
 repository = "https://github.com/gregzanch/gpui-glass"
 # what only someone working on this repository needs stays out of the crate
 exclude = [
+    "/.cargo",
     "/.github",
     "/AGENTS.md",
     "/apps",
