@@ -554,7 +554,9 @@ fn measured(cx: &mut TestAppContext, corners: crate::corners::CornerStyle) -> Ve
             Stage {
                 pages: vec![page.into_any_element()],
                 views: ends,
-                shapes: Vec::new(),
+                shapes: Rc::default(),
+                outlines: false,
+                bleed: BLEED,
                 measured: None,
             }
         }
@@ -621,5 +623,5 @@ fn a_list_of_morphs_is_the_same_said_either_way() {
     );
     // nonsense falls back, and a stretch stays within reason
     assert_eq!(Morphs::new().stretch(f32::NAN), Morphs::new());
-    assert_eq!(Morphs::new().stretch(1e9).stretch, 200.0);
+    assert_eq!(Morphs::new().stretch(1e9).style.neck, 200.0);
 }

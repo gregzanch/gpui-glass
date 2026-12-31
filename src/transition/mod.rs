@@ -73,24 +73,31 @@ use std::fmt::Debug;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use gpui_kit::*;
 
-use crate::motion::{child_id, ease_in_out, lerp};
+use crate::motion::{child_id, lerp};
 
+mod droplets;
+mod drops;
+#[cfg(test)]
+mod drops_tests;
 mod fluid;
 mod plan;
 mod shell;
+mod style;
 // gpui test windows need its test-support
 #[cfg(all(test, feature = "test-support"))]
 mod tests;
 
+pub use droplets::{Droplet, Droplets};
 use fluid::Rect;
 use plan::{Course, Outline, Painted, Pose, Rest};
 pub(crate) use plan::{Kind, Look};
 use shell::{enter, scope, Held, PartNow, Probe, Scope, View};
 pub(crate) use shell::{flying, note, Shelled};
+pub use style::{MorphAlone, MorphEase, MorphStyle};
 
 /// How long one view takes to become the next, in seconds.
 pub const MORPH_S: f32 = 0.5;
@@ -113,6 +120,8 @@ const BLEED: f32 = 8.0;
 struct Pair {
     from: Vec<ElementId>,
     to: Vec<ElementId>,
+    /// How they move, if not as the rest do.
+    style: Option<MorphStyle>,
 }
 
 /// Which parts become which, and how: what a [`ViewTransition`] is told
@@ -127,21 +136,10 @@ struct Pair {
 ///     .morph(["level"], ["left", "right"])
 ///     .seconds(0.4);
 /// ```
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Morphs {
     pairs: Vec<Pair>,
-    seconds: f32,
-    stretch: f32,
-}
-
-impl Default for Morphs {
-    fn default() -> Self {
-        Morphs {
-            pairs: Vec::new(),
-            seconds: MORPH_S,
-            stretch: STRETCH,
-        }
-    }
+    style: MorphStyle,
 }
 
 impl Morphs {
@@ -159,7 +157,7 @@ impl Morphs {
     /// can serve any number of views. The first pair that finds a part has
     /// it.
     pub fn morph<A, B>(
-        mut self,
+        self,
         from: impl IntoIterator<Item = A>,
         to: impl IntoIterator<Item = B>,
     ) -> Self
@@ -167,24 +165,58 @@ impl Morphs {
         A: Into<ElementId>,
         B: Into<ElementId>,
     {
+        self.pair(from, to, None)
+    }
+
+    /// [`morph`](Self::morph) for parts that move in a `style` of their
+    /// own. Its `seconds` and `alone` are not used: all parts of a change
+    /// share its time.
+    pub fn morph_with<A, B>(
+        self,
+        from: impl IntoIterator<Item = A>,
+        to: impl IntoIterator<Item = B>,
+        style: MorphStyle,
+    ) -> Self
+    where
+        A: Into<ElementId>,
+        B: Into<ElementId>,
+    {
+        self.pair(from, to, Some(style.sound()))
+    }
+
+    fn pair<A: Into<ElementId>, B: Into<ElementId>>(
+        mut self,
+        from: impl IntoIterator<Item = A>,
+        to: impl IntoIterator<Item = B>,
+        style: Option<MorphStyle>,
+    ) -> Self {
         self.pairs.push(Pair {
             from: from.into_iter().map(Into::into).collect(),
             to: to.into_iter().map(Into::into).collect(),
+            style,
         });
+        self
+    }
+
+    /// How the parts move, [`MorphStyle::classic`] unless told. It has a
+    /// time and a stickiness of its own, so [`seconds`](Self::seconds) and
+    /// [`stretch`](Self::stretch) count only when they come after it.
+    pub fn style(mut self, style: MorphStyle) -> Self {
+        self.style = style.sound();
         self
     }
 
     /// How long the change takes, in seconds: [`MORPH_S`] unless told. At
     /// 0 the next view is there at once.
     pub fn seconds(mut self, seconds: f32) -> Self {
-        self.seconds = seconds;
+        self.style.seconds = seconds;
         self
     }
 
     /// How far two shapes still hold on to each other, in points:
     /// [`STRETCH`] unless told. More is stickier; at 0 they only overlap.
     pub fn stretch(mut self, points: f32) -> Self {
-        self.stretch = if points.is_finite() {
+        self.style.neck = if points.is_finite() {
             points.clamp(0.0, 200.0)
         } else {
             STRETCH
@@ -218,6 +250,27 @@ pub struct ViewTransition<K: Clone + PartialEq + Debug + 'static> {
     morphs: Morphs,
     source: Source<K>,
     style: StyleRefinement,
+    /// The view the change is from and how far it has come, when the app
+    /// says so itself.
+    held: Option<(K, f32)>,
+    outlines: bool,
+    on_frame: Option<OnFrame>,
+}
+
+type OnFrame = Box<dyn FnOnce(MorphFrame, &mut Window, &mut App)>;
+
+/// What a frame of a change took: [`ViewTransition::on_frame`].
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct MorphFrame {
+    /// How far the change has come, 0 to 1 in time.
+    pub progress: f32,
+    /// How many shapes the transition drew.
+    pub shapes: usize,
+    /// How many points their outlines have.
+    pub points: usize,
+    /// The time it took to work the shapes out. Drawing the two views is
+    /// not in it. Nothing for a frame that stands still.
+    pub took: Duration,
 }
 
 impl<K: Clone + PartialEq + Debug + 'static> ViewTransition<K> {
@@ -234,6 +287,9 @@ impl<K: Clone + PartialEq + Debug + 'static> ViewTransition<K> {
             morphs: Morphs::default(),
             source: Source::Empty,
             style: StyleRefinement::default(),
+            held: None,
+            outlines: false,
+            on_frame: None,
         }
     }
 
@@ -268,6 +324,65 @@ impl<K: Clone + PartialEq + Debug + 'static> ViewTransition<K> {
             morphs: self.morphs.stretch(points),
             ..self
         }
+    }
+
+    /// [`morph`](Self::morph) in a style of its own: [`Morphs::morph_with`].
+    pub fn morph_with<A, B>(
+        self,
+        from: impl IntoIterator<Item = A>,
+        to: impl IntoIterator<Item = B>,
+        style: MorphStyle,
+    ) -> Self
+    where
+        A: Into<ElementId>,
+        B: Into<ElementId>,
+    {
+        ViewTransition {
+            morphs: self.morphs.morph_with(from, to, style),
+            ..self
+        }
+    }
+
+    /// How the parts move: [`Morphs::style`].
+    pub fn morph_style(self, style: MorphStyle) -> Self {
+        ViewTransition {
+            morphs: self.morphs.style(style),
+            ..self
+        }
+    }
+
+    /// Hold the change from the view `from` at `t`, 0 to 1, instead of
+    /// letting time run: for a gesture, or to look at one frame. At 0 the
+    /// view `from` is on show, at 1 the one the key names. Once this is no
+    /// longer called the change goes on from where it was held, to the view
+    /// the key names then: give `from` as the key to let it go back.
+    ///
+    /// It holds with less motion asked for too, since it is the user who
+    /// moves it.
+    pub fn progress(mut self, from: K, t: f32) -> Self {
+        self.held = Some((
+            from,
+            if t.is_finite() {
+                t.clamp(0.0, 1.0)
+            } else {
+                1.0
+            },
+        ));
+        self
+    }
+
+    /// Mark the points of the outlines during a change, in one color for a
+    /// shape on its own and in another where shapes have run together.
+    pub fn show_outlines(mut self, show: bool) -> Self {
+        self.outlines = show;
+        self
+    }
+
+    /// Hear what each frame of a change took. Called while it is drawn, so
+    /// do not change what is on show from it without a reason to stop.
+    pub fn on_frame(mut self, f: impl FnOnce(MorphFrame, &mut Window, &mut App) + 'static) -> Self {
+        self.on_frame = Some(Box::new(f));
+        self
     }
 
     /// Take all of that from `morphs`, in place of what was said before.
@@ -336,60 +451,232 @@ struct Flight<K> {
     /// Whether a frame of it has been drawn, so that both views are
     /// measured.
     measured: bool,
+    /// Whether it turned round: it then goes back over the way it was
+    /// planned with, which is not the one from here to there.
+    turned: bool,
     leaving: Measured,
     arriving: Measured,
+    /// Where the first view was when this change cut another short.
+    carried: Option<Rc<Carried>>,
+    plan: Option<Rc<Plan>>,
+    /// The shapes drawn last, and where on the way that was.
+    drawn: Option<(f32, Rc<Vec<Painted>>)>,
 }
 
 /// A view as last laid out.
 #[derive(Clone, Default)]
 struct Measured {
-    parts: Vec<Rest>,
+    parts: Rc<Vec<Rest>>,
     height: Rc<Cell<f32>>,
 }
 
-/// One frame of a change.
-struct Moment<K> {
-    from: K,
-    t: f32,
-    leaving: Measured,
-    arriving: Measured,
+/// A view caught on its way.
+struct Carried {
+    parts: Vec<(ElementId, Rect, Vec<Look>)>,
+    poses: Vec<(ElementId, Pose)>,
+    shapes: Rc<Vec<Painted>>,
+    /// How much of the view could be seen.
+    alpha: f32,
+}
+
+/// Who goes where, worked out once and kept while nothing it depends on
+/// changes.
+struct Plan {
+    morphs: Morphs,
+    courses: Vec<Course>,
+    /// How far each part of the first view was from its place when the
+    /// change set off.
+    moved: Vec<[f32; 2]>,
+}
+
+impl Plan {
+    fn new(morphs: &Morphs, start: &[Rest], end: &[Rest], carried: Option<&Carried>) -> Plan {
+        let mut moved = vec![[0.0; 2]; start.len()];
+        let mut start = start.to_vec();
+        for (rest, moved) in start.iter_mut().zip(&mut moved) {
+            let there = carried.and_then(|c| c.parts.iter().find(|(id, ..)| *id == rest.id));
+            if let Some((_, frame, looks)) = there {
+                let ([x, y], [rx, ry]) = (frame.center(), rest.frame.center());
+                *moved = [x - rx, y - ry];
+                rest.frame = *frame;
+                rest.looks.clone_from(looks);
+            }
+        }
+        Plan {
+            courses: plan::groups(&morphs.pairs, &morphs.style, &start, end)
+                .into_iter()
+                .map(|group| Course::new(group, &start, end))
+                .collect(),
+            morphs: morphs.clone(),
+            moved,
+        }
+    }
+
+    /// Where the parts of one of the two views are at `p` of the way: the
+    /// first one's if `first`. `alpha` is what the first view started with.
+    fn poses(&self, first: bool, parts: &[Rest], p: f32, alpha: f32) -> Vec<(ElementId, Pose)> {
+        let mut poses = Vec::new();
+        for course in &self.courses {
+            let group = course.group();
+            for &i in if first { &group.from } else { &group.to } {
+                let (Some(mut pose), Some(rest)) = (course.pose(first, i, p), parts.get(i)) else {
+                    continue;
+                };
+                if first {
+                    let [x, y] = self.moved[i];
+                    pose.offset = [pose.offset[0] + x, pose.offset[1] + y];
+                    pose.alpha *= alpha;
+                }
+                poses.push((rest.id.clone(), pose));
+            }
+        }
+        poses
+    }
+}
+
+/// Whether two measurements are the same but for rounding.
+fn alike(a: &[Rest], b: &[Rest]) -> bool {
+    let near = |a: Rect, b: Rect| {
+        let [x, y, w, h] = [a.x - b.x, a.y - b.y, a.w - b.w, a.h - b.h].map(f32::abs);
+        x.max(y).max(w).max(h) < 0.01
+    };
+    a.len() == b.len()
+        && a.iter().zip(b).all(|(a, b)| {
+            a.id == b.id
+                && near(a.frame, b.frame)
+                && a.looks.len() == b.looks.len()
+                && a.looks.iter().zip(&b.looks).all(|(a, b)| {
+                    let there = Look { rect: b.rect, ..*a };
+                    near(a.rect, b.rect) && there == *b
+                })
+        })
+}
+
+impl<K> Flight<K> {
+    fn new(from: K, height: f32, now: Instant, carried: Option<Rc<Carried>>) -> Flight<K> {
+        Flight {
+            from,
+            t: 0.0,
+            last: now,
+            measured: false,
+            turned: false,
+            leaving: Measured {
+                height: Rc::new(Cell::new(height)),
+                ..Measured::default()
+            },
+            arriving: Measured::default(),
+            carried,
+            plan: None,
+            drawn: None,
+        }
+    }
+
+    /// Go back the way it came.
+    fn turn(&mut self, from: K) {
+        self.from = from;
+        self.t = 1.0 - self.t;
+        self.turned = !self.turned;
+        std::mem::swap(&mut self.leaving, &mut self.arriving);
+    }
+
+    /// How far along the way it was planned with it is.
+    fn place(&self) -> f32 {
+        if self.turned {
+            1.0 - self.t
+        } else {
+            self.t
+        }
+    }
+
+    /// How much of the first view could be seen at the start.
+    fn first_alpha(&self) -> f32 {
+        self.carried.as_ref().map_or(1.0, |c| c.alpha)
+    }
+
+    /// The plan for `morphs`, the one there is if it still holds.
+    fn planned(&mut self, morphs: &Morphs) -> Rc<Plan> {
+        if let Some(plan) = self.plan.as_ref().filter(|p| p.morphs == *morphs) {
+            return plan.clone();
+        }
+        let (start, end) = if self.turned {
+            (&self.arriving, &self.leaving)
+        } else {
+            (&self.leaving, &self.arriving)
+        };
+        let plan = Plan::new(morphs, &start.parts, &end.parts, self.carried.as_deref());
+        self.drawn = None;
+        self.plan.insert(Rc::new(plan)).clone()
+    }
+
+    /// The view that is arriving, as it is now, for a change that sets off
+    /// from it.
+    fn caught(&self) -> Option<Rc<Carried>> {
+        let (plan, p) = (self.plan.as_ref()?, self.place());
+        let first = self.turned;
+        let parts = &self.arriving.parts;
+        let mut held = Vec::new();
+        for course in &plan.courses {
+            let group = course.group();
+            for &i in if first { &group.from } else { &group.to } {
+                if let (Some((frame, looks)), Some(rest)) = (course.now(first, i, p), parts.get(i))
+                {
+                    held.push((rest.id.clone(), frame, looks));
+                }
+            }
+        }
+        let fade = plan.morphs.style.fade;
+        Some(Rc::new(Carried {
+            parts: held,
+            poses: plan.poses(first, parts, p, self.first_alpha()),
+            shapes: self
+                .drawn
+                .as_ref()
+                .map(|(_, s)| s.clone())
+                .unwrap_or_default(),
+            alpha: plan::arriving_alpha(self.t, fade),
+        }))
+    }
+
+    /// Take what the views measured, and forget a plan it does not fit.
+    fn measure(&mut self, leaving: Vec<Rest>, arriving: Vec<Rest>) {
+        for (kept, found) in [
+            (&mut self.leaving.parts, leaving),
+            (&mut self.arriving.parts, arriving),
+        ] {
+            if !alike(kept, &found) {
+                *kept = Rc::new(found);
+                self.plan = None;
+            }
+        }
+        self.measured = true;
+    }
 }
 
 impl<K: Clone + PartialEq> Kept<K> {
-    /// Take the frame at `now` showing `key`, and say where a change under
-    /// way stands. `None` is a view at rest.
-    fn step(&mut self, key: &K, now: Instant, seconds: f32) -> Option<Moment<K>> {
+    /// Take the frame at `now` showing `key`, and say whether a change is
+    /// under way. The view on show is `shown` after it.
+    fn step(&mut self, key: &K, held: Option<(K, f32)>, now: Instant, seconds: f32) -> bool {
+        if let Some((from, t)) = held {
+            return self.hold(key, from, t, now);
+        }
         if seconds.is_nan() || seconds <= 0.0 {
             self.shown = key.clone();
             self.flight = None;
-            return None;
+            return false;
         }
         if self.shown != *key {
             let from = std::mem::replace(&mut self.shown, key.clone());
             match &mut self.flight {
-                Some(flight) if flight.from == *key => {
-                    // back to where it came from: the same way, turned round
-                    flight.from = from;
-                    flight.t = 1.0 - flight.t;
-                    std::mem::swap(&mut flight.leaving, &mut flight.arriving);
-                }
-                _ => {
-                    let leaving = Measured {
-                        height: Rc::new(Cell::new(self.height.get())),
-                        ..Measured::default()
-                    };
-                    self.flight = Some(Flight {
-                        from,
-                        t: 0.0,
-                        last: now,
-                        measured: false,
-                        leaving,
-                        arriving: Measured::default(),
-                    });
+                Some(flight) if flight.from == *key => flight.turn(from),
+                other => {
+                    let caught = other.as_ref().and_then(Flight::caught);
+                    *other = Some(Flight::new(from, self.height.get(), now, caught));
                 }
             }
         }
-        let flight = self.flight.as_mut()?;
+        let Some(flight) = self.flight.as_mut() else {
+            return false;
+        };
         let step = now.saturating_duration_since(flight.last).as_secs_f32();
         flight.last = now;
         flight.t += if flight.measured && flight.t == 0.0 {
@@ -399,14 +686,94 @@ impl<K: Clone + PartialEq> Kept<K> {
         } / seconds;
         if flight.t >= 1.0 {
             self.flight = None;
-            return None;
         }
-        Some(Moment {
-            from: flight.from.clone(),
-            t: flight.t,
-            leaving: flight.leaving.clone(),
-            arriving: flight.arriving.clone(),
-        })
+        self.flight.is_some()
+    }
+
+    /// [`step`](Self::step) for a change that the app moves itself.
+    fn hold(&mut self, key: &K, from: K, t: f32, now: Instant) -> bool {
+        if from == *key || t <= 0.0 || t >= 1.0 {
+            self.shown = if t <= 0.0 { from } else { key.clone() };
+            self.flight = None;
+            return false;
+        }
+        let same = |f: &Flight<K>| f.from == from && !f.turned && self.shown == *key;
+        if !self.flight.as_ref().is_some_and(same) {
+            self.flight = Some(Flight::new(from, self.height.get(), now, None));
+            self.shown = key.clone();
+        }
+        if let Some(flight) = &mut self.flight {
+            flight.last = now;
+            // the first frame only measures, and shows where it sets off
+            flight.t = if flight.measured { t } else { 0.0 };
+        }
+        true
+    }
+}
+
+/// One frame of a change. What there are two of is for the view that
+/// leaves and then for the next one.
+struct Moment<K> {
+    from: K,
+    t: f32,
+    measured: bool,
+    leaving: Measured,
+    arriving: Measured,
+    poses: [Vec<(ElementId, Pose)>; 2],
+    alphas: [f32; 2],
+    shapes: Rc<Vec<Painted>>,
+    /// Whether the shapes were worked out for this frame.
+    fresh: bool,
+}
+
+impl<K: Clone> Flight<K> {
+    /// Everything there is to know for this frame.
+    fn frame(&mut self, morphs: &Morphs) -> Moment<K> {
+        let p = self.place();
+        let fade = morphs.style.fade;
+        let mut alphas = [
+            plan::leaving_alpha(self.t, fade),
+            plan::arriving_alpha(self.t, fade),
+        ];
+        alphas[usize::from(self.turned)] *= self.first_alpha();
+        let (poses, shapes, fresh) = match (&self.carried, self.measured) {
+            // nothing is known of the next view yet: the first stays as it
+            // was caught
+            (Some(carried), false) => (
+                [carried.poses.clone(), Vec::new()],
+                carried.shapes.clone(),
+                false,
+            ),
+            _ => {
+                let plan = self.planned(morphs);
+                let alpha = self.first_alpha();
+                let poses = [
+                    plan.poses(!self.turned, &self.leaving.parts, p, alpha),
+                    plan.poses(self.turned, &self.arriving.parts, p, alpha),
+                ];
+                let kept = self.drawn.as_ref().filter(|(at, _)| *at == p);
+                let (shapes, fresh) = match kept {
+                    Some((_, shapes)) => (shapes.clone(), false),
+                    None => {
+                        let shapes = plan.courses.iter().flat_map(|c| c.paint(p));
+                        (Rc::new(shapes.collect::<Vec<_>>()), true)
+                    }
+                };
+                self.drawn = Some((p, shapes.clone()));
+                (poses, shapes, fresh)
+            }
+        };
+        Moment {
+            from: self.from.clone(),
+            t: self.t,
+            measured: self.measured,
+            leaving: self.leaving.clone(),
+            arriving: self.arriving.clone(),
+            poses,
+            alphas,
+            shapes,
+            fresh,
+        }
     }
 }
 
@@ -438,20 +805,20 @@ impl<K: Clone + PartialEq + Debug + 'static> RenderOnce for ViewTransition<K> {
         let seconds = if cx.reduce_motion() {
             0.0
         } else {
-            self.morphs.seconds
+            self.morphs.style.seconds
         };
-        let (moment, height) = kept.update(cx, |kept, _| {
-            let mut moment = kept.step(&self.key, now, seconds);
+        let (shown, running, height) = kept.update(cx, |kept, _| {
+            let mut running = kept.step(&self.key, self.held.clone(), now, seconds);
             if let Source::Drawn { leaving, busy, .. } = &self.source {
                 // the change is over if the view it is from is not there
-                let there = |m: &Moment<K>| leaving.as_ref().is_some_and(|(key, _)| *key == m.from);
-                moment = moment.filter(there);
-                if moment.is_none() {
+                let from = kept.flight.as_ref().map(|f| &f.from);
+                running = running && leaving.as_ref().map(|(key, _)| key) == from;
+                if !running {
                     kept.flight = None;
                 }
-                busy.store(moment.is_some(), Ordering::Relaxed);
+                busy.store(running, Ordering::Relaxed);
             }
-            (moment, kept.height.clone())
+            (kept.shown.clone(), running, kept.height.clone())
         });
         let mut source = self.source;
         let mut draw = |key: &K, leaves: bool, window: &mut Window, cx: &mut App| {
@@ -466,45 +833,53 @@ impl<K: Clone + PartialEq + Debug + 'static> RenderOnce for ViewTransition<K> {
             drawn.unwrap_or_else(|| Empty.into_any_element())
         };
         let mut frame = div().id(self.id.clone()).relative().w_full();
-        let Some(moment) = moment else {
-            let content = draw(&self.key, false, window, cx);
+        if !running {
+            let content = draw(&shown, false, window, cx);
             frame.style().refine(&self.style);
-            return frame.child(page(&self.key, content, height));
-        };
-        window.request_animation_frame();
-
-        let Moment {
+            return frame.child(page(&shown, content, height));
+        }
+        let begun = Instant::now();
+        let style = self.morphs.style;
+        let now = kept.update(cx, |kept, _| {
+            kept.flight
+                .as_mut()
+                .map(|flight| flight.frame(&self.morphs))
+        });
+        let Some(Moment {
             from,
             t,
+            measured,
             leaving,
             arriving,
-        } = moment;
-        let courses: Vec<Course> =
-            plan::groups(&self.morphs.pairs, &leaving.parts, &arriving.parts)
-                .into_iter()
-                .map(|group| Course::new(group, &leaving.parts, &arriving.parts))
-                .collect();
-        // each part that takes part, and where it is now
-        let poses = |leaves: bool, parts: &[Rest]| -> Vec<(ElementId, Pose)> {
-            courses
-                .iter()
-                .flat_map(|course| {
-                    let group = course.group();
-                    let members = if leaves { &group.from } else { &group.to };
-                    members.iter().filter_map(|&i| {
-                        let pose = course.pose(leaves, i, t)?;
-                        Some((parts[i].id.clone(), pose))
-                    })
-                })
-                .collect()
+            poses,
+            shapes,
+            alphas,
+            fresh,
+        }) = now
+        else {
+            return frame;
         };
-        let views = [
-            Rc::new(View::new(poses(true, &leaving.parts))),
-            Rc::new(View::new(poses(false, &arriving.parts))),
-        ];
+        // a change that is held stands still once both views are measured
+        if self.held.is_none() || !measured {
+            window.request_animation_frame();
+        }
+        if let Some(heard) = self.on_frame {
+            let report = MorphFrame {
+                progress: t,
+                shapes: shapes.len(),
+                points: shapes.iter().map(Painted::points).sum(),
+                took: if fresh {
+                    begun.elapsed()
+                } else {
+                    Duration::ZERO
+                },
+            };
+            heard(report, window, cx);
+        }
+        let views = poses.map(|poses| Rc::new(View::new(poses)));
         let drawn = [
-            (&from, true, &leaving, plan::leaving_alpha(t)),
-            (&self.key, false, &arriving, plan::arriving_alpha(t)),
+            (&from, true, &leaving, alphas[0]),
+            (&shown, false, &arriving, alphas[1]),
         ];
         let mut pages = Vec::with_capacity(2);
         for (view, (key, leaves, measured, alpha)) in views.iter().zip(drawn) {
@@ -519,7 +894,7 @@ impl<K: Clone + PartialEq + Debug + 'static> RenderOnce for ViewTransition<K> {
             );
         }
         let h = if arriving.height.get() > 0.0 {
-            lerp(leaving.height.get(), arriving.height.get(), ease_in_out(t))
+            lerp(leaving.height.get(), arriving.height.get(), style.travel(t))
         } else {
             leaving.height.get()
         };
@@ -530,16 +905,18 @@ impl<K: Clone + PartialEq + Debug + 'static> RenderOnce for ViewTransition<K> {
         frame.child(Stage {
             pages,
             views,
-            shapes: courses
-                .iter()
-                .flat_map(|course| course.paint(t, self.morphs.stretch))
-                .collect(),
+            shapes,
+            outlines: self.outlines,
+            bleed: BLEED
+                + if style.drops {
+                    style.wobble + style.arc.abs()
+                } else {
+                    0.0
+                },
             measured: Some(Box::new(move |leaving, arriving, cx| {
                 kept.update(cx, |kept, _| {
                     if let Some(flight) = &mut kept.flight {
-                        flight.leaving.parts = leaving;
-                        flight.arriving.parts = arriving;
-                        flight.measured = true;
+                        flight.measure(leaving, arriving);
                     }
                 });
             })),
@@ -555,14 +932,18 @@ type OnMeasured = Box<dyn FnOnce(Vec<Rest>, Vec<Rest>, &mut App)>;
 struct Stage {
     pages: Vec<AnyElement>,
     views: [Rc<View>; 2],
-    shapes: Vec<Painted>,
+    shapes: Rc<Vec<Painted>>,
+    /// Whether to mark the points of the outlines.
+    outlines: bool,
+    /// How far past its bounds it draws, in points.
+    bleed: f32,
     measured: Option<OnMeasured>,
 }
 
 impl Stage {
-    fn mask(bounds: Bounds<Pixels>) -> ContentMask<Pixels> {
+    fn mask(&self, bounds: Bounds<Pixels>) -> ContentMask<Pixels> {
         ContentMask {
-            bounds: bounds.extend(Edges::all(px(BLEED))),
+            bounds: bounds.extend(Edges::all(px(self.bleed))),
         }
     }
 }
@@ -608,7 +989,8 @@ impl Element for Stage {
         window: &mut Window,
         cx: &mut App,
     ) {
-        window.with_content_mask(Some(Self::mask(bounds)), |window| {
+        let mask = self.mask(bounds);
+        window.with_content_mask(Some(mask), |window| {
             for (i, (page, view)) in self.pages.iter_mut().zip(&self.views).enumerate() {
                 view.origin.set(bounds.origin);
                 {
@@ -639,11 +1021,12 @@ impl Element for Stage {
         cx: &mut App,
     ) {
         let depth = ids(window).len();
-        window.with_content_mask(Some(Self::mask(bounds)), |window| {
+        let mask = self.mask(bounds);
+        window.with_content_mask(Some(mask), |window| {
             for page in &mut self.pages {
                 page.paint(window, cx);
             }
-            for shape in self.shapes.drain(..) {
+            for shape in self.shapes.iter() {
                 paint_shape(shape, bounds.origin, window);
             }
             for view in &self.views {
@@ -654,6 +1037,11 @@ impl Element for Stage {
                             held.content.paint(window, cx);
                         })
                     });
+                }
+            }
+            if self.outlines {
+                for shape in self.shapes.iter() {
+                    mark_points(shape, bounds.origin, window, cx);
                 }
             }
         });
@@ -668,13 +1056,60 @@ fn placed(rect: Rect, origin: Point<Pixels>) -> Bounds<Pixels> {
     )
 }
 
-fn paint_shape(shape: Painted, origin: Point<Pixels>, window: &mut Window) {
+impl Painted {
+    /// How many points its outline has; none for a plain box.
+    fn points(&self) -> usize {
+        match &self.outline {
+            Outline::Box(_) => 0,
+            Outline::Lines(outer, inner) => outer.iter().chain(inner).map(Vec::len).sum(),
+        }
+    }
+}
+
+/// Dots on the points of a shape's outline, or on the corners of a box.
+fn mark_points(shape: &Painted, origin: Point<Pixels>, window: &mut Window, cx: &App) {
+    let p = crate::theme::pal(cx);
+    let mut dot = |[x, y]: [f32; 2], color: Rgba| {
+        let r = 1.25;
+        let at = placed(Rect::new(x - r, y - r, 2.0 * r, 2.0 * r), origin);
+        window.paint_quad(quad(
+            at,
+            Corners::all(px(r)),
+            color,
+            Edges::default(),
+            transparent_black(),
+            BorderStyle::Solid,
+        ));
+    };
+    match &shape.outline {
+        Outline::Box(d) => {
+            let r = d.rect;
+            for at in [
+                [r.x, r.y],
+                [r.right(), r.y],
+                [r.right(), r.bottom()],
+                [r.x, r.bottom()],
+            ] {
+                dot(at, p.blue);
+            }
+        }
+        Outline::Lines(outer, _) => {
+            let color = if shape.drops > 1 { p.warn } else { p.blue };
+            outer.iter().flatten().for_each(|&at| dot(at, color));
+        }
+    }
+}
+
+fn paint_shape(shape: &Painted, origin: Point<Pixels>, window: &mut Window) {
     let Painted {
         outline,
         fill,
         edge,
         edge_w,
+        shine,
+        ..
     } = shape;
+    let (fill, edge, edge_w) = (*fill, *edge, *edge_w);
     match outline {
         Outline::Box(drop) => window.paint_quad(quad(
             placed(drop.rect, origin),
@@ -697,12 +1132,31 @@ fn paint_shape(shape: Painted, origin: Point<Pixels>, window: &mut Window) {
                 }
                 path.build().ok()
             };
-            if let Some(path) = path(&[&outer]).filter(|_| fill.a > 0.0) {
+            if let Some(path) = path(&[outer]).filter(|_| fill.a > 0.0) {
                 window.paint_path(path, fill);
             }
             if edge.a > 0.0 && edge_w > 0.0 {
-                if let Some(path) = path(&[&outer, &inner]) {
+                if let Some(path) = path(&[outer, inner]) {
                     window.paint_path(path, edge);
+                }
+            }
+            if *shine > 0.0 {
+                if let Some(path) = path(&[outer, inner]) {
+                    // light from above, gone half way down
+                    let light = |a: f32| {
+                        Hsla::from(Rgba {
+                            r: 1.0,
+                            g: 1.0,
+                            b: 1.0,
+                            a,
+                        })
+                    };
+                    let gradient = linear_gradient(
+                        180.0,
+                        linear_color_stop(light(*shine), 0.0),
+                        linear_color_stop(light(0.0), 0.6),
+                    );
+                    window.paint_path(path, gradient);
                 }
             }
         }

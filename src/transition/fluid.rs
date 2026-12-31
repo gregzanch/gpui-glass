@@ -6,7 +6,10 @@
 //! where it is zero is traced on a grid (marching squares) into closed
 //! loops for gpui's path painter: gpui takes no shader of an app's own.
 //! Only the blocks of the grid the line can pass through are worked out, so
-//! the cost follows the length of the outline and not the area.
+//! the cost follows the length of the outline and not the area. The grid is
+//! coarse: each point found on it is then moved onto the line itself.
+
+use std::cell::RefCell;
 
 /// An upright rectangle, in points.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -115,7 +118,7 @@ pub(super) fn smooth_min(a: f32, b: f32, k: f32) -> f32 {
 /// reaches, strongest in the middle of where the two face each other, so
 /// that a long pair pinches apart from its ends instead of all at once.
 #[derive(Clone, Copy, Debug, Default)]
-struct Bridge {
+pub(super) struct Bridge {
     reach: f32,
     center: [f32; 2],
     /// One over half the length the two share, along the seam.
@@ -126,7 +129,7 @@ struct Bridge {
 const ENDS: f32 = 0.2;
 
 impl Bridge {
-    fn between(a: &Drop, b: &Drop, k: f32) -> Bridge {
+    pub fn between(a: &Drop, b: &Drop, k: f32) -> Bridge {
         let overlap = |a0: f32, a1: f32, b0: f32, b1: f32| a1.min(b1) - a0.max(b0);
         let (ra, rb) = (a.rect, b.rect);
         let ox = overlap(ra.x, ra.right(), rb.x, rb.right());
@@ -169,10 +172,22 @@ impl Bridge {
     }
 }
 
-/// Drops that run together, in the order they sit beside each other.
+/// Which drops hold on to each other.
+enum Bonds {
+    /// Each to the one before it.
+    Row(Vec<Bridge>),
+    /// These pairs, by place.
+    Pairs(Vec<(usize, usize, Bridge)>),
+}
+
+/// The most drops whose pairs are blended all at once; past it, those of a
+/// pool are only laid over each other.
+const MOST: usize = 16;
+
+/// Drops that run together.
 pub(super) struct Fluid {
     drops: Vec<Drop>,
-    bridges: Vec<Bridge>,
+    bonds: Bonds,
     /// What the blend may not swell out of.
     within: Option<Rect>,
 }
@@ -181,7 +196,8 @@ pub(super) struct Fluid {
 pub(super) type Loop = Vec<[f32; 2]>;
 
 impl Fluid {
-    /// `drops` blended over `k` points.
+    /// `drops`, in the order they sit beside each other, blended over `k`
+    /// points.
     pub fn new(drops: Vec<Drop>, k: f32) -> Fluid {
         let bridges = drops
             .windows(2)
@@ -189,7 +205,18 @@ impl Fluid {
             .collect();
         Fluid {
             drops,
-            bridges,
+            bonds: Bonds::Row(bridges),
+            within: None,
+        }
+    }
+
+    /// `drops` of which any two can hold on to each other, whatever their
+    /// order.
+    pub fn pooled(drops: Vec<Drop>, bridges: Vec<(usize, usize, Bridge)>) -> Fluid {
+        let few = drops.len() <= MOST;
+        Fluid {
+            drops,
+            bonds: Bonds::Pairs(if few { bridges } else { Vec::new() }),
             within: None,
         }
     }
@@ -201,30 +228,110 @@ impl Fluid {
         self
     }
 
-    /// Whether any two neighbors are close enough to touch or be bridged.
-    /// While they are not, each is just its own rounded rectangle.
+    /// Whether any two drops are close enough to touch or be bridged. While
+    /// they are not, each is just its own rounded rectangle.
     pub fn joined(&self) -> bool {
-        self.drops.windows(2).zip(&self.bridges).any(|(pair, b)| {
-            let (a, c) = (pair[0].rect, pair[1].rect);
+        let meet = |a: &Drop, b: &Drop, reach: f32| {
+            let (a, c) = (a.rect, b.rect);
             let gap_x = c.x.max(a.x) - c.right().min(a.right());
             let gap_y = c.y.max(a.y) - c.bottom().min(a.bottom());
             // two edges a gap apart meet once the blend reaches twice as far
-            gap_x.max(gap_y) < b.reach * 0.5 + 0.5
-        })
+            gap_x.max(gap_y) < reach * 0.5 + 0.5
+        };
+        let drops = &self.drops;
+        match &self.bonds {
+            Bonds::Row(bridges) => {
+                let pairs = drops.windows(2).zip(bridges);
+                pairs.into_iter().any(|(p, b)| meet(&p[0], &p[1], b.reach))
+            }
+            // a blend draws a drop out before it reaches the other
+            Bonds::Pairs(bridges) => {
+                bridges
+                    .iter()
+                    .any(|(i, j, b)| meet(&drops[*i], &drops[*j], b.reach * 2.0))
+                    || (1..drops.len()).any(|i| drops[..i].iter().any(|d| meet(d, &drops[i], 0.0)))
+            }
+        }
     }
 
     pub fn distance(&self, x: f32, y: f32) -> f32 {
         let Some(first) = self.drops.first() else {
             return f32::INFINITY;
         };
-        let mut d = first.distance(x, y);
-        for (drop, bridge) in self.drops[1..].iter().zip(&self.bridges) {
-            d = smooth_min(d, drop.distance(x, y), bridge.reach_at(x, y));
-        }
+        let d = match &self.bonds {
+            Bonds::Row(bridges) => {
+                let mut d = first.distance(x, y);
+                for (drop, bridge) in self.drops[1..].iter().zip(bridges) {
+                    d = smooth_min(d, drop.distance(x, y), bridge.reach_at(x, y));
+                }
+                d
+            }
+            Bonds::Pairs(bridges) if !bridges.is_empty() => {
+                let mut each = [0.0f32; MOST];
+                let mut d = f32::INFINITY;
+                for (each, drop) in each.iter_mut().zip(&self.drops) {
+                    *each = drop.distance(x, y);
+                    d = d.min(*each);
+                }
+                // for two drops this is `smooth_min`; a pair that is farther
+                // off than a third drop counts for less, so no order of them
+                // matters and nothing jumps when another comes near
+                let mut blend = 0.0;
+                for (i, j, bridge) in bridges {
+                    let past = (each[*i] - d) + (each[*j] - d);
+                    if past < bridge.reach {
+                        let k = bridge.reach_at(x, y);
+                        let h = (k - past).max(0.0);
+                        if h > 0.0 {
+                            blend += h * h / (4.0 * k);
+                        }
+                    }
+                }
+                d - blend
+            }
+            Bonds::Pairs(_) => {
+                let all = self.drops.iter().map(|drop| drop.distance(x, y));
+                all.fold(f32::INFINITY, f32::min)
+            }
+        };
         match self.within {
             Some(rect) => d.max(Drop { rect, radius: 0.0 }.distance(x, y)),
             None => d,
         }
+    }
+
+    /// The longest reach of a blend, and how many can add up in one place.
+    fn swell(&self) -> f32 {
+        match &self.bonds {
+            Bonds::Row(bridges) => bridges.iter().map(|b| b.reach).fold(0.0, f32::max),
+            Bonds::Pairs(bridges) => {
+                let longest = bridges.iter().map(|(.., b)| b.reach).fold(0.0, f32::max);
+                longest * bridges.len().min(3) as f32
+            }
+        }
+    }
+
+    /// `p` moved onto the line where the distance is `level`, if that is
+    /// near by.
+    fn settled(&self, p: [f32; 2], level: f32, room: f32) -> [f32; 2] {
+        const E: f32 = 0.05;
+        let [x, y] = p;
+        let d = self.distance(x, y) - level;
+        if d.abs() < 0.01 {
+            return p;
+        }
+        let gx = (self.distance(x + E, y) - level - d) / E;
+        let gy = (self.distance(x, y + E) - level - d) / E;
+        let steep = gx * gx + gy * gy;
+        // in a crease or on a ridge there is no telling which way it is
+        if steep < 0.2 {
+            return p;
+        }
+        let (dx, dy) = (gx * d / steep, gy * d / steep);
+        if dx.hypot(dy) > room {
+            return p;
+        }
+        [x - dx, y - dy]
     }
 
     /// The outline, and the line `inset` points inside it (for an edge
@@ -234,27 +341,43 @@ impl Fluid {
         let Some(area) = Rect::around(self.drops.iter().map(|d| d.rect)) else {
             return (Vec::new(), Vec::new());
         };
-        let reach = self.bridges.iter().map(|b| b.reach).fold(0.0, f32::max);
+        let reach = self.swell();
         let thin = self
             .drops
             .iter()
             .map(|d| d.rect.short())
             .fold(16.0, f32::min);
-        // four cells across the thinnest drop, and never finer than half a
-        // point or coarser than two
-        let cell = (thin * 0.25).clamp(0.5, 2.0);
+        // three cells across the thinnest drop, and never finer than half a
+        // point or coarser than three
+        let cell = (thin * 0.3).clamp(0.5, 3.0);
         let area = area.grown(reach * 0.25 + 2.0 * cell);
         if !area.is_finite() || area.w > MAX_SIDE || area.h > MAX_SIDE {
             return (Vec::new(), Vec::new());
         }
-        let field = Field::sample(self, area, cell, inset);
-        let inner = if inset > 0.0 {
-            field.loops(-inset)
-        } else {
-            Vec::new()
-        };
-        (field.loops(0.0), inner)
+        SCRATCH.with_borrow_mut(|scratch| {
+            let mut field = Field::sample(self, area, cell, inset, scratch);
+            let inner = if inset > 0.0 {
+                field.loops(-inset)
+            } else {
+                Vec::new()
+            };
+            (field.loops(0.0), inner)
+        })
     }
+}
+
+/// What tracing needs room for, kept from one outline to the next.
+#[derive(Default)]
+struct Scratch {
+    values: Vec<f32>,
+    /// All `NONE` between two traces.
+    next: Vec<u32>,
+    /// The first corner of each block the line can pass through.
+    near: Vec<[usize; 2]>,
+}
+
+thread_local! {
+    static SCRATCH: RefCell<Scratch> = RefCell::default();
 }
 
 /// A sane limit on what is traced, in points: far past any window.
@@ -264,8 +387,9 @@ const MAX_SIDE: f32 = 16_384.0;
 const BLOCK: usize = 8;
 
 /// The distance at every corner of a grid.
-struct Field {
-    values: Vec<f32>,
+struct Field<'a> {
+    fluid: &'a Fluid,
+    scratch: &'a mut Scratch,
     nx: usize,
     ny: usize,
     origin: [f32; 2],
@@ -274,11 +398,23 @@ struct Field {
 
 const NONE: u32 = u32::MAX;
 
-impl Field {
-    fn sample(fluid: &Fluid, area: Rect, cell: f32, inset: f32) -> Field {
+impl<'a> Field<'a> {
+    fn sample(
+        fluid: &'a Fluid,
+        area: Rect,
+        cell: f32,
+        inset: f32,
+        scratch: &'a mut Scratch,
+    ) -> Field<'a> {
         let nx = (area.w / cell).ceil() as usize + 1;
         let ny = (area.h / cell).ceil() as usize + 1;
-        let mut values = vec![0.0f32; nx * ny];
+        let Scratch { values, next, near } = &mut *scratch;
+        // every corner is written below, so what was there does not matter
+        values.resize(nx * ny, 0.0);
+        if next.len() < nx * ny * 2 {
+            next.resize(nx * ny * 2, NONE);
+        }
+        near.clear();
         // a distance changes by at most a point a point; the blend's own
         // slope is what the margin is for
         let reach = BLOCK as f32 * cell * std::f32::consts::FRAC_1_SQRT_2 * 1.25 + inset;
@@ -287,6 +423,9 @@ impl Field {
                 let mid = |b: usize, o: f32| o + (b as f32 + BLOCK as f32 * 0.5) * cell;
                 let d = fluid.distance(mid(bx, area.x), mid(by, area.y));
                 let far = d.abs() > reach;
+                if !far {
+                    near.push([bx, by]);
+                }
                 for y in by..(by + BLOCK).min(ny) {
                     for x in bx..(bx + BLOCK).min(nx) {
                         values[y * nx + x] = if far {
@@ -299,7 +438,8 @@ impl Field {
             }
         }
         Field {
-            values,
+            fluid,
+            scratch,
             nx,
             ny,
             origin: [area.x, area.y],
@@ -312,8 +452,9 @@ impl Field {
     fn crossing(&self, e: u32, level: f32) -> [f32; 2] {
         let (corner, down) = ((e / 2) as usize, e % 2 == 1);
         let (x, y) = (corner % self.nx, corner / self.nx);
-        let a = self.values[corner] - level;
-        let b = self.values[corner + if down { self.nx } else { 1 }] - level;
+        let values = &self.scratch.values;
+        let a = values[corner] - level;
+        let b = values[corner + if down { self.nx } else { 1 }] - level;
         let t = if a == b {
             0.5
         } else {
@@ -328,14 +469,17 @@ impl Field {
     }
 
     /// The closed lines along which the field is `level`.
-    fn loops(&self, level: f32) -> Vec<Loop> {
+    fn loops(&mut self, level: f32) -> Vec<Loop> {
         // each edge a line leaves by, and the one it goes on to
-        let mut next = vec![NONE; self.values.len() * 2];
+        let mut next = std::mem::take(&mut self.scratch.next);
+        let values = &self.scratch.values;
         let mut starts = Vec::new();
-        for y in 0..self.ny - 1 {
-            for x in 0..self.nx - 1 {
+        for &[bx, by] in &self.scratch.near {
+            let xs = bx..(bx + BLOCK).min(self.nx - 1);
+            let ys = by..(by + BLOCK).min(self.ny - 1);
+            for (x, y) in ys.flat_map(|y| xs.clone().map(move |x| (x, y))) {
                 let c = y * self.nx + x;
-                let inside = |i: usize| self.values[i] < level;
+                let inside = |i: usize| values[i] < level;
                 let [tl, tr, br, bl] = [
                     inside(c),
                     inside(c + 1),
@@ -359,10 +503,8 @@ impl Field {
                 ];
                 let saddle = tl == br && tr == bl;
                 let middle = saddle && {
-                    let sum = self.values[c]
-                        + self.values[c + 1]
-                        + self.values[c + self.nx]
-                        + self.values[c + self.nx + 1];
+                    let sum =
+                        values[c] + values[c + 1] + values[c + self.nx] + values[c + self.nx + 1];
                     sum * 0.25 < level
                 };
                 // a line runs from where the inside ends (going clockwise
@@ -400,10 +542,38 @@ impl Field {
                 e = std::mem::replace(&mut next[e as usize], NONE);
             }
             if line.len() >= 3 {
-                loops.push(thin_out(line));
+                loops.push(thin_out(self.refined(line, level)));
             }
         }
+        // every line was followed to its end, which put its edges back
+        self.scratch.next = next;
         loops
+    }
+}
+
+impl Field<'_> {
+    /// The line with its points moved onto the curve, and one more between
+    /// two where it bends.
+    fn refined(&self, mut line: Loop, level: f32) -> Loop {
+        for p in &mut line {
+            *p = self.fluid.settled(*p, level, self.cell);
+        }
+        let mut fine = Vec::with_capacity(line.len() * 2);
+        for (i, &a) in line.iter().enumerate() {
+            fine.push(a);
+            let (b, c) = (line[(i + 1) % line.len()], line[(i + 2) % line.len()]);
+            let z = line[(i + line.len() - 1) % line.len()];
+            let bend = |p: [f32; 2], q: [f32; 2], r: [f32; 2]| {
+                let (ux, uy) = (q[0] - p[0], q[1] - p[1]);
+                let (vx, vy) = (r[0] - q[0], r[1] - q[1]);
+                (ux * vy - uy * vx).abs() > 0.06 * ux.hypot(uy) * vx.hypot(vy)
+            };
+            if bend(z, a, b) || bend(a, b, c) {
+                let mid = [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5];
+                fine.push(self.fluid.settled(mid, level, self.cell));
+            }
+        }
+        fine
     }
 }
 
@@ -454,6 +624,49 @@ pub(super) struct Blob {
     pub outer: Vec<Loop>,
     pub inner: Vec<Loop>,
     pub drops: Vec<usize>,
+}
+
+impl Blob {
+    /// Grow or shrink it until it holds `want` square points, or `by` of
+    /// the way there. Each stretch of the outline moves about the middle of
+    /// the one of `drops` it is on, so that the far ends stay where they
+    /// are when a neck breaks.
+    pub fn hold(&mut self, want: f32, by: f32, drops: &[Drop]) {
+        if by <= 0.0 {
+            return;
+        }
+        let holds = |blob: &Blob| blob.outer.iter().map(area).sum::<f32>().abs() * 0.5;
+        let want = {
+            let have = holds(self);
+            have + (want - have) * by
+        };
+        // what lies between two middles does not grow with the rest, so one
+        // round comes close and another closer
+        for _ in 0..4 {
+            let have = holds(self);
+            if have <= 1.0 || want <= 1.0 || (want / have - 1.0).abs() < 0.005 {
+                return;
+            }
+            self.scale((want / have).sqrt().clamp(0.7, 1.4), drops);
+        }
+    }
+
+    fn scale(&mut self, scale: f32, drops: &[Drop]) {
+        for p in self.outer.iter_mut().chain(&mut self.inner).flatten() {
+            let (mut sum, mut middle) = (0.0, [0.0; 2]);
+            for drop in self.drops.iter().map(|&i| &drops[i]) {
+                let near = drop.distance(p[0], p[1]).max(0.0) + 2.0;
+                let weight = 1.0 / (near * near);
+                let [x, y] = drop.rect.center();
+                sum += weight;
+                middle = [middle[0] + x * weight, middle[1] + y * weight];
+            }
+            if sum > 0.0 {
+                p[0] = p[0] * scale + middle[0] / sum * (1.0 - scale);
+                p[1] = p[1] * scale + middle[1] / sum * (1.0 - scale);
+            }
+        }
+    }
 }
 
 /// Sort an outline's loops into the separate shapes they are, each with its

@@ -8,7 +8,9 @@
 
 use gpui_kit::{ElementId, Rgba};
 
+use super::drops::{glide, lie_across, pool, roundness};
 use super::fluid::{blobs, Drop, Fluid, Loop, Rect};
+use super::style::{MorphAlone, MorphStyle};
 use super::Pair;
 use crate::motion::{ease_in_out, lerp};
 
@@ -94,13 +96,17 @@ pub(super) struct Group {
     pub to: Vec<usize>,
     /// The same part in both views: it moves, and does not fade.
     pub same: bool,
+    /// How it moves.
+    pub style: MorphStyle,
 }
 
 /// Match `pairs` to the parts on either side. A pair holds in both
 /// directions; one with nothing on a side is left out, and so is a part an
 /// earlier pair has taken. Parts with the same name in both views that no
-/// pair has taken go to each other.
-pub(super) fn groups(pairs: &[Pair], old: &[Rest], new: &[Rest]) -> Vec<Group> {
+/// pair has taken go to each other. What is left has a group of its own
+/// with nothing on the other side, unless it only fades. `style` is for
+/// all that have none of their own.
+pub(super) fn groups(pairs: &[Pair], style: &MorphStyle, old: &[Rest], new: &[Rest]) -> Vec<Group> {
     let (mut old_free, mut new_free) = (vec![true; old.len()], vec![true; new.len()]);
     let find = |ids: &[ElementId], rests: &[Rest], free: &[bool]| -> Vec<usize> {
         let mut found: Vec<usize> = Vec::new();
@@ -113,7 +119,12 @@ pub(super) fn groups(pairs: &[Pair], old: &[Rest], new: &[Rest]) -> Vec<Group> {
         found
     };
     let mut groups = Vec::new();
-    for Pair { from, to } in pairs {
+    for Pair {
+        from,
+        to,
+        style: own,
+    } in pairs
+    {
         for (a, b) in [(from, to), (to, from)] {
             let from = find(a, old, &old_free);
             let to = find(b, new, &new_free);
@@ -123,7 +134,13 @@ pub(super) fn groups(pairs: &[Pair], old: &[Rest], new: &[Rest]) -> Vec<Group> {
             from.iter().for_each(|&i| old_free[i] = false);
             to.iter().for_each(|&i| new_free[i] = false);
             let same = from.len() == 1 && to.len() == 1 && old[from[0]].id == new[to[0]].id;
-            groups.push(Group { from, to, same });
+            let style = own.unwrap_or(*style);
+            groups.push(Group {
+                from,
+                to,
+                same,
+                style,
+            });
             break;
         }
     }
@@ -135,10 +152,67 @@ pub(super) fn groups(pairs: &[Pair], old: &[Rest], new: &[Rest]) -> Vec<Group> {
                 from: vec![i],
                 to: vec![j],
                 same: true,
+                style: *style,
             });
         }
     }
+    if style.alone != MorphAlone::Fade {
+        let paired = groups.len();
+        for (leaves, rests, free) in [(true, old, &old_free), (false, new, &new_free)] {
+            for i in (0..rests.len()).filter(|&i| free[i]) {
+                lonely(&mut groups, paired, style, leaves, rests, i);
+            }
+        }
+    }
     groups
+}
+
+/// Find part `i`, which has no partner, something to do. `paired` is how
+/// many of the groups have two sides.
+fn lonely(
+    groups: &mut Vec<Group>,
+    paired: usize,
+    style: &MorphStyle,
+    leaves: bool,
+    rests: &[Rest],
+    i: usize,
+) {
+    if style.alone == MorphAlone::Bud {
+        let [x, y] = rests[i].frame.center();
+        let far = |group: &Group| {
+            let side = if leaves { &group.from } else { &group.to };
+            let all = side.iter().map(|&j| {
+                let [a, b] = rests[j].frame.center();
+                (a - x).hypot(b - y)
+            });
+            all.fold(f32::INFINITY, f32::min)
+        };
+        // one that stays itself cannot also become something else
+        let near = groups[..paired]
+            .iter_mut()
+            .filter(|g| !g.same)
+            .min_by(|a, b| far(a).total_cmp(&far(b)));
+        if let Some(group) = near {
+            let side = if leaves {
+                &mut group.from
+            } else {
+                &mut group.to
+            };
+            side.push(i);
+            return;
+        }
+    }
+    let (from, to) = if leaves {
+        (vec![i], Vec::new())
+    } else {
+        (Vec::new(), vec![i])
+    };
+    groups.push(Group {
+        from,
+        to,
+        same: false,
+        style: *style,
+    });
 }
 
 /// Several things on one side that are one thing on the other.
@@ -185,13 +259,13 @@ fn flows<T: Copy>(from: &[T], to: &[T]) -> Vec<Flow<T>> {
 }
 
 /// 0 up to `a`, 1 from `b` on, and a gentle way between.
-fn smooth(a: f32, b: f32, t: f32) -> f32 {
+pub(super) fn smooth(a: f32, b: f32, t: f32) -> f32 {
     let t = ((t - a) / (b - a)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
 }
 
 /// 0 at both ends of the way and 1 in the middle.
-fn swell(t: f32) -> f32 {
+pub(super) fn swell(t: f32) -> f32 {
     (std::f32::consts::PI * t.clamp(0.0, 1.0)).sin().max(0.0)
 }
 
@@ -211,7 +285,7 @@ fn blend(a: Rgba, b: Rgba, t: f32) -> Rgba {
     }
 }
 
-fn mean(colors: impl ExactSizeIterator<Item = Rgba> + Clone) -> Rgba {
+pub(super) fn mean(colors: impl ExactSizeIterator<Item = Rgba> + Clone) -> Rgba {
     let n = colors.len().max(1) as f32;
     let alpha: f32 = colors.clone().map(|c| c.a).sum();
     if alpha <= 0.0 {
@@ -239,20 +313,15 @@ fn faded(color: Rgba, by: f32) -> Rgba {
 /// one. A rail or a handle would be flattened by that: those go straight
 /// there and sink into each other.
 fn converge(many: &[Rect], one: Rect, u: f32, side_by_side: bool) -> Vec<Rect> {
-    let move_t = ease_in_out(u);
+    converge_by(many, one, u, ease_in_out(u), side_by_side)
+}
+
+/// [`converge`] with `move_t` of the way made.
+fn converge_by(many: &[Rect], one: Rect, u: f32, move_t: f32, side_by_side: bool) -> Vec<Rect> {
     if many.len() == 1 || !side_by_side {
         return many.iter().map(|r| r.toward(one, move_t)).collect();
     }
-    let spread = |of: fn(Rect) -> f32| {
-        let (lo, hi) = many
-            .iter()
-            .map(|&r| of(r))
-            .fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), v| {
-                (lo.min(v), hi.max(v))
-            });
-        hi - lo
-    };
-    let across = spread(|r| r.center()[0]) >= spread(|r| r.center()[1]);
+    let across = lie_across(many.iter().copied());
     let length = |r: Rect| if across { r.w } else { r.h }.max(1.0);
     // slices go to them in the order they sit in, whatever their order here
     let mut order: Vec<usize> = (0..many.len()).collect();
@@ -288,6 +357,10 @@ pub(super) struct Painted {
     pub fill: Rgba,
     pub edge: Rgba,
     pub edge_w: f32,
+    /// How much light there is on the rim, which the inner line bounds.
+    pub shine: f32,
+    /// How many drops it is made of.
+    pub drops: usize,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -299,27 +372,83 @@ pub(super) enum Outline {
     Lines(Vec<Loop>, Vec<Loop>),
 }
 
-/// The looks that flow into each other, and the frames of the parts they
-/// belong to.
-type Placed = (Look, Rect);
-
 /// A look, the part it is of and that part's frame.
 type Shape = (usize, Look, Rect);
 
-impl Flow<Placed> {
-    /// The shapes at `t`. `stretch` is how far apart two still hold on to
-    /// each other, in points. `same` says that the part stays itself, so a
-    /// look it draws itself needs no other.
-    fn paint(&self, t: f32, stretch: f32, same: bool, out: &mut Vec<Painted>) {
-        let u = self.joined_at(t);
+/// How wide the light on a rim is, in points.
+pub(super) const RIM: f32 = 1.5;
+
+/// The drop a look is, where it rests.
+fn at_rest(look: &Look) -> Drop {
+    Drop {
+        rect: look.rect,
+        radius: look.radius.min(look.rect.short() * 0.5),
+    }
+}
+
+/// Drops on their way, before they are colored in.
+struct Moving {
+    drops: Vec<Drop>,
+    fluid: Fluid,
+    /// How far they have come toward the one, for their colors.
+    near: f32,
+    /// The area each stands for, if the outline is held to it.
+    areas: Vec<f32>,
+}
+
+impl Flow<Shape> {
+    /// Where the drops are at `t`.
+    fn moving(&self, t: f32, same: bool, style: &MorphStyle) -> Moving {
+        let one = self.one.1;
+        let boxes = one.kind == Kind::Body;
+        if !style.drops || (!boxes && self.many.len() > 1) {
+            return self.blending(t, style);
+        }
+        let rests: Vec<Drop> = self.many.iter().map(|(_, l, _)| at_rest(l)).collect();
+        let last = at_rest(&one);
+        if let [only] = rests[..] {
+            let (from, to) = if self.merging {
+                (only, last)
+            } else {
+                (last, only)
+            };
+            // a handle is round already and a rail has no body to draw up
+            let drop = glide(&from, &to, t, same || !boxes, style);
+            return Moving {
+                drops: vec![drop],
+                fluid: Fluid::new(vec![drop], 0.0),
+                near: self.joined_at(style.travel(t)),
+                areas: Vec::new(),
+            };
+        }
+        let pool = pool(&rests, &last, self.merging, t, style);
+        Moving {
+            fluid: pool.fluid(),
+            near: pool.near,
+            areas: pool.areas,
+            drops: pool.drops,
+        }
+    }
+
+    /// The drops at `t` when they blend evenly: all there is without
+    /// `drops`, and what rails and handles do with it, which have to stay
+    /// on each other.
+    fn blending(&self, t: f32, style: &MorphStyle) -> Moving {
+        let (u, move_t) = if style.drops {
+            let u = self.joined_at(style.travel(t));
+            (u, u)
+        } else {
+            let u = self.joined_at(t);
+            (u, ease_in_out(u))
+        };
         let bulge = swell(u);
         let several = self.many.len() > 1;
-        let frames: Vec<Rect> = self.many.iter().map(|(_, frame)| *frame).collect();
-        let boxes = self.one.0.kind == Kind::Body;
-        let frames = converge(&frames, self.one.1, u, boxes);
-        let rects: Vec<Rect> = self.many.iter().map(|(look, _)| look.rect).collect();
-        let mut rects = converge(&rects, self.one.0.rect, u, boxes);
-        let one = self.one.0;
+        let (_, one, one_frame) = self.one;
+        let boxes = one.kind == Kind::Body;
+        let frames: Vec<Rect> = self.many.iter().map(|(.., frame)| *frame).collect();
+        let frames = converge_by(&frames, one_frame, u, move_t, boxes);
+        let rects: Vec<Rect> = self.many.iter().map(|(_, look, _)| look.rect).collect();
+        let mut rects = converge_by(&rects, one.rect, u, move_t, boxes);
         if several && !boxes {
             for (rect, frame) in rects.iter_mut().zip(&frames) {
                 // drawn in toward the middle of its part, handle and all
@@ -340,18 +469,38 @@ impl Flow<Placed> {
         let drops: Vec<Drop> = rects
             .iter()
             .zip(&self.many)
-            .map(|(&rect, (look, _))| {
-                let round =
-                    |l: &Look| l.radius.min(l.rect.short() * 0.5) / l.rect.short().max(0.01);
+            .map(|(&rect, (_, look, _))| {
                 // the corner as a share of the side, so that a pill stays
                 // one at every size on the way
-                let share = lerp(round(look), round(&one), ease_in_out(u));
+                let share = lerp(roundness(&at_rest(look)), roundness(&at_rest(&one)), move_t);
                 Drop {
                     rect,
                     radius: rect.short() * share,
                 }
             })
             .collect();
+        let mut fluid = Fluid::new(drops.clone(), style.neck * bulge);
+        if boxes {
+            fluid = fluid.boxed();
+        }
+        Moving {
+            drops,
+            fluid,
+            near: u,
+            areas: Vec::new(),
+        }
+    }
+
+    /// The shapes at `t`. `same` says that the part stays itself, so a look
+    /// it draws itself needs no other.
+    fn paint(&self, t: f32, style: &MorphStyle, same: bool, out: &mut Vec<Painted>) {
+        let Moving {
+            drops,
+            fluid,
+            near: u,
+            areas,
+        } = self.moving(t, same, style);
+        let (several, one) = (self.many.len() > 1, self.one.1);
         // neighbors must agree on a color before they touch
         let shades = |of: fn(&Look) -> Rgba| -> Vec<Rgba> {
             let shown = |look: &Look, near: f32| {
@@ -364,7 +513,11 @@ impl Flow<Placed> {
                     faded(of(look), smooth(0.0, 0.3, near))
                 }
             };
-            let many: Vec<Rgba> = self.many.iter().map(|(look, _)| shown(look, u)).collect();
+            let many: Vec<Rgba> = self
+                .many
+                .iter()
+                .map(|(_, look, _)| shown(look, u))
+                .collect();
             let all = mean(many.iter().copied());
             let end = shown(&one, 1.0 - u);
             many.iter()
@@ -374,42 +527,64 @@ impl Flow<Placed> {
                 })
                 .collect()
         };
-        let (fills, edges) = (shades(|l| l.fill), shades(|l| l.edge));
+        let (mut fills, mut edges) = (shades(|l| l.fill), shades(|l| l.edge));
         let widths: Vec<f32> = self
             .many
             .iter()
-            .map(|(look, _)| lerp(look.edge_w, one.edge_w, u))
+            .map(|(_, look, _)| lerp(look.edge_w, one.edge_w, u))
             .collect();
         let clear = |c: Rgba| c.a <= 0.001;
         if fills.iter().chain(&edges).all(|&c| clear(c)) {
             return;
         }
         let edge_w = widths.iter().copied().fold(0.0, f32::max);
-        let mut fluid = Fluid::new(drops.clone(), stretch * bulge);
-        if boxes {
-            fluid = fluid.boxed();
-        }
-        if !several || !fluid.joined() {
+        let lit = one.kind == Kind::Body && !same;
+        let shine = if lit { style.shine * swell(t) } else { 0.0 };
+        let shine = if shine > 0.004 { shine } else { 0.0 };
+        if shine == 0.0 && (!several || !fluid.joined()) && drops.len() == self.many.len() {
             for (i, drop) in drops.into_iter().enumerate() {
                 out.push(Painted {
                     outline: Outline::Box(drop),
                     fill: fills[i],
                     edge: edges[i],
                     edge_w: widths[i],
+                    shine,
+                    drops: 1,
                 });
             }
             return;
         }
-        let (outer, inner) = fluid.outline(edge_w);
-        for blob in blobs(outer, inner, &rects) {
+        // a bead is made of what its neighbors are
+        let (fill, edge) = (mean(fills.iter().copied()), mean(edges.iter().copied()));
+        fills.resize(drops.len(), fill);
+        edges.resize(drops.len(), edge);
+        let rects: Vec<Rect> = drops.iter().map(|d| d.rect).collect();
+        let inset = if shine > 0.0 && edge.a <= 0.001 {
+            RIM
+        } else {
+            edge_w
+        };
+        let (outer, inner) = fluid.outline(inset);
+        for mut blob in blobs(outer, inner, &rects) {
+            if !areas.is_empty() {
+                let want = blob.drops.iter().map(|&i| areas[i]).sum();
+                blob.hold(want, style.volume, &drops);
+            }
             let of = |colors: &[Rgba]| mean(blob.drops.iter().map(|&i| colors[i]));
             out.push(Painted {
                 fill: of(&fills),
                 edge: of(&edges),
                 edge_w,
+                drops: blob.drops.len(),
                 outline: Outline::Lines(blob.outer, blob.inner),
+                shine,
             });
         }
+    }
+
+    /// Whether the change starts at the one, and where the one is.
+    fn starts_as_one(&self) -> bool {
+        !self.merging
     }
 }
 
@@ -427,14 +602,19 @@ pub(super) struct Pose {
 #[derive(Debug, PartialEq)]
 pub(super) struct Course {
     group: Group,
-    shapes: Vec<Flow<Placed>>,
+    shapes: Vec<Flow<Shape>>,
     /// Shapes with none of their kind on the other side: in which view,
     /// in which part, and the shape.
     alone: Vec<(bool, usize, Look)>,
     frames: Vec<Flow<(usize, Rect)>>,
     /// Whether the parts are boxes, which arrive side by side.
     boxes: bool,
+    /// The parts of a group with one side only, and their frames.
+    lone: Vec<(usize, Rect)>,
 }
+
+/// How far a part that slides in or out goes, in points.
+const SLIDE: f32 = 16.0;
 
 impl Course {
     pub fn new(group: Group, old: &[Rest], new: &[Rest]) -> Course {
@@ -505,10 +685,7 @@ impl Course {
                 alone.extend(b.iter().map(|&(i, l, _)| (false, i, l)));
                 continue;
             }
-            let placed = |looks: &[Shape]| -> Vec<Placed> {
-                looks.iter().map(|&(_, l, f)| (l, f)).collect()
-            };
-            shapes.extend(flows(&placed(&a), &placed(&b)));
+            shapes.extend(flows(&a, &b));
         }
         let frames = flows(
             &group
@@ -523,6 +700,15 @@ impl Course {
                 .collect::<Vec<_>>(),
         );
         Course {
+            lone: if group.from.is_empty() {
+                let one = |&i: &usize| (i, new[i].frame);
+                group.to.iter().map(one).collect()
+            } else if group.to.is_empty() {
+                let one = |&i: &usize| (i, old[i].frame);
+                group.from.iter().map(one).collect()
+            } else {
+                Vec::new()
+            },
             boxes: from.iter().chain(&to).any(|(_, l, _)| l.kind == Kind::Body),
             group,
             shapes,
@@ -532,10 +718,10 @@ impl Course {
     }
 
     /// The shapes at `t`, in the order to draw them.
-    pub fn paint(&self, t: f32, stretch: f32) -> Vec<Painted> {
+    pub fn paint(&self, t: f32) -> Vec<Painted> {
         let mut out = Vec::new();
         for flow in &self.shapes {
-            flow.paint(t, stretch, self.group.same, &mut out);
+            flow.paint(t, &self.group.style, self.group.same, &mut out);
         }
         for (leaving, part, look) in self.alone.iter().filter(|(_, _, l)| !l.own) {
             let Some(pose) = self.pose(*leaving, *part, t) else {
@@ -543,7 +729,10 @@ impl Course {
             };
             let [x, y] = pose.offset;
             // it shrinks away with its part's content, or grows with it
-            let size = 0.6 + 0.4 * pose.alpha;
+            let size = match self.group.style.alone {
+                MorphAlone::Slide if !self.lone.is_empty() => 1.0,
+                _ => 0.6 + 0.4 * pose.alpha,
+            };
             let [cx, cy] = look.rect.center();
             let (w, h) = (look.rect.w * size, look.rect.h * size);
             out.push(Painted {
@@ -554,28 +743,70 @@ impl Course {
                 fill: faded(look.fill, pose.alpha),
                 edge: faded(look.edge, pose.alpha),
                 edge_w: look.edge_w,
+                shine: 0.0,
+                drops: 1,
             });
         }
         out
     }
 
+    /// What part `part` of the next view is made of at `t`: where it is,
+    /// and every drop there is of it. For a change that sets off from the
+    /// middle of this one. `leaving` asks for a part of the view that
+    /// leaves instead.
+    pub fn now(&self, leaving: bool, part: usize, t: f32) -> Option<(Rect, Vec<Look>)> {
+        let frame = self.pose(leaving, part, t)?.clip;
+        let mut looks = Vec::new();
+        for flow in &self.shapes {
+            let ones = flow.starts_as_one() == leaving;
+            let moving = flow.moving(t, self.group.same, &self.group.style);
+            for (i, (many, look, _)) in flow.many.iter().enumerate() {
+                let (owner, end) = if ones {
+                    (flow.one.0, &flow.one.1)
+                } else {
+                    (*many, look)
+                };
+                if owner != part {
+                    continue;
+                }
+                let toward = |of: fn(&Look) -> Rgba| {
+                    blend(of(look), of(&flow.one.1), smooth(0.0, 0.9, moving.near))
+                };
+                let drop = moving.drops[i];
+                looks.push(Look {
+                    rect: drop.rect,
+                    radius: drop.radius,
+                    fill: toward(|l| l.fill),
+                    edge: toward(|l| l.edge),
+                    ..*end
+                });
+            }
+        }
+        // kinds in the order they are drawn in
+        looks.sort_by_key(|l| l.kind);
+        Some((frame, looks))
+    }
+
     /// Where part `part` of the view that leaves (or of the next one) is
     /// at `t`. `None` for a part that is not in the group.
     pub fn pose(&self, leaving: bool, part: usize, t: f32) -> Option<Pose> {
+        let style = &self.group.style;
         for flow in &self.frames {
             let many = flow.merging == leaving;
-            let u = flow.joined_at(t);
-            let rests: Vec<Rect> = flow.many.iter().map(|(_, r)| *r).collect();
-            let (rest, now) = if many {
-                let Some(i) = flow.many.iter().position(|&(p, _)| p == part) else {
-                    continue;
-                };
-                (rests[i], converge(&rests, flow.one.1, u, self.boxes)[i])
-            } else if flow.one.0 == part {
-                let now = Rect::around(converge(&rests, flow.one.1, u, self.boxes))?;
-                (flow.one.1, now)
+            let place = if many {
+                flow.many.iter().position(|&(p, _)| p == part)
             } else {
+                (flow.one.0 == part).then_some(0)
+            };
+            let Some(place) = place else {
                 continue;
+            };
+            let rests: Vec<Rect> = flow.many.iter().map(|(_, r)| *r).collect();
+            let nows = self.frames_at(&rests, flow.one.1, flow.merging, t);
+            let (rest, now) = if many {
+                (rests[place], nows[place])
+            } else {
+                (flow.one.1, Rect::around(nows)?)
             };
             let ([x, y], [rx, ry]) = (now.center(), rest.center());
             return Some(Pose {
@@ -583,13 +814,65 @@ impl Course {
                 alpha: match (self.group.same, leaving) {
                     (true, true) => 0.0,
                     (true, false) => 1.0,
-                    (false, true) => leaving_alpha(t),
-                    (false, false) => arriving_alpha(t),
+                    (false, true) => leaving_alpha(t, style.fade),
+                    (false, false) => arriving_alpha(t, style.fade),
                 },
                 clip: now,
             });
         }
-        None
+        self.pose_alone(leaving, part, t)
+    }
+
+    /// The frames of the many at `t`, as their shapes go.
+    fn frames_at(&self, many: &[Rect], one: Rect, merging: bool, t: f32) -> Vec<Rect> {
+        let style = &self.group.style;
+        if !style.drops {
+            let u = if merging { t } else { 1.0 - t };
+            return converge(many, one, u, self.boxes);
+        }
+        // a frame has no corners, and it moves as a box with some would
+        let drop = |rect: Rect| Drop {
+            rect,
+            radius: rect.short() * 0.3,
+        };
+        if let [only] = *many {
+            let (from, to) = if merging { (only, one) } else { (one, only) };
+            let stays = self.group.same || !self.boxes;
+            return vec![glide(&drop(from), &drop(to), t, stays, style).rect];
+        }
+        if !self.boxes {
+            let come = style.travel(t);
+            let u = if merging { come } else { 1.0 - come };
+            return converge_by(many, one, u, u, false);
+        }
+        let many: Vec<Drop> = many.iter().map(|&r| drop(r)).collect();
+        let pool = pool(&many, &drop(one), merging, t, style);
+        pool.drops[..many.len()].iter().map(|d| d.rect).collect()
+    }
+
+    /// Where a part of a group with nothing on the other side is.
+    fn pose_alone(&self, leaving: bool, part: usize, t: f32) -> Option<Pose> {
+        let (from, to) = (&self.group.from, &self.group.to);
+        if !(if leaving { to } else { from }).is_empty() {
+            return None;
+        }
+        let (_, rest) = self.lone.iter().find(|(p, _)| *p == part)?;
+        let style = &self.group.style;
+        let alpha = if leaving {
+            leaving_alpha(t, style.fade)
+        } else {
+            arriving_alpha(t, style.fade)
+        };
+        let rise = match (style.alone, leaving) {
+            (MorphAlone::Slide, true) => -SLIDE * (1.0 - alpha),
+            (MorphAlone::Slide, false) => SLIDE * (1.0 - alpha),
+            _ => 0.0,
+        };
+        Some(Pose {
+            offset: [0.0, rise],
+            alpha,
+            clip: Rect::new(rest.x, rest.y + rise, rest.w, rest.h),
+        })
     }
 
     pub fn group(&self) -> &Group {
@@ -597,19 +880,22 @@ impl Course {
     }
 }
 
-/// How much of the view that leaves is left at `t`.
-pub(super) fn leaving_alpha(t: f32) -> f32 {
-    1.0 - smooth(0.02, 0.55, t)
+/// How much of what the view that leaves holds is left at `t`, when it has
+/// all gone at `fade`.
+pub(super) fn leaving_alpha(t: f32, fade: f32) -> f32 {
+    1.0 - smooth(0.02, fade, t)
 }
 
 /// How much of the next view is there at `t`: the same way, run backwards.
-pub(super) fn arriving_alpha(t: f32) -> f32 {
-    leaving_alpha(1.0 - t)
+pub(super) fn arriving_alpha(t: f32, fade: f32) -> f32 {
+    leaving_alpha(1.0 - t, fade)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const CLASSIC: MorphStyle = MorphStyle::classic();
 
     fn body(rect: Rect, alpha: f32) -> Look {
         Look {
@@ -641,6 +927,7 @@ mod tests {
         Pair {
             from: from.iter().map(|&id| id.into()).collect(),
             to: to.iter().map(|&id| id.into()).collect(),
+            style: None,
         }
     }
 
@@ -663,13 +950,13 @@ mod tests {
     fn a_pair_holds_both_ways_and_twins_find_each_other() {
         let (a, b) = three_and_one();
         let pairs = [pair(&["copy", "paste", "clear"], &["send"])];
-        let there = groups(&pairs, &a, &b);
+        let there = groups(&pairs, &CLASSIC, &a, &b);
         assert_eq!(there.len(), 2);
         assert_eq!((&there[0].from, &there[0].to), (&vec![0, 1, 2], &vec![0]));
         assert!(!there[0].same);
         assert_eq!((&there[1].from, &there[1].to), (&vec![3], &vec![1]));
         assert!(there[1].same);
-        let back = groups(&pairs, &b, &a);
+        let back = groups(&pairs, &CLASSIC, &b, &a);
         assert_eq!((&back[0].from, &back[0].to), (&vec![0], &vec![0, 1, 2]));
     }
 
@@ -682,11 +969,11 @@ mod tests {
             pair(&["paste"], &["send"]),
             pair(&["paste"], &["nowhere"]),
         ];
-        let found = groups(&pairs, &a, &b);
+        let found = groups(&pairs, &CLASSIC, &a, &b);
         assert_eq!(found.len(), 2, "{found:?}");
         assert_eq!((&found[0].from, &found[0].to), (&vec![0], &vec![0]));
         assert!(found[1].same);
-        assert!(groups(&pairs, &[], &b).is_empty());
+        assert!(groups(&pairs, &CLASSIC, &[], &b).is_empty());
     }
 
     #[test]
@@ -730,7 +1017,7 @@ mod tests {
 
     fn course(old: &[Rest], new: &[Rest]) -> Course {
         let pairs = [pair(&["copy", "paste", "clear"], &["send"])];
-        Course::new(groups(&pairs, old, new).remove(0), old, new)
+        Course::new(groups(&pairs, &CLASSIC, old, new).remove(0), old, new)
     }
 
     #[test]
@@ -751,7 +1038,7 @@ mod tests {
                 (0.0, old, &course.group().from),
                 (1.0, new, &course.group().to),
             ] {
-                let painted = course.paint(t, 28.0);
+                let painted = course.paint(t);
                 if parts.len() == 3 {
                     let want: Vec<_> = parts.iter().map(|&i| (rests[i].frame, 8.0, 0.1)).collect();
                     assert_eq!(boxes(painted), want);
@@ -781,7 +1068,7 @@ mod tests {
         let (a, b) = three_and_one();
         let (there, back) = (course(&a, &b), course(&b, &a));
         for t in [0.1, 0.35, 0.5, 0.8] {
-            let (x, y) = (there.paint(t, 28.0), back.paint(1.0 - t, 28.0));
+            let (x, y) = (there.paint(t), back.paint(1.0 - t));
             assert_eq!(x.len(), y.len(), "at {t}");
             for (p, q) in x.iter().zip(&y) {
                 assert!((p.fill.a - q.fill.a).abs() < 1e-4, "at {t}");
@@ -799,8 +1086,8 @@ mod tests {
     fn three_buttons_are_one_shape_before_they_arrive() {
         let (a, b) = three_and_one();
         let course = course(&a, &b);
-        assert_eq!(course.paint(0.02, 28.0).len(), 3);
-        let mid = course.paint(0.5, 28.0);
+        assert_eq!(course.paint(0.02).len(), 3);
+        let mid = course.paint(0.5);
         assert_eq!(mid.len(), 1, "{mid:?}");
         assert!(matches!(mid[0].outline, Outline::Lines(..)));
         assert!((mid[0].fill.a - 0.1).abs() < 1e-3, "no layer over another");
@@ -825,7 +1112,7 @@ mod tests {
     #[test]
     fn a_part_that_stays_does_not_fade() {
         let (a, b) = three_and_one();
-        let group = groups(&[], &a, &b).remove(0);
+        let group = groups(&[], &CLASSIC, &a, &b).remove(0);
         let course = Course::new(group, &a, &b);
         let pose = course.pose(false, 1, 0.5).unwrap();
         assert_eq!(pose.alpha, 1.0);
@@ -837,8 +1124,8 @@ mod tests {
             rests
         };
         let (a, b) = (own(a), own(b));
-        let course = Course::new(groups(&[], &a, &b).remove(0), &a, &b);
-        assert!(course.paint(0.5, 28.0).is_empty());
+        let course = Course::new(groups(&[], &CLASSIC, &a, &b).remove(0), &a, &b);
+        assert!(course.paint(0.5).is_empty());
     }
 
     #[test]
@@ -865,10 +1152,10 @@ mod tests {
         let button = rest("send", 0.0, 0.0, 200.0, 36.0);
         let pairs = [pair(&["gain"], &["send"])];
         let (old, new) = ([slider], [button]);
-        let course = Course::new(groups(&pairs, &old, &new).remove(0), &old, &new);
-        let handles = |t: f32| course.paint(t, 28.0).len();
+        let course = Course::new(groups(&pairs, &CLASSIC, &old, &new).remove(0), &old, &new);
+        let handles = |t: f32| course.paint(t).len();
         assert_eq!(handles(0.0), 2);
-        let end = course.paint(1.0, 28.0);
+        let end = course.paint(1.0);
         let Outline::Box(drop) = &end[0].outline else {
             panic!("one box");
         };
@@ -886,11 +1173,11 @@ mod tests {
         };
         let pairs = [pair(&["copy"], &["note"])];
         let new = [words];
-        let course = Course::new(groups(&pairs, &a, &new).remove(0), &a, &new);
-        let near = course.paint(0.8, 28.0);
+        let course = Course::new(groups(&pairs, &CLASSIC, &a, &new).remove(0), &a, &new);
+        let near = course.paint(0.8);
         assert_eq!(near.len(), 1);
         assert!(near[0].fill.a < 0.02, "the box goes as it arrives");
-        assert!(course.paint(1.0, 28.0).is_empty());
+        assert!(course.paint(1.0).is_empty());
     }
 
     #[test]
@@ -911,9 +1198,15 @@ mod tests {
 
     #[test]
     fn the_two_fades_mirror_each_other() {
-        assert_eq!((leaving_alpha(0.0), leaving_alpha(1.0)), (1.0, 0.0));
-        assert_eq!((arriving_alpha(0.0), arriving_alpha(1.0)), (0.0, 1.0));
-        assert_eq!(leaving_alpha(0.3), arriving_alpha(0.7));
+        assert_eq!(
+            (leaving_alpha(0.0, 0.55), leaving_alpha(1.0, 0.55)),
+            (1.0, 0.0)
+        );
+        assert_eq!(
+            (arriving_alpha(0.0, 0.55), arriving_alpha(1.0, 0.55)),
+            (0.0, 1.0)
+        );
+        assert_eq!(leaving_alpha(0.3, 0.55), arriving_alpha(0.7, 0.55));
     }
     #[test]
     #[ignore = "timing only: cargo test --release morph_timing -- --ignored --nocapture"]
@@ -952,22 +1245,35 @@ mod tests {
             pair(&["copy", "paste", "clear"], &["send"]),
             pair(&["level"], &["left", "right"]),
         ];
+        let lit = MorphStyle::rain();
+        let styles = [
+            ("classic", CLASSIC),
+            ("rain", lit),
+            ("rain, no light", MorphStyle { shine: 0.0, ..lit }),
+            ("syrup", MorphStyle::syrup()),
+        ];
         let (frames, rounds) = (30, 20);
-        let mut worst = 0.0f64;
-        let mut total = 0.0;
-        for i in 0..frames {
-            let t = (i as f32 + 0.5) / frames as f32;
-            let start = std::time::Instant::now();
-            for _ in 0..rounds {
-                for group in groups(&pairs, &old, &new) {
-                    std::hint::black_box(Course::new(group, &old, &new).paint(t, 28.0));
+        for (name, style) in styles {
+            // what the transition does: the plan once, then a frame at a time
+            let courses: Vec<Course> = groups(&pairs, &style, &old, &new)
+                .into_iter()
+                .map(|group| Course::new(group, &old, &new))
+                .collect();
+            let (mut worst, mut total) = (0.0f64, 0.0);
+            for i in 0..frames {
+                let t = (i as f32 + 0.5) / frames as f32;
+                let start = std::time::Instant::now();
+                for _ in 0..rounds {
+                    for course in &courses {
+                        std::hint::black_box(course.paint(t));
+                    }
                 }
+                let ms = start.elapsed().as_secs_f64() * 1e3 / f64::from(rounds);
+                worst = worst.max(ms);
+                total += ms;
             }
-            let ms = start.elapsed().as_secs_f64() * 1e3 / f64::from(rounds);
-            worst = worst.max(ms);
-            total += ms;
+            let mean = total / f64::from(frames);
+            eprintln!("{name}: {mean:.3} ms a frame, {worst:.3} ms at worst");
         }
-        let mean = total / f64::from(frames);
-        eprintln!("outlines: {mean:.3} ms a frame, {worst:.3} ms at worst");
     }
 }
