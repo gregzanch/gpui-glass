@@ -19,6 +19,7 @@ Rest the pointer on a name to read what it does and which examples show it best.
 | **Save** | Keeps the style on show under the name you type (Enter does the same). It says **Replace** when a preset of yours has that name |
 | **Copy as Rust** | Puts the style on the clipboard, written as what differs from one of the crate's four |
 | **Show graphs** | Opens the performance panel |
+| **Backdrop** | Holds the picture behind the glass still, or sets how fast it moves. It drifts slowly unless told |
 | The gear | Opens the settings of the interface: scale, density, theme, colors and glass |
 
 ## Keys
@@ -48,7 +49,7 @@ The graphs show the last eight seconds: the time between two frames, the time wo
 
 ## Presets
 
-A saved preset is a text file in `~/.config/gpui-glass/morph-lab/presets`, with a number on each line. **File > Show Presets** opens the folder. Copy a file there to add it to the list, and delete one to take it off; the Lab reads the folder when a window opens. File names are small letters, digits and dashes, and end in `.txt`. `XDG_CONFIG_HOME` puts the folder somewhere else, and on Windows it is in `%APPDATA%`. The interface's settings are beside it, in `interface.txt`.
+A saved preset is a text file in `~/.config/gpui-glass/morph-lab/presets`, with a number on each line. **File > Show Presets** opens the folder. Copy a file there to add it to the list, and delete one to take it off; the Lab reads the folder when a window opens. File names are small letters, digits and dashes, and end in `.txt`. `XDG_CONFIG_HOME` puts the folder somewhere else, and on Windows it is in `%APPDATA%`. The interface's settings and the backdrop's speed are beside it, in `interface.txt` and `backdrop.txt`.
 
 ## Package it
 

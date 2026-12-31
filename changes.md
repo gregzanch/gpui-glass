@@ -10,7 +10,11 @@ The notes behind each piece of work, newest first. What each release changed for
   - Nothing looks different at rest, so `assets/gpui-glass.figcraft` has nothing to change.
   - Verified on macOS: clippy with and without the default features and for the Lab, all suites and doctests but the one below, `mdbook build docs`, the Lab driven and looked at in both directions, and its Mac app packaged. Not run on Linux or Windows.
   - Known: underlines and backgrounds of highlights and a line limit are left out while text moves. Drifting letters sit on whole pixels up and down. A change cut short by a third view shows its text unbent for one frame. `a_panel_follows_the_pointer_in_a_window_the_app_frames` still fails on macOS, as before this work.
-  - Commits b39c09b (library), bae174b (the merge, with the Lab's part) and 9b25f44 (small shapes), on the branch `text-morph`, which has `morph-lab` up to fec8acb merged in.
+  - Commits b39c09b (library), bae174b (the merge, with the Lab's part) and 9b25f44 (small shapes), on the branch `text-morph`, which has `morph-lab` up to d744196 merged in.
+
+- [x] A slower backdrop in the Morph Lab, with a control for it, asked for by Greg.
+  - What: the backdrop drifts at 0.15x unless told (it was 1x). A new group, Backdrop, has a switch to hold it and a slider from 0.02x to 1x. The speed is kept in `morph-lab/backdrop.txt`. The library's `LivePicture` still starts at 1x.
+  - Verified on macOS: the app's 29 tests, clippy, the guide's checks, and the slider used in the running app.
 
 - [x] A frosted backdrop for every window, live pictures, and the Morph Lab as an app, asked for by Greg.
   - What: `src/frost.rs` keeps its state for each window, so two windows with different pictures no longer share one blurred copy. New `src/live/`: `LivePicture`, `Painter` and `Hopf`, the Hopf fibration in motion. The Lab moved from `examples/` to `apps/morph-lab` (1.0.0) with menus, undo, several windows, presets from and to files, a performance panel, an icon and packaging scripts.

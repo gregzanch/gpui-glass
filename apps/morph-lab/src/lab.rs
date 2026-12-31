@@ -105,6 +105,15 @@ const PROGRESS_HELP: Help = clock_help(
     "How far the first example has come. Drag it to stop the clock and hold all of them at \
      one point.",
 );
+const BACKDROP_HELP: Help = clock_help(
+    "Moving",
+    "Let the picture behind the glass move, or hold it where it is.",
+);
+const DRIFT_HELP: Help = clock_help(
+    "Backdrop speed",
+    "How fast the picture behind the glass moves. The examples keep their own speed. It is kept \
+     for the next run.",
+);
 const SPEED_HELP: Help = clock_help(
     "Speed",
     "How fast the clock runs here. It is not part of the style.",
@@ -162,6 +171,22 @@ pub fn settings_folder() -> Option<PathBuf> {
 const KEPT: &str = "morph-lab.txt";
 /// The file in that folder that keeps the settings of the interface.
 const INTERFACE: &str = "morph-lab/interface.txt";
+
+/// The file in that folder that keeps how fast the backdrop moves.
+const DRIFT_FILE: &str = "morph-lab/backdrop.txt";
+/// How fast the backdrop can move, and does unless told: a slow drift that
+/// does not draw the eye from the examples.
+const DRIFT_RANGE: [f64; 2] = [0.02, 1.0];
+const DRIFT: f64 = 0.15;
+
+/// How fast the backdrop moved in the last run.
+fn kept_drift(folder: Option<&Path>) -> f64 {
+    folder
+        .and_then(|f| std::fs::read_to_string(f.join(DRIFT_FILE)).ok())
+        .and_then(|text| text.trim().parse::<f64>().ok())
+        .filter(|v| v.is_finite())
+        .map_or(DRIFT, |v| v.clamp(DRIFT_RANGE[0], DRIFT_RANGE[1]))
+}
 
 /// The settings of the interface as the last run left them. The glass is
 /// thinner than the library's own, to show what moves behind it.
@@ -387,7 +412,12 @@ impl Lab {
         cx.observe_window_activation(window, |_, _, cx| cx.notify())
             .detach();
         let hopf = Hopf::new().hue(hue).light(0.75);
-        let backdrop = cx.new(|_| LivePicture::new(hopf).starting_at(20.0 + 90.0 * hue));
+        let drift = kept_drift(folder.as_deref());
+        let backdrop = cx.new(|_| {
+            let mut live = LivePicture::new(hopf).starting_at(20.0 + 90.0 * hue);
+            live.set_speed(drift as f32);
+            live
+        });
         // the graphs go on while the clock stands still
         cx.observe(&backdrop, |lab, _, cx| {
             if lab.performance {
@@ -606,6 +636,59 @@ impl Lab {
         for run in &mut self.runs {
             run.from_second = !run.from_second;
         }
+    }
+
+    fn set_drift(&mut self, speed: f64, cx: &mut Context<Self>) {
+        self.backdrop
+            .update(cx, |live, _| live.set_speed(speed as f32));
+    }
+
+    /// Write the speed of the backdrop down for the next run.
+    fn keep_drift(&mut self, cx: &App) {
+        let Some(folder) = &self.folder else {
+            return;
+        };
+        let text = format!("{:.3}\n", self.backdrop.read(cx).speed());
+        if let Err(e) = presets::write_whole(&folder.join(DRIFT_FILE), &text) {
+            self.said = format!("Could not save the backdrop's speed: {e}").into();
+        }
+    }
+
+    /// How the picture behind the glass moves.
+    fn drift(&mut self, cx: &mut Context<Self>) -> Div {
+        let (moving, speed) = {
+            let live = self.backdrop.read(cx);
+            (live.running(), f64::from(live.speed()))
+        };
+        let [lo, hi] = DRIFT_RANGE;
+        div()
+            .flex()
+            .flex_col()
+            .gap(sizes(cx).space_m)
+            .child(helped_switch(
+                "backdrop-moving",
+                BACKDROP_HELP,
+                moving,
+                cx.bind_with(|this: &mut Self, on, _, cx| this.move_backdrop(on, cx)),
+                cx,
+            ))
+            .child(
+                SliderRow::new(
+                    "backdrop-speed",
+                    DRIFT_HELP.label,
+                    speed,
+                    SliderSpec::new(lo, hi, |v| format!("{v:.2}x"))
+                        .strict()
+                        .with_default(DRIFT),
+                )
+                .on_change(cx.bind_with(|this: &mut Self, e: SliderEdit, _, cx| {
+                    this.set_drift(e.value, cx);
+                }))
+                .on_change_end(
+                    cx.bind_with(|this: &mut Self, _: SliderEdit, _, cx| this.keep_drift(cx)),
+                )
+                .help(DRIFT_HELP),
+            )
     }
 
     fn move_backdrop(&mut self, on: bool, cx: &mut Context<Self>) {
@@ -1096,6 +1179,7 @@ impl Lab {
             .gap(sizes(cx).space_m)
             .child(self.chooser(cx))
             .child(group("clock", "Clock").child(self.clock(cx)))
+            .child(group("backdrop", "Backdrop").child(self.drift(cx)))
             .child(group("timing", "Timing and way").child(timing))
             .child(group("shape", "Drops").child(drops))
             .child(group("landing", "Landing").child(landing))
@@ -1551,6 +1635,26 @@ mod tests {
         });
         cx.run_until_parked();
         assert!(other.read_with(cx, |l, _| l.shelf.is_saved("shared")));
+    }
+
+    #[gpui_kit::test]
+    fn the_backdrop_drifts_as_slowly_as_it_was_left(cx: &mut TestAppContext) {
+        let folder = Folder::new("drift");
+        let (bench, cx) = lab(Some(folder.0.clone()), cx);
+        let speed = |lab: &Entity<Lab>, cx: &mut VisualTestContext| {
+            lab.read_with(cx, |l, cx| l.backdrop.read(cx).speed())
+        };
+        assert_eq!(speed(&bench, cx), DRIFT as f32);
+        bench.update(cx, |lab, cx| {
+            lab.set_drift(0.4, cx);
+            lab.keep_drift(cx);
+        });
+        let next = cx.update(|window, cx| cx.new(|cx| Lab::new(window, cx)));
+        assert_eq!(speed(&next, cx), 0.4);
+        for (text, kept) in [("fast", DRIFT), ("NaN", DRIFT), ("900", 1.0)] {
+            std::fs::write(folder.0.join(DRIFT_FILE), text).unwrap();
+            assert_eq!(kept_drift(Some(&folder.0)), kept, "{text}");
+        }
     }
 
     #[gpui_kit::test]
